@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-copy-to-another-workbook-has-pictures
+feature: sheet.edit.clipboard
+intent: >-
+  Cells copied into another workbook take the pictures in them along: the pasted cells showed
+  #VALUE! in their place. When the pictures are too large for the clipboard, the other cells still
+  come with their formulas, and what a page gives as a picture and is none is left out. A host that
+  keeps no attachments is pasted none, and the answer says how many were left out. Pictures left out
+  still tell the copy from another one: what was cut here does not move for it.
+layer: gate
+dimension: data-safety
+source: { kind: synthetic, from: crates/engine/engine/tests/cell_pictures.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: cell_pictures, filter: a_copy_pastes_into_another_workbook_with_its_pictures }
+  - cargo-test: { package: kition-sheet-engine, test: cell_pictures, filter: a_copy_with_pictures_too_large_keeps_its_formulas }
+  - cargo-test: { package: kition-sheet-engine, test: cell_pictures, filter: a_copy_of_another_large_picture_does_not_move_the_one_cut_here }
+  - cargo-test: { package: kition-sheet-engine, test: cell_pictures, filter: a_paste_takes_no_picture_that_is_none }
+  - cargo-test: { package: kition-sheet-engine, test: cell_pictures, filter: a_host_without_attachments_is_pasted_no_picture }
+expected:
+  - { actual: out:cargo-test, compare: exit, value: 0 }
+since: "2026-12-29"
+timeout_s: 180

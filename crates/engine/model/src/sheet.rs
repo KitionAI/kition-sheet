@@ -276,8 +276,9 @@ impl Sheet {
     }
     pub fn used_range(&self) -> Option<RangeRef> {
         let mut r = self.cells.used_range();
-        for sr in self.spill_ranges.values() {
-            r = Some(r.map_or(*sr, |x| x.union(sr)));
+        // A cell can hold a picture and nothing else.
+        for held in self.spill_ranges.values().copied().chain(self.cell_pictures.keys().map(|c| RangeRef::cell(*c))) {
+            r = Some(r.map_or(held, |x| x.union(&held)));
         }
         r
     }

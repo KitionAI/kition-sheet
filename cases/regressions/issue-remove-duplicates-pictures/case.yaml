@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-remove-duplicates-pictures
+feature: sheet.data.sort-filter
+intent: >-
+  Remove Duplicates compares the pictures in cells too: rows that differ by their picture alone all
+  stay, and only a row whose picture and values are another's goes. It compared the cells' values
+  alone, so every pictured row but the first was removed, and left out a column that holds pictures
+  and no values. The advanced filter's unique rows go by the pictures too, and those it copies take
+  their pictures along.
+layer: gate
+dimension: data-safety
+source: { kind: synthetic, from: crates/engine/engine/tests/cell_pictures.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: cell_pictures, filter: rows_that_differ_by_their_picture_alone_are_no_duplicates }
+  - cargo-test: { package: kition-sheet-engine, test: cell_pictures, filter: a_column_of_pictures_alone_is_compared }
+  - cargo-test: { package: kition-sheet-engine, test: cell_pictures, filter: unique_rows_of_the_advanced_filter_go_by_their_pictures_and_take_them_along }
+expected:
+  - { actual: out:cargo-test, compare: exit, value: 0 }
+since: "2026-12-29"
+timeout_s: 180

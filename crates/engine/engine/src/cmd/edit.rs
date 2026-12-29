@@ -1039,12 +1039,12 @@ fn from_elsewhere(copied: Option<&Clipboard>, p: &Json) -> bool {
         })
 }
 
-/// Whether the HTML an `edit.paste` gives is no copy of Kition Sheet's.
-pub fn others_html(p: &Json) -> bool {
-    str_param(p, "html").is_some_and(|html| !html.contains(CLIP_ATTR))
+/// Whether an `edit.paste` of `p` gives what `clip` put on the system clipboard.
+pub fn gives(clip: &Clipboard, p: &Json) -> bool {
+    !from_elsewhere(Some(clip), p)
 }
 
-/// The copied cells as a workbook of their own (values, formulas, formats, checkboxes, merges,
+/// The copied cells as a workbook of their own (values, formulas, pictures, formats, checkboxes, merges,
 /// notes, links, column widths and row heights, in their places), as base64 JSON: pasting it into
 /// another workbook gives what pasting within one does, which the HTML table cannot carry.
 fn clip_payload(wb: &Workbook, sheet: usize, range: RangeRef, whole: RangeRef) -> Option<String> {
@@ -1066,29 +1066,59 @@ fn clip_payload(wb: &Workbook, sheet: usize, range: RangeRef, whole: RangeRef) -
     sh.merges = src.merges.iter().filter(|m| whole.contains_range(m)).copied().collect();
     sh.comments = src.comments.iter().filter(|(c, _)| range.contains(**c)).map(|(c, v)| (*c, v.clone())).collect();
     sh.hyperlinks = src.hyperlinks.iter().filter(|(c, _)| range.contains(**c)).map(|(c, v)| (*c, v.clone())).collect();
+    // Their bytes are written in base64 twice. Too large, the other cells go without them.
+    let pictures: std::collections::BTreeMap<_, _> =
+        src.cell_pictures.iter().filter(|(c, _)| range.contains(**c)).map(|(c, v)| (*c, v.clone())).collect();
+    let within = |bytes: usize, picture: &std::sync::Arc<kition_sheet_model::CellPicture>| {
+        bytes.checked_add(picture.data.len()).filter(|bytes| *bytes <= CLIP_PAYLOAD_MAX / 16 * 9)
+    };
+    let fit = pictures.values().try_fold(0, within).is_some();
     sh.cols = src.cols.range(range.start.col..=range.end.col).map(|(k, v)| (*k, kition_sheet_model::LineInfo { style: None, ..*v })).collect();
     sh.rows = src.rows.range(range.start.row..=range.end.row).map(|(k, v)| (*k, kition_sheet_model::LineInfo { style: None, ..*v })).collect();
     sh.default_col_width = src.default_col_width;
     sh.default_row_height = src.default_row_height;
-    out.sheets = vec![std::sync::Arc::new(sh)];
-    let json = serde_json::to_vec(&serde_json::json!({ "range": range.a1(), "whole": whole.a1(), "workbook": out })).ok()?;
-    let encoded = crate::io::base64_encode(&json);
-    (encoded.len() <= CLIP_PAYLOAD_MAX).then_some(encoded)
+    let mut encoded = |sh: kition_sheet_model::Sheet, left_out: Json| {
+        out.sheets = vec![std::sync::Arc::new(sh)];
+        let json = serde_json::json!({ "range": range.a1(), "whole": whole.a1(), "workbook": out, "picturesLeftOut": left_out });
+        Some(crate::io::base64_encode(&serde_json::to_vec(&json).ok()?)).filter(|encoded| encoded.len() <= CLIP_PAYLOAD_MAX)
+    };
+    sh.cell_pictures = pictures;
+    fit.then(|| encoded(sh.clone(), Json::Null)).flatten().or_else(|| {
+        // Which they are still tells this copy from one of other pictures ([`from_elsewhere`]).
+        let left_out = without_pictures(&mut sh);
+        let which: String = left_out.iter().map(|(cell, picture)| format!("{} {} {:?}\n", cell.a1(), picture.media(), picture.alt)).collect();
+        encoded(sh, json!({ "count": left_out.len(), "which": kdm_model::kition_kit::session::sha256_hex(which.as_bytes()) }))
+    })
 }
 
-/// The copy Kition Sheet put in the clipboard's HTML ([`clip_payload`]), as a clipboard to paste.
-fn clip_from_html(html: &str, text: &str) -> Option<Clipboard> {
+/// The copy Kition Sheet put in the clipboard's HTML ([`clip_payload`]), as a clipboard to paste, and how
+/// many pictures it went without.
+fn clip_from_html(html: &str, text: &str) -> Option<(Clipboard, usize)> {
     let bytes = crate::io::base64_decode(&crate::html_table::attribute(html, CLIP_ATTR)?)?;
     let value: Json = serde_json::from_slice(&bytes).ok()?;
     let range = RangeRef::parse(value.get("range")?.as_str()?)?;
     let whole = value.get("whole").and_then(Json::as_str).and_then(RangeRef::parse).unwrap_or(range);
     let mut wb: Workbook = serde_json::from_value(value.get("workbook")?.clone()).ok()?;
     wb.styles.rebuild_index();
-    if wb.sheets.is_empty() {
-        return None;
-    }
+    // The picture is another page's to give: one that is none is left out.
+    let sheet = wb.sheet_mut(0)?;
+    sheet.cell_pictures.retain(|_, picture| match &picture.awaited {
+        Some(reference) if picture.data.is_empty() => reference.is_valid(),
+        _ => super::insert::validate_cell_picture(&picture.data).is_ok_and(|mime| mime == picture.mime),
+    });
     // Another workbook's copy: never a move, whatever the source did.
-    Some(Clipboard { wb: std::sync::Arc::new(wb), sheet: 0, range, whole, cut: false, doc_uid: u64::MAX, text: text.to_owned() })
+    let left_out = value.pointer("/picturesLeftOut/count").and_then(Json::as_u64).and_then(|n| usize::try_from(n).ok()).unwrap_or(0);
+    let clip = Clipboard { wb: std::sync::Arc::new(wb), sheet: 0, range, whole, cut: false, doc_uid: u64::MAX, text: text.to_owned() };
+    Some((clip, left_out))
+}
+
+/// Takes the pictures out of the cells of `sheet`, and what the cells show for them: which they were.
+fn without_pictures(sheet: &mut kition_sheet_model::Sheet) -> std::collections::BTreeMap<CellRef, std::sync::Arc<kition_sheet_model::CellPicture>> {
+    let pictures = std::mem::take(&mut sheet.cell_pictures);
+    for cell in pictures.keys().filter(|cell| sheet.cell(**cell).is_some_and(|cell| cell.formula.is_none())).collect::<Vec<_>>() {
+        sheet.set_value(*cell, Value::Empty);
+    }
+    pictures
 }
 
 fn copy(s: &mut Session, p: &Json) -> Result<Json> {
@@ -1134,7 +1164,7 @@ pub fn paste_reach(s: &Session, clipboard: Option<&Clipboard>, p: &Json, normal:
     let dest_sheet = sheet_of(s, p, "at")?;
     let external = normal && from_elsewhere(clipboard, p);
     let html = str_param(p, "html").filter(|_| external);
-    let embedded = html.and_then(|html| clip_from_html(html, text.unwrap_or_default()));
+    let embedded = html.and_then(|html| clip_from_html(html, text.unwrap_or_default())).map(|(clip, _)| clip);
     if external && embedded.is_none() {
         if let Some(table) = html.and_then(crate::html_table::parse).filter(|t| !t.cells.is_empty()) {
             let dest = area(table.rows, table.cols);
@@ -1195,9 +1225,18 @@ fn paste_entries(s: &mut Session, p: &Json) -> Result<Json> {
     let text = str_param(p, "text");
     if from_elsewhere(s.clipboard.as_ref(), p) {
         // Another Kition Sheet workbook's copy: pasted as a copy within one is.
-        if let Some(clip) = str_param(p, "html").and_then(|html| clip_from_html(html, text.unwrap_or_default())) {
+        if let Some((mut clip, mut left_out)) = str_param(p, "html").and_then(|html| clip_from_html(html, text.unwrap_or_default())) {
+            if s.no_assets
+                && let Some(sheet) = std::sync::Arc::make_mut(&mut clip.wb).sheet_mut(clip.sheet)
+            {
+                left_out += without_pictures(sheet).len();
+            }
             s.clipboard = Some(clip);
-            return paste_special(s, &special(p));
+            let mut answer = paste_special(s, &special(p))?;
+            if left_out > 0 {
+                answer["picturesLeftOut"] = json!(left_out);
+            }
+            return Ok(answer);
         }
         if let Some(table) = str_param(p, "html").and_then(crate::html_table::parse).filter(|t| !t.cells.is_empty()) {
             return paste_table(s, p, &table);
@@ -1459,6 +1498,18 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool) -> Result<Json> {
     let src_wb = clip.wb.clone();
     let Some(src_sheet) = src_wb.sheet(clip.sheet) else { return Err(EngineError::Other("The copied sheet no longer exists.".into())) };
     let src_sheet_name = src_sheet.name.clone();
+    // Bytes the host gave after the copy are here now, or in the workbook copied from. One picture in
+    // many cells stays one.
+    let states = [Some(s.doc()?), s.docs.iter().find(|state| state.uid == clip.doc_uid)];
+    let mut arrived = std::collections::HashMap::new();
+    let mut here = |picture: &std::sync::Arc<kition_sheet_model::CellPicture>| {
+        let Some(reference) = picture.awaited.as_ref().filter(|_| picture.data.is_empty()) else { return picture.clone() };
+        let which = (reference.asset.clone(), picture.mime.clone(), picture.alt.clone());
+        let come = || states.iter().flatten().map(|state| state.arrived(picture)).find(|picture| !picture.data.is_empty());
+        arrived.entry(which).or_insert_with(|| come().unwrap_or_else(|| picture.clone())).clone()
+    };
+    let copied_pictures: std::collections::BTreeMap<_, _> =
+        src_sheet.cell_pictures.iter().filter(|(c, _)| src.contains(**c)).map(|(c, picture)| (*c, here(picture))).collect();
     // A cut takes the cells away, so all of them must land.
     if cut_move && let Some(sheet) = s.doc()?.wb.sheet(clip.sheet) {
         let lost = |c: &CellRef| {
@@ -1532,7 +1583,7 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool) -> Result<Json> {
                             src_sheet.cell(sc).cloned()
                         };
                         let src_val = src_sheet.value(sc);
-                        let src_picture = if cut_move { moved_pictures.get(&sc) } else { src_sheet.cell_pictures.get(&sc) }.cloned();
+                        let src_picture = if cut_move { moved_pictures.get(&sc).cloned() } else { copied_pictures.get(&sc).cloned() };
                         if skip_blanks
                             && src_picture.is_none()
                             && src_val.is_empty()

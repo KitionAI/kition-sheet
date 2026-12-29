@@ -348,6 +348,9 @@ pub struct Session {
     /// only their own comments and threads, and clear none in bulk (D4); they resolve and reopen
     /// any thread (KitCommon CM-C12).
     pub(crate) comment_only: bool,
+    /// The host keeps no attachments: a copy from another workbook is pasted without its pictures, which
+    /// a file that only names them would lose.
+    pub(crate) no_assets: bool,
     /// The person may not even comment (the comment role `view`, KitCommon CM-C12): every comment
     /// write is refused ([`cmd::can_comment`]).
     pub(crate) comment_view: bool,

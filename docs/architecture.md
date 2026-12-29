@@ -457,14 +457,16 @@ the parts inside the workbook's and the sheets' `props`. Smart graphics (`diagra
 controls (`formControls`) are in the sheets' `props`, so they survive a collaborator's change, a
 merged draft and a reopen from a KDM state. The engine keeps the bytes it has in its session blob
 store under the same hash (a file's own pictures, a picture just inserted), for drawing and for
-writing files; a reference whose bytes it lacks reads as an empty picture. No bytes travel with
-changes, snapshots or checkpoints: the engine's `blobs` and `blobsSince` answer none. The editor
-(`web/src/assets.ts`) puts what the engine has into the host's asset store (`assets`,
-`assetBytes`, `putAsset`) and fetches what it lacks (`getAsset`, `addAsset`, checked against the
-hash; the view is read again and the canvas repaints). A file opened beside its KDM state gives its
-own pictures' bytes first. A host that keeps no assets cannot take a picture: `image.insert` is
-refused with a notice. The headless kit has no host asset service yet: it writes a picture whose
-bytes it lacks as an empty one.
+writing files; a reference whose bytes it lacks reads as an empty picture that names it (`awaited`),
+is written back as that reference wherever it is copied, and is the same picture as its bytes. No
+bytes travel with changes, snapshots or checkpoints: the engine's `blobs` and `blobsSince` answer
+none. The editor (`web/src/assets.ts`) puts what the engine has into the host's asset store
+(`assets`, `assetBytes`, `putAsset`) and fetches what it lacks (`getAsset`, `addAsset`, checked
+against the hash; the view is read again and the canvas repaints). A file opened beside its KDM
+state gives its own pictures' bytes first. A host that keeps no assets cannot take a picture:
+`image.insert` is refused with a notice, and a paste from another workbook leaves its pictures out
+(`setKeepsAssets`). The headless kit has no host asset service yet: it writes a
+picture whose bytes it lacks as an empty one.
 
 ## Live co-editing
 

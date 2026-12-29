@@ -113,10 +113,10 @@ impl SheetDocument {
     /// The person's copy while it is still marked: the clipboard holds it, from this workbook, and
     /// its cells hold what they held when copied.
     pub(crate) fn copy_live(&self) -> Option<Copied> {
-        let text = self.copy_mark.as_ref()?;
+        let marked = self.copy_mark.as_ref()?;
         let clip = self.session.clipboard.as_ref()?;
         let doc = self.session.doc().ok()?;
-        if clip.text != *text || clip.doc_uid != doc.uid || !unchanged(&clip.wb, &doc.wb, clip.sheet, clip.range) {
+        if clip.text != marked.text || clip.doc_uid != doc.uid || !unchanged(&clip.wb, doc, clip.sheet, clip.range) {
             return None;
         }
         Some(Copied { sheet: clip.sheet, range: clip.range, cut: clip.cut })
@@ -124,7 +124,7 @@ impl SheetDocument {
 
     /// The person copied (cut): the grid marks it.
     pub(crate) fn copy_marked(&mut self) {
-        self.copy_mark = self.session.clipboard.as_ref().map(|clip| clip.text.clone());
+        self.copy_mark = self.session.clipboard.clone();
         self.copy_spent = None;
         self.edits += 1;
     }
@@ -133,11 +133,11 @@ impl SheetDocument {
     /// goes and the clipboard within the workbook empties; the system clipboard keeps its text, but
     /// a paste of that text is the copy that ended.
     pub(crate) fn end_copy(&mut self) {
-        let Some(text) = self.copy_mark.take() else { return };
-        if self.session.clipboard.as_ref().is_some_and(|clip| clip.text == text) {
+        let Some(marked) = self.copy_mark.take() else { return };
+        if self.session.clipboard.as_ref().is_some_and(|clip| clip.text == marked.text) {
             self.session.clipboard = None;
         }
-        self.copy_spent = Some(text);
+        self.copy_spent = Some(marked);
         self.edits += 1;
     }
 
@@ -145,7 +145,7 @@ impl SheetDocument {
     /// a cut pasted once, typing): nothing is pasted then. A copy whose cells changed ends here.
     pub(crate) fn paste_ended(&mut self, params: &Json) -> bool {
         if self.copy_mark.is_some() && self.copy_live().is_none() {
-            if self.session.clipboard.as_ref().is_some_and(|clip| Some(&clip.text) == self.copy_mark.as_ref()) {
+            if self.session.clipboard.as_ref().is_some_and(|clip| self.copy_mark.as_ref().is_some_and(|marked| marked.text == clip.text)) {
                 // The copied cells changed: the copy ended.
                 self.end_copy();
             } else {
@@ -157,11 +157,8 @@ impl SheetDocument {
         if self.copy_mark.is_some() {
             return false;
         }
-        let trim = |text: &str| text.trim_end_matches(['\r', '\n']).to_owned();
-        match (params.get("text").and_then(Json::as_str), self.copy_spent.as_deref()) {
-            (Some(text), Some(spent)) => trim(text) == trim(spent) && !kition_sheet_engine::cmd::edit::others_html(params),
-            _ => false,
-        }
+        // Its text alone does not tell it: a copied picture's is that of any other.
+        self.copy_spent.as_ref().is_some_and(|spent| kition_sheet_engine::cmd::edit::gives(spent, params))
     }
 
     /// Before the person's Paste Special: a cut whose cells changed since (an agent inserted a row
@@ -201,9 +198,9 @@ impl SheetDocument {
 }
 
 /// Whether `range` of sheet `sheet` holds in `now` what it held in `then`: the same workbook, or
-/// the same cells (values, formulas, formatting) and links in it.
-fn unchanged(then: &Arc<Workbook>, now: &Arc<Workbook>, sheet: usize, range: RangeRef) -> bool {
-    let (Some(old), Some(new)) = (then.sheets.get(sheet), now.sheets.get(sheet)) else { return false };
+/// the same cells (values, formulas, formatting), pictures and links in it.
+fn unchanged(then: &Arc<Workbook>, now: &DocState, sheet: usize, range: RangeRef) -> bool {
+    let (Some(old), Some(new)) = (then.sheets.get(sheet), now.wb.sheets.get(sheet)) else { return false };
     if Arc::ptr_eq(old, new) {
         return true;
     }
@@ -212,6 +209,16 @@ fn unchanged(then: &Arc<Workbook>, now: &Arc<Workbook>, sheet: usize, range: Ran
     }
     if !links(old, range).eq(links(new, range)) {
         return false;
+    }
+    // Two cells with a picture hold the same value whatever the pictures are.
+    let (mut held, mut holds) = (pictures(old, range), pictures(new, range));
+    loop {
+        match (held.next(), holds.next()) {
+            (None, None) => break,
+            // A picture that was copied before its bytes came is still that picture.
+            (Some((at, was)), Some((place, is))) if at == place && CellPicture::same(Some(&now.arrived(was)), Some(is)) => {}
+            _ => return false,
+        }
     }
     let mut count = 0usize;
     for (cell, held) in old.cells.iter_range(range) {
@@ -224,6 +231,11 @@ fn unchanged(then: &Arc<Workbook>, now: &Arc<Workbook>, sheet: usize, range: Ran
         }
     }
     new.cells.iter_range(range).take(count + 1).count() == count
+}
+
+/// The pictures in the cells of `range`, in order.
+fn pictures(sheet: &Sheet, range: RangeRef) -> impl Iterator<Item = (&CellRef, &Arc<CellPicture>)> {
+    sheet.cell_pictures.range(range.start..=range.end).filter(move |(cell, _)| range.contains(**cell))
 }
 
 /// The links of the cells of `range`, in order.

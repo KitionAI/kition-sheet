@@ -1,6 +1,7 @@
 //! Sheet features beyond cells: tables, conditional formatting, data validation, comments,
 //! hyperlinks, charts, images, autofilter, print settings.
 
+use kition_kdm::asset::AssetRef;
 use kition_sheet_core::{CellRef, RangeRef};
 use serde::{Deserialize, Serialize};
 
@@ -415,6 +416,9 @@ pub struct DiagramPart {
     pub ext: String,
     #[serde(with = "crate::b64")]
     pub data: Vec<u8>,
+    /// The reference the bytes are stored under while they are not here ([`crate::CellPicture::awaited`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub awaited: Option<AssetRef>,
 }
 
 impl Diagram {
@@ -1169,6 +1173,9 @@ pub struct Image {
     /// Encoded bytes (PNG/JPEG), base64 in JSON.
     #[serde(with = "crate::b64")]
     pub data: Vec<u8>,
+    /// The reference the bytes are stored under while they are not here ([`crate::CellPicture::awaited`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub awaited: Option<AssetRef>,
     pub mime: String,
     pub alt: String,
     /// The picture's extensions as written (`a:blip/a:extLst` items, such as a hint not to
@@ -1184,6 +1191,13 @@ pub struct Image {
     /// out.
     #[serde(default, skip_serializing_if = "crate::stored::PictureAdjust::is_identity")]
     pub adjust: crate::stored::PictureAdjust,
+}
+
+impl Image {
+    /// Which picture this is ([`crate::CellPicture::media`]).
+    pub fn media(&self) -> String {
+        crate::cell::media_of(&self.data, self.awaited.as_ref())
+    }
 }
 
 /// What a drawing shape is, in the words `drawing.describe` reports (`KitDrawing` DR3); which

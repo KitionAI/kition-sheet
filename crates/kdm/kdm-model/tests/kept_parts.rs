@@ -14,6 +14,7 @@ fn with_kept() -> Workbook {
             name: "xl/vbaProject.bin".into(),
             content_type: "application/vnd.ms-office.vbaProject".into(),
             data: vec![0xD0, 0xCF, 0x11, 0xE0, 0, 255],
+            awaited: None,
             rels: vec![],
         }],
         workbook: vec![KeptRel {
@@ -85,6 +86,7 @@ fn smart_graphics_and_form_controls_survive_a_co_edit_with_their_bytes_as_refere
                 content_type: "application/vnd.openxmlformats-officedocument.drawingml.diagramData+xml".into(),
                 ext: "xml".into(),
                 data: b"<dgm:dataModel/>".to_vec(),
+                awaited: None,
             }],
             drawing_parts: vec![DiagramPart {
                 role: "rId1".into(),
@@ -92,6 +94,7 @@ fn smart_graphics_and_form_controls_survive_a_co_edit_with_their_bytes_as_refere
                 content_type: "image/png".into(),
                 ext: "png".into(),
                 data: png.clone(),
+                awaited: None,
             }],
         });
         sheet.form_controls.push(FormControl {
@@ -140,6 +143,7 @@ fn a_picture_is_a_reference_and_its_bytes_come_from_the_host() {
             id: 77,
             anchor: Anchor { width: 40.0, height: 30.0, ..Anchor::default() },
             data: png.clone(),
+            awaited: None,
             mime: "image/png".into(),
             alt: "Logo".into(),
             blip_ext: None,

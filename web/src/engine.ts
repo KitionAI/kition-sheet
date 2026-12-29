@@ -1,4 +1,4 @@
-import type { HostConnection, KitModuleManifest } from '@kition/base/editor'
+import { hostKeepsAssets, type HostConnection, type KitModuleManifest } from '@kition/base/editor'
 import kit from '../../kit.json'
 
 /**
@@ -6,7 +6,8 @@ import kit from '../../kit.json'
  * (`resources.lock.json`), each read once a workbook's text needs it. The host's `document.comments` says who the person
  * is and whether they may only comment: they write comments as themselves, edit only their own
  * text, and a commenter deletes and moves only their own threads (decisions D4, D5) but resolves
- * and reopens any (KitCommon CM-C12).
+ * and reopens any (KitCommon CM-C12). A host that keeps no attachments is told too: a paste from
+ * another workbook brings no pictures there.
  */
 export function engineManifest(host?: HostConnection): KitModuleManifest {
   const comments = host?.init.document.comments
@@ -23,6 +24,7 @@ export function engineManifest(host?: HostConnection): KitModuleManifest {
     setup: [
       ...(comments?.me || comments?.name ? [{ method: 'setCommentIdentity', args: [comments.me ?? '', comments.name ?? ''] }] : []),
       ...(commenter ? [{ method: 'setCommentOnly', args: [true] }] : []),
+      ...(host && !hostKeepsAssets(host) ? [{ method: 'setKeepsAssets', args: [false] }] : []),
     ],
   }
 }

@@ -1,0 +1,16 @@
+format: 1
+id: regressions/issue-picture-in-a-locked-cell
+feature: sheet.review.protect-proof
+intent: >-
+  On a protected sheet the picture in a locked cell is not replaced or taken away. Only the cells'
+  values were compared, and two cells with a picture hold the same value whatever the pictures are.
+layer: gate
+dimension: data-safety
+source: { kind: synthetic, from: crates/engine/engine/tests/cell_pictures.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: cell_pictures, filter: a_picture_in_a_locked_cell_is_not_replaced_on_a_protected_sheet }
+expected:
+  - { actual: out:cargo-test, compare: exit, value: 0 }
+since: "2026-12-29"
+timeout_s: 180

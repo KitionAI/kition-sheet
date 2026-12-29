@@ -779,7 +779,7 @@ features:
     paths: [bindings/wasm/src/copying.rs, bindings/wasm/src/moving.rs, bindings/wasm/src/resize.rs, bindings/wasm/src/lib.rs, bindings/wasm/src/objects.rs, web/src/App.tsx, web/src/sheet.ts, web/tests/hand/harness.mjs, web/tests/hand/clipboard-marks.mjs, web/tests/hand/move.mjs]
     target: "WPS Office"
     gap: "The ants are a still dashed frame: animating them would repaint the grid every frame while nothing happens. Only the person's copy is marked; an agent's call copies into a clipboard of its own. A copy made in another application after Cmd+C is not seen until a paste, so Enter still pastes the sheet's copy. On a Mac a Ctrl press is the system's secondary click; elsewhere Ctrl is the main modifier and Ctrl dragging copies. The readout is numbers only (no words to translate), beside the line by the headings rather than at the pointer; the name box does not show the dragged selection's size (5R × 3C), and the headings keep the cell cursor."
-    cases: [regressions/issue-selection-outline, regressions/issue-marching-ants, regressions/issue-enter-pastes, regressions/issue-cmd-drag-copies, sheet.editor.clipboard-marks/tool-outline, sheet.editor.clipboard-marks/tool-copy, sheet.editor.clipboard-marks/tool-border, sheet.editor.clipboard-marks/tool-readout, regressions/issue-menu-paste-blocked]
+    cases: [regressions/issue-selection-outline, regressions/issue-marching-ants, regressions/issue-enter-pastes, regressions/issue-cmd-drag-copies, regressions/issue-cut-ends-with-another-picture, sheet.editor.clipboard-marks/tool-outline, sheet.editor.clipboard-marks/tool-copy, sheet.editor.clipboard-marks/tool-border, sheet.editor.clipboard-marks/tool-readout, regressions/issue-menu-paste-blocked]
     since: "2026-11-28"
   - id: sheet.editor.find-replace
     title: "Find, Replace and Go To: Cmd+F and Ctrl+H (and Home › Find & Select, or any entry that asks for edit.find or edit.replace) open the editor frame's find bar over the grid, which leaves it usable, Ctrl+H with its Replace row; Ctrl+G and F5 open Go To, a small window beside the grid. The text typed finds the first match from the active cell by rows, Enter the next (Shift+Enter the one before), partial and case-blind unless asked (Match Case, Whole Word); Find Options sets in the sheet or the workbook, in formulas or values, by rows or columns, whole cells, and lists the matches (Find All); the cell found becomes the active cell and comes into view; a match not there says so in the bar; Replace changes the active cell's match and finds the next, Replace All changes every one in one undo step and says how many; Go To selects a cell, a range or a name and closes, an invalid reference says so; Escape closes the bar or the window and gives the grid the keyboard back, the active cell where it was found"
@@ -1013,7 +1013,7 @@ features:
     paths: [crates/engine/engine/src/cmd/edit.rs, crates/engine/engine/src/html_table.rs, bindings/wasm/src/collab.rs, bindings/wasm/src/lib.rs, crates/engine/engine/src/cmd/drawing.rs, web/src/App.tsx]
     target: "Excel"
     gap: Copy and paste by key, and pasting another spreadsheet's HTML table, are shown in the editor; undo, redo and paste special are not, and no case reopens a pasted table after saving.
-    cases: [regressions/issue-paste-html, regressions/issue-clipboard-keys, regressions/issue-agent-clipboard, regressions/issue-paste-names-sheet, regressions/issue-cut-same-text, regressions/issue-paste-links, regressions/issue-host-change-in-person-undo, regressions/issue-links-of-a-moved-block, regressions/issue-cut-paste-link, regressions/issue-undo-on-another-sheet, regressions/issue-paste-link-destination, regressions/issue-dragged-cell-pictures, regressions/issue-whole-line-merges]
+    cases: [regressions/issue-paste-html, regressions/issue-clipboard-keys, regressions/issue-agent-clipboard, regressions/issue-paste-names-sheet, regressions/issue-cut-same-text, regressions/issue-paste-links, regressions/issue-host-change-in-person-undo, regressions/issue-links-of-a-moved-block, regressions/issue-cut-paste-link, regressions/issue-undo-on-another-sheet, regressions/issue-paste-link-destination, regressions/issue-dragged-cell-pictures, regressions/issue-whole-line-merges, regressions/issue-copy-to-another-workbook-has-pictures]
     since: "2026-11-17"
   - id: sheet.edit.fill-clear
     title: "Fill down, right, up, left, series, AutoFill and smart fill; clear contents, formats, comments and links"
@@ -1255,7 +1255,7 @@ features:
     paths: [crates/engine/engine/src/cmd/review.rs, crates/engine/engine/src/cmd/spelling.rs, bindings/wasm/src/describe.rs, crates/engine/engine/src/cmd/format.rs]
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
-    cases: [regressions/issue-protection-password-kept, sheet.review.protect-proof/save-reopen]
+    cases: [regressions/issue-protection-password-kept, sheet.review.protect-proof/save-reopen, regressions/issue-picture-in-a-locked-cell]
     since: "2026-11-17"
   - id: sheet.data.sort-filter
     title: "Sort, filter, advanced filter and remove duplicates"
@@ -1266,7 +1266,7 @@ features:
     paths: [crates/engine/engine/src/cmd/data.rs, web/src/ribbon/HomeTab.tsx, crates/engine/engine/examples/perf.rs, crates/engine/engine/src/cmd/extra.rs]
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
-    cases: [regressions/issue-table-filter-hidden-rows, regressions/issue-remove-duplicates, sheet.data.sort-filter/save-reopen, regressions/issue-filter-after-a-sort, regressions/issue-new-filter-is-another, regressions/issue-text-filter-shows-dates, regressions/issue-filter-list-is-cut, regressions/issue-last-filter-column, regressions/issue-sort-links-in-range, regressions/issue-filter-last-rows]
+    cases: [regressions/issue-table-filter-hidden-rows, regressions/issue-remove-duplicates, regressions/issue-remove-duplicates-pictures, regressions/issue-late-picture-stays-itself, sheet.data.sort-filter/save-reopen, regressions/issue-filter-after-a-sort, regressions/issue-new-filter-is-another, regressions/issue-text-filter-shows-dates, regressions/issue-filter-list-is-cut, regressions/issue-last-filter-column, regressions/issue-sort-links-in-range, regressions/issue-filter-last-rows]
     since: "2026-11-17"
   - id: sheet.data.tools
     title: "Text to columns, data validation, outline, subtotals and consolidate"

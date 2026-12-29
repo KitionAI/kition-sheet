@@ -25,7 +25,7 @@ pub mod whatif;
 
 use kition_sheet_calc::Key;
 use kition_sheet_core::{CellRef, RangeRef};
-use kition_sheet_model::Workbook;
+use kition_sheet_model::{CellPicture, Workbook};
 use serde::Serialize;
 use serde_json::Value as Json;
 
@@ -699,8 +699,8 @@ pub(crate) fn commit<R>(d: &mut DocState, f: impl FnOnce(&mut Ctx) -> Result<R>)
 /// The message for an edit of a locked cell on a protected sheet.
 pub(crate) const PROTECTED: &str = "The cell or chart you're trying to change is on a protected sheet.";
 
-/// Refuses an edit that changed what a locked cell on a protected sheet holds (its value or
-/// formula), whichever command made it. Sheets are matched by name, so moving, renaming or
+/// Refuses an edit that changed what a locked cell on a protected sheet holds (its value, formula or
+/// picture), whichever command made it. Sheets are matched by name, so moving, renaming or
 /// deleting a sheet isn't an edit of its cells.
 fn check_protection(old: &Workbook, new: &Workbook) -> Result<()> {
     for sh in &old.sheets {
@@ -711,10 +711,12 @@ fn check_protection(old: &Workbook, new: &Workbook) -> Result<()> {
         if std::sync::Arc::ptr_eq(sh, after) || !after.is_protected() {
             continue;
         }
-        for c in sh.cells.diff(&after.cells) {
-            if !same_content(sh.cell(c), after.cell(c)) && old.styles.get(sh.style_id(c)).protection.locked {
-                return Err(EngineError::Other(PROTECTED.into()));
-            }
+        let locked = |c: CellRef| old.styles.get(sh.style_id(c)).protection.locked;
+        let content = sh.cells.diff(&after.cells).into_iter().any(|c| !same_content(sh.cell(c), after.cell(c)) && locked(c));
+        // Two cells with a picture hold the same value whatever the pictures are.
+        let mut pictured = sh.cell_pictures.keys().chain(after.cell_pictures.keys()).copied();
+        if content || pictured.any(|c| !CellPicture::same(sh.cell_pictures.get(&c), after.cell_pictures.get(&c)) && locked(c)) {
+            return Err(EngineError::Other(PROTECTED.into()));
         }
     }
     Ok(())

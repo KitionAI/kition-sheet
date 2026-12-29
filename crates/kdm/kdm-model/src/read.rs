@@ -379,12 +379,6 @@ impl<'r> Reader<'r> {
         None
     }
 
-    /// The bytes an asset reference names; none while this session does not have them (the
-    /// editor fetches them from the host, [`crate::assets`]).
-    fn bytes(&self, reference: Option<&str>) -> Vec<u8> {
-        crate::assets::bytes(self.blobs, reference)
-    }
-
     fn picture(&mut self, v: &Value) -> KdmResult<Option<Arc<CellPicture>>> {
         let Some(reference) = v.get("asset").and_then(Value::as_str) else { return Ok(None) };
         let hash = kition_kit::kdm::asset::asset_hash_of(reference).unwrap_or("").to_owned();
@@ -394,8 +388,8 @@ impl<'r> Reader<'r> {
         if let Some(p) = self.pictures.get(&cache) {
             return Ok(Some(p.clone()));
         }
-        let data = self.bytes(Some(reference));
-        let p = Arc::new(CellPicture { data, mime, alt });
+        let (data, awaited) = crate::assets::read(self.blobs, v);
+        let p = Arc::new(CellPicture { data, mime, alt, awaited });
         self.pictures.insert(cache, p.clone());
         Ok(Some(p))
     }
@@ -519,13 +513,13 @@ impl<'r> Reader<'r> {
                 continue;
             }
             let asset = kdm_state.get(&image, "asset")?;
-            let data = self.bytes(asset.get("asset").and_then(Value::as_str));
+            let bytes = crate::assets::read(self.blobs, &asset);
             let mut props = kdm_state.get(&image, "props")?;
             // Its id is the object's one `id`, not a prop.
             if let (Some(props), Some(id)) = (props.as_object_mut(), kdm_state.get(&image, "id")?.as_u64()) {
                 props.insert("id".into(), serde_json::json!(id));
             }
-            sheet.images.push(read_image(&*self, k, &kdm_state.get(&image, "frame")?, &props, data));
+            sheet.images.push(read_image(&*self, k, &kdm_state.get(&image, "frame")?, &props, bytes));
             images.push(image);
         }
 

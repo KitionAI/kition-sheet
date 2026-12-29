@@ -47,6 +47,8 @@ pub struct SheetSession {
     /// Whether the view could not follow the KDM state's last change (a picture whose blob has not
     /// arrived yet): the next import, undo, redo, or [`SheetSession::retry_view`] reads it whole.
     stale: bool,
+    /// Whether bytes came to the store since [`SheetSession::fill_view`] last looked.
+    brought: bool,
     /// Each sheet's lines as this session's last write left them, whose `index` fields the
     /// KDM state holds right: a write that keeps them ([`LineIds::same`]) reads none of them again
     /// (`settle::project_positions`). A change from elsewhere (an import, an undo, a redo, a
@@ -103,6 +105,8 @@ impl SheetSession {
             blob_log: Vec::new(),
             token,
             stale: false,
+            // What the workbook holds of a picture may be what another place waits for from the start.
+            brought: true,
             positioned: Vec::new(),
         })
     }
@@ -126,6 +130,7 @@ impl SheetSession {
             blob_log: Vec::new(),
             token,
             stale: false,
+            brought: false,
             positioned: Vec::new(),
         };
         session.index.collect_garbage(&mut session.blobs);
@@ -267,6 +272,7 @@ impl SheetSession {
     #[doc(hidden)]
     pub fn record_marked(&mut self, origin: &Origin, after: &Workbook, edits: &[StructuralEdit], mark: &mut dyn FnMut(&'static str)) -> Result<u32> {
         let person = !matches!(origin.kind, OriginKind::System | OriginKind::Import);
+        let held = self.blobs.0.len();
         let mut ids = self.model.ids().clone();
         let mut before = self.kdm_state.version();
         let (model, blobs, positioned) = (&self.model, &mut self.blobs, &self.positioned);
@@ -339,6 +345,7 @@ impl SheetSession {
         if undoable {
             self.index.push_step(moved);
         }
+        self.brought |= self.blobs.0.len() > held;
         self.collect_unused_blobs();
         mark("view");
         Ok(u32::from(undoable))
@@ -740,11 +747,25 @@ impl SheetSession {
         Ok(fills)
     }
 
+    /// Gives the pictures and parts of the view that wait for their bytes the ones a write or
+    /// [`SheetSession::add_blobs`] brought since: another place names the same file, and the host is not
+    /// asked for one this session has. Answers whether it gave any.
+    pub fn fill_view(&mut self) -> bool {
+        std::mem::take(&mut self.brought) && crate::assets::fill(&mut self.model.workbook, &self.blobs)
+    }
+
+    /// The same for `workbook`, an earlier state of the view, with the bytes this session has.
+    pub fn fill(&self, workbook: &mut Workbook) -> bool {
+        crate::assets::fill(workbook, &self.blobs)
+    }
+
     /// Adds blobs (from a peer, before importing its changes): kept until the next import.
     pub fn add_blobs(&mut self, blobs: &MemoryBlobs) {
+        let held = self.blobs.0.len();
         for (hash, bytes) in &blobs.0 {
             self.blobs.0.entry(hash.clone()).or_insert_with(|| bytes.clone());
         }
+        self.brought |= self.blobs.0.len() > held;
         self.index.protect(blobs.0.keys().cloned());
     }
 

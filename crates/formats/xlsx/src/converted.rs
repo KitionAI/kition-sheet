@@ -126,6 +126,7 @@ pub fn may_convert(wb: &Workbook) -> bool {
         crate::sheet_write::converts_a_table(sheet)
             || filtered(sheet)
             || sheet.images.iter().any(|image| image.data.is_empty())
+            || sheet.cell_pictures.values().any(|picture| picture.data.is_empty())
             || sheet.shapes.iter().any(|shape| matches!(shape.kind, ShapeKind::Icon | ShapeKind::Ink))
             || sheet.charts.iter().any(|chart| chart.style.is_some() && crate::chartex::is_chartex(Plot::of(chart)))
             || sheet.cells.iter().any(|(_, cell)| error(cell))

@@ -232,7 +232,7 @@ impl Keeper {
         let Some(data) = self.readable(&name, pkg.read(&name).map(Option::unwrap_or_default))? else { return Ok(None) };
         self.kept.insert(normalize(&name));
         let at = self.parts.len();
-        self.parts.push(KeptPart { name: name.clone(), content_type: self.content_types.of(&name), data, rels: vec![] });
+        self.parts.push(KeptPart { name: name.clone(), content_type: self.content_types.of(&name), data, awaited: None, rels: vec![] });
         let own = self.readable(&name, pkg.rels(&name))?.unwrap_or_default();
         let rels = self.keep_rels(pkg, &own, true, from)?;
         if let Some(p) = self.parts.get_mut(at) {

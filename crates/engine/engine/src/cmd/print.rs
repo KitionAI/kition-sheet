@@ -2280,6 +2280,7 @@ mod tests {
                 one_cell: false,
             },
             data: png,
+            awaited: None,
             mime: "image/png".into(),
             alt: String::new(),
             blip_ext: None,
@@ -2341,6 +2342,7 @@ mod tests {
             content_type: String::new(),
             ext: "xml".into(),
             data: xml.as_bytes().to_vec(),
+            awaited: None,
         };
         let diagram = kition_sheet_model::Diagram {
             id: 1,

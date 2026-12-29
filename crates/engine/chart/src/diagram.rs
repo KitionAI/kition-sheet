@@ -162,7 +162,14 @@ mod tests {
     const DATA: &str = r#"<dgm:dataModel xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram"><dgm:ptLst><dgm:pt modelId="{B}"><dgm:prSet phldrT="[Text]" phldr="1"/></dgm:pt></dgm:ptLst><dgm:cxnLst><dgm:cxn modelId="{1}" type="presOf" srcId="{B}" destId="{S}" srcOrd="0" destOrd="1"/></dgm:cxnLst></dgm:dataModel>"#;
 
     fn part(role: &str, data: &str) -> DiagramPart {
-        DiagramPart { role: role.into(), rel_type: String::new(), content_type: String::new(), ext: "xml".into(), data: data.as_bytes().to_vec() }
+        DiagramPart {
+            role: role.into(),
+            rel_type: String::new(),
+            content_type: String::new(),
+            ext: "xml".into(),
+            data: data.as_bytes().to_vec(),
+            awaited: None,
+        }
     }
 
     fn diagram() -> Diagram {

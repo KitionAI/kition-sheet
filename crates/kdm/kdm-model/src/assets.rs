@@ -16,19 +16,19 @@
 
 use kition_kit::kdm::asset::{AssetRef, asset_hash_of};
 use kition_kit::session::{BlobSink, BlobSource, MemoryBlobs};
-use kition_sheet_model::Workbook;
+use kition_sheet_model::{CellPicture, Workbook};
 use serde_json::{Value, json};
+use std::collections::HashMap;
+use std::sync::Arc;
 
-/// Keeps `data` in `blobs` and answers its reference (with its size in bytes).
-pub fn put(blobs: &mut dyn BlobSink, data: &[u8], mime: &str) -> AssetRef {
+/// Keeps `data` in `blobs` and answers its reference (with its size in bytes). Bytes that are not
+/// here yet stay the ones they are, `awaited`: written as none, they never came back.
+pub fn put(blobs: &mut dyn BlobSink, data: &[u8], mime: &str, awaited: Option<&AssetRef>) -> AssetRef {
+    if let Some(reference) = awaited.filter(|_| data.is_empty()) {
+        return reference.clone();
+    }
     let reference = blobs.put(data, mime);
     if reference.size.is_some() { reference } else { reference.with_size(data.len() as u64) }
-}
-
-/// The media id of a picture's bytes, as `drawing.describe` names it (`picture.media`): the asset
-/// reference its bytes are stored under, `kition-asset:<sha256>`.
-pub fn media_of(data: &[u8]) -> String {
-    kition_kit::kdm::asset::asset_ref(&kition_kit::kdm::asset::sha256_hex(data))
 }
 
 /// An asset reference as stored.
@@ -36,9 +36,14 @@ pub fn value(reference: &AssetRef) -> Value {
     serde_json::to_value(reference).unwrap_or(Value::Null)
 }
 
-/// The bytes `reference` names, or none when this session does not have them (yet).
-pub fn bytes(blobs: &dyn BlobSource, reference: Option<&str>) -> Vec<u8> {
-    reference.and_then(asset_hash_of).and_then(|hash| blobs.get(hash)).map(|b| b.to_vec()).unwrap_or_default()
+/// The bytes the stored asset reference `v` names; when this session does not have them (yet), none
+/// and that reference.
+pub fn read(blobs: &dyn BlobSource, v: &Value) -> (Vec<u8>, Option<AssetRef>) {
+    match v.get("asset").and_then(Value::as_str).and_then(asset_hash_of).map(|hash| blobs.get(hash)) {
+        Some(Some(bytes)) => (bytes.to_vec(), None),
+        Some(None) => (Vec::new(), serde_json::from_value(v.clone()).ok()),
+        None => (Vec::new(), None),
+    }
 }
 
 /// Every part in `v` with `data` (base64) and `contentType` becomes an asset reference: `asset`
@@ -51,7 +56,8 @@ pub fn data_to_refs(v: &mut Value, blobs: &mut dyn BlobSink) {
             {
                 let bytes = kition_sheet_model::b64::decode(data).unwrap_or_default();
                 let mime = map.get("contentType").and_then(Value::as_str).unwrap_or("application/octet-stream").to_owned();
-                let reference = put(blobs, &bytes, &mime);
+                let awaited: Option<AssetRef> = map.remove("awaited").and_then(|v| serde_json::from_value(v).ok());
+                let reference = put(blobs, &bytes, &mime, awaited.as_ref());
                 map.remove("data");
                 map.remove("contentType");
                 map.insert("asset".into(), json!(reference.asset));
@@ -67,27 +73,63 @@ pub fn data_to_refs(v: &mut Value, blobs: &mut dyn BlobSink) {
     }
 }
 
-/// The reverse of [`data_to_refs`]: `data` and `contentType` again, the data empty when the
-/// bytes are not here yet.
+/// The reverse of [`data_to_refs`]: `data` and `contentType` again, the data empty and the
+/// reference beside it (`awaited`) when the bytes are not here yet.
 pub fn refs_to_data(v: &mut Value, blobs: &dyn BlobSource) {
+    let part = v.get("mime").is_some_and(Value::is_string) && v.get("asset").and_then(Value::as_str).and_then(asset_hash_of).is_some();
+    let read = part.then(|| read(blobs, v));
     match v {
         Value::Object(map) => {
-            if map.get("mime").is_some_and(Value::is_string)
-                && let Some(Value::String(reference)) = map.get("asset")
-                && asset_hash_of(reference).is_some()
-            {
-                let data = bytes(blobs, Some(reference));
+            if let Some((data, awaited)) = read {
                 let mime = map.remove("mime").unwrap_or(Value::Null);
                 map.remove("asset");
                 map.remove("size");
                 map.insert("data".into(), json!(kition_sheet_model::b64::encode(&data)));
                 map.insert("contentType".into(), mime);
+                if let Some(reference) = awaited {
+                    map.insert("awaited".into(), value(&reference));
+                }
+                return;
             }
             map.values_mut().for_each(|item| refs_to_data(item, blobs));
         }
         Value::Array(items) => items.iter_mut().for_each(|item| refs_to_data(item, blobs)),
         _ => {}
     }
+}
+
+/// Gives the pictures and parts of `wb` that wait for their bytes the ones `blobs` has now. Answers
+/// whether it gave any. One picture in many cells stays one.
+pub(crate) fn fill(wb: &mut Workbook, blobs: &dyn BlobSource) -> bool {
+    let come = |data: &[u8], awaited: &Option<AssetRef>| blobs.get(awaited.as_ref().filter(|_| data.is_empty())?.hash()?);
+    let mut filled = false;
+    let mut give = |data: &mut Vec<u8>, awaited: &mut Option<AssetRef>| {
+        if let Some(bytes) = come(data, awaited) {
+            (*data, *awaited, filled) = (bytes.to_vec(), None, true);
+        }
+    };
+    let mut pictures: HashMap<(String, String, String), Arc<CellPicture>> = HashMap::new();
+    let mut in_cells = false;
+    for sheet in &mut wb.sheets {
+        let waits = sheet.images.iter().any(|i| come(&i.data, &i.awaited).is_some())
+            || sheet.cell_pictures.values().any(|p| come(&p.data, &p.awaited).is_some())
+            || sheet.diagrams.iter().flat_map(|d| d.parts.iter().chain(&d.drawing_parts)).any(|p| come(&p.data, &p.awaited).is_some());
+        if !waits {
+            continue;
+        }
+        let sheet = Arc::make_mut(sheet);
+        sheet.images.iter_mut().for_each(|i| give(&mut i.data, &mut i.awaited));
+        sheet.diagrams.iter_mut().flat_map(|d| d.parts.iter_mut().chain(&mut d.drawing_parts)).for_each(|p| give(&mut p.data, &mut p.awaited));
+        for picture in sheet.cell_pictures.values_mut() {
+            if let Some(bytes) = come(&picture.data, &picture.awaited) {
+                let which = (picture.media(), picture.mime.clone(), picture.alt.clone());
+                *picture = pictures.entry(which).or_insert_with(|| Arc::new(picture.arrived(bytes.to_vec()))).clone();
+                in_cells = true;
+            }
+        }
+    }
+    wb.kept.parts.iter_mut().for_each(|p| give(&mut p.data, &mut p.awaited));
+    filled || in_cells
 }
 
 /// Every hash a value references.

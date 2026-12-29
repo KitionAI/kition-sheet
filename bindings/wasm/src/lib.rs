@@ -85,7 +85,8 @@ use kition_kit::tools::{KitTools, PointerAction, ToolInfo, ToolMods, ToolOverlay
 use kition_kit::{KitCommand, KitDocument, MAX_RENDER_SIDE};
 use kition_sheet_engine::core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef, Value, col_to_letters};
 use kition_sheet_engine::model::{
-    BorderStyle, Color, Font, HAlign, Hyperlink, PatternType, RichText, RunColor, RunFont, Sheet, TextRun, Underline, VAlign, VertAlign, Workbook,
+    BorderStyle, CellPicture, Color, Font, HAlign, Hyperlink, PatternType, RichText, RunColor, RunFont, Sheet, TextRun, Underline, VAlign, VertAlign,
+    Workbook,
 };
 use kition_sheet_engine::{DocState, EngineError, Session};
 use serde_json::{Value as Json, json};
@@ -213,11 +214,11 @@ pub struct SheetDocument {
     tab_run: Option<validation::TabRun>,
     /// Entering what is typed skips the cell's data validation (a warning or a note answered Yes).
     validation_skip: bool,
-    /// The text of the person's copy the grid marks (`copying`): its marching ants, Enter pastes it.
-    copy_mark: Option<String>,
-    /// The text of the person's copy that ended (Escape, Enter's paste, typing): a paste of it
+    /// The person's copy the grid marks (`copying`): its marching ants, Enter pastes it.
+    copy_mark: Option<kition_sheet_engine::Clipboard>,
+    /// The person's copy that ended (Escape, Enter's paste, typing): a paste of it
     /// pastes nothing, while the system clipboard keeps it for other applications.
-    copy_spent: Option<String>,
+    copy_spent: Option<kition_sheet_engine::Clipboard>,
     /// A press on the selection's border (`moving`): where, the selection then, and the side, so a
     /// double-click there jumps that way even when the press's click selected the cell beside it.
     border_press: Option<moving::BorderPress>,
@@ -4016,6 +4017,13 @@ pub mod web {
         #[wasm_bindgen(js_name = setCommentOnly)]
         pub fn set_comment_only(&mut self, on: bool) {
             self.0.session.set_comment_only(on);
+        }
+
+        /// Whether the host keeps attachments (it does until this says otherwise): one that does not is
+        /// given no pictures by a paste from another workbook, as it takes none that are inserted.
+        #[wasm_bindgen(js_name = setKeepsAssets)]
+        pub fn set_keeps_assets(&mut self, keeps: bool) {
+            self.0.session.set_keeps_assets(keeps);
         }
 
         #[wasm_bindgen(js_name = collaborationPresence)]
