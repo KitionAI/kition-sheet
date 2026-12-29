@@ -852,13 +852,15 @@ fn advanced_filter(s: &mut Session, p: &Json) -> Result<Json> {
         })
     };
     let unique = bool_param(p, "unique").unwrap_or(false);
-    let mut seen: HashSet<Vec<String>> = HashSet::new();
+    let mut seen = HashSet::new();
     let mut keep: Vec<(u32, bool)> = Vec::new();
     for row in first_data..=list.end.row {
         let mut ok = matches_row(row);
         if ok && unique {
-            let key: Vec<String> =
-                (list.start.col..=list.end.col).map(|c| crate::display::cell_text(wb, sh, CellRef::new(row, c)).to_lowercase()).collect();
+            let key: Vec<_> = (list.start.col..=list.end.col)
+                .map(|c| CellRef::new(row, c))
+                .map(|at| (crate::display::cell_text(wb, sh, at).to_lowercase(), super::data::picture_apart(sh, at)))
+                .collect();
             ok = seen.insert(key);
         }
         keep.push((row, ok));
@@ -873,18 +875,17 @@ fn advanced_filter(s: &mut Session, p: &Json) -> Result<Json> {
         }
         let mut rows_out: Vec<u32> = vec![list.start.row];
         rows_out.extend(keep.iter().filter(|(_, k)| *k).map(|(r, _)| *r));
-        let cells: Vec<(CellRef, Cell)> = rows_out
+        let places: Vec<(CellRef, CellRef)> = rows_out
             .iter()
             .enumerate()
             .flat_map(|(i, row)| {
-                (list.start.col..=list.end.col).filter_map(move |c| {
-                    let src = CellRef::new(*row, c);
-                    let to = dest.offset(i as i64, (c - list.start.col) as i64)?;
-                    let style = sh.style_id(src);
-                    Some((to, Cell { value: sh.value(src), formula: None, style, rich: None }))
-                })
+                (list.start.col..=list.end.col)
+                    .filter_map(move |c| Some((CellRef::new(*row, c), dest.offset(i as i64, (c - list.start.col) as i64)?)))
             })
             .collect();
+        let cells: Vec<(CellRef, Cell)> =
+            places.iter().map(|(src, to)| (*to, Cell { value: sh.value(*src), formula: None, style: sh.style_id(*src), rich: None })).collect();
+        let pictures: Vec<_> = places.iter().filter_map(|(src, to)| Some((*to, sh.cell_pictures.get(src)?.clone()))).collect();
         let out_range = RangeRef::new(dest, dest.offset_clamped(rows_out.len() as i64 - 1, list.width() as i64 - 1));
         edit(s, |cx| {
             let shm = cx.sheet_mut(dsi)?;
@@ -892,9 +893,11 @@ fn advanced_filter(s: &mut Session, p: &Json) -> Result<Json> {
             for c in &old {
                 shm.remove_cell(*c);
             }
+            shm.cell_pictures.retain(|c, _| !extract.contains(*c));
             for (c, cell) in cells {
                 shm.set_cell(c, cell);
             }
+            shm.cell_pictures.extend(pictures);
             for c in old {
                 cx.touch(dsi, c);
             }

@@ -23,6 +23,9 @@ struct Given {
     file: Arc<Vec<u8>>,
     /// The file read since keeps something else than those bytes, which Sheet does not show.
     other: bool,
+    /// The bytes have the pictures and kept parts themselves, so not those the workbook waited for: a
+    /// `.ksheet` names them.
+    carries: bool,
 }
 
 impl Given {
@@ -56,6 +59,8 @@ pub(crate) struct Saves {
     repeated: Cell<bool>,
     /// The workbook is the one that the file held, while the file may hold another one.
     in_question: bool,
+    /// The file was written with the pictures it has ([`Given::carries`]).
+    carries: bool,
 }
 
 impl Saves {
@@ -80,7 +85,8 @@ impl DocState {
 
     /// A save gave the host `bytes`, the file of the workbook as it is now.
     pub fn gave(&self, bytes: &[u8]) {
-        let given = Given { wb: self.wb.clone(), file: Arc::new(bytes.to_vec()), other: false };
+        let carries = !kdm_model::ksheet::is_ksheet(bytes);
+        let given = Given { wb: self.wb.clone(), file: Arc::new(bytes.to_vec()), other: false, carries };
         let earlier = self.saves.given.replace(Some(given)).or_else(|| self.saves.given_before.take());
         if let Some(earlier) = earlier {
             let kind = if earlier.is_in(&self.saved) { &self.saves.repeated } else { &self.saves.superseded };
@@ -96,6 +102,7 @@ impl DocState {
                 // The next save writes what the file read since keeps: this one has it not.
                 self.saves.superseded.set(given.other);
                 self.saves.repeated.set(false);
+                self.saves.carries = given.carries;
                 self.saved = given.wb;
                 self.stepped();
             }
@@ -145,6 +152,26 @@ impl DocState {
             self.saved = self.wb.clone();
         }
         self.saves.in_question = is_the_file && !self.saves.known(&self.saved);
+    }
+
+    /// Pictures and parts have come that the workbook, which was `was`, waited for, or an undo brings back:
+    /// so have those that its file names, and it stays saved, or unsaved, as it was. A file that has its
+    /// pictures itself was written without them: the workbook is unsaved now.
+    pub(crate) fn filled(&mut self, was: &Arc<Workbook>) {
+        let Some(kdm) = self.link.kdm.as_ref() else { return };
+        let carries = self.saves.carries;
+        let given = self.saves.given.get_mut().iter_mut().chain(self.saves.given_before.get_mut());
+        let given = given.map(|given| (given.carries, &mut given.wb));
+        for (_, held) in std::iter::once((carries, &mut self.saved)).chain(given).filter(|(carries, _)| !carries) {
+            if Arc::ptr_eq(held, was) {
+                *held = self.wb.clone();
+                continue;
+            }
+            let mut filled = Workbook::clone(held);
+            if kdm.fill(&mut filled) {
+                *held = Arc::new(filled);
+            }
+        }
     }
 
     /// Changes in the workbook what no file of it says otherwise after (the sheet in view, a zoom, a

@@ -586,7 +586,7 @@ mod tests {
         for formula in [false, true] {
             let wb = book(|sheet, _| {
                 sheet.cells.set(cell("A1"), Cell::value(Value::Error(CellError::Spill)));
-                let picture = CellPicture { data: vec![1, 2, 3], mime: "image/png".into(), alt: String::new() };
+                let picture = CellPicture { data: vec![1, 2, 3], mime: "image/png".into(), alt: String::new(), awaited: None };
                 sheet.set_picture(cell("B2"), Arc::new(picture));
                 if formula {
                     sheet.cells.set(cell("B2"), Cell::formula(Formula::new("=A3")));

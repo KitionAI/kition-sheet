@@ -2598,6 +2598,70 @@ fn clipboard_marks_end_when_a_copied_cells_link_changes() {
     assert_eq!(value(&mut doc, "C1")["value"], json!(null), "Enter only moves");
 }
 
+/// Another picture in a copied cell ends the copy, though both cells hold the same value; the bytes of the
+/// copied picture coming in from the host change nothing.
+#[test]
+fn clipboard_marks_end_when_a_copied_cells_picture_changes() {
+    let png = |colour| {
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(1, 1, image::Rgb(colour))).write_to(&mut png, image::ImageFormat::Png).unwrap();
+        png.into_inner()
+    };
+    let (red, blue) = (png([255, 0, 0]), png([0, 0, 255]));
+    let put = |bytes: &[u8]| json!({ "placement": "cell", "at": "A1", "base64": kition_sheet_engine::io::base64_encode(bytes) });
+    let mut doc = SheetDocument::create("Ants.xlsx", 0, 0).unwrap();
+    doc.execute("image.insert", put(&red)).unwrap();
+    let snapshot = doc.session.snapshot().unwrap();
+    doc.session.open_snapshot(&snapshot, Default::default()).unwrap();
+    let held = |doc: &SheetDocument, cell: &str| {
+        let sheet = doc.session.doc().unwrap().wb.active().unwrap().clone();
+        sheet.cell_pictures.get(&CellRef::parse(cell).unwrap()).map(|picture| picture.data.clone())
+    };
+    assert_eq!(held(&doc, "A1"), Some(vec![]), "it has not loaded");
+    doc.execute("select.set", json!({ "range": "A1" })).unwrap();
+    doc.execute("edit.cut", json!({})).unwrap();
+    assert!(doc.add_asset(&kition_kit::session::sha256_hex(&red), &red).unwrap());
+    assert!(get(&doc, "copied").is_object(), "still the picture that was cut");
+    click(&mut doc, centre(2, 0), false);
+    doc.key("Enter", ToolMods::default(), 1.0).unwrap();
+    assert_eq!((held(&doc, "A1"), held(&doc, "C1")), (None, Some(red.clone())), "Enter moved it");
+    doc.execute("image.insert", put(&red)).unwrap();
+    doc.execute("select.set", json!({ "range": "A1" })).unwrap();
+    doc.execute("edit.cut", json!({})).unwrap();
+    doc.execute("image.insert", put(&blue)).unwrap();
+    assert_eq!(get(&doc, "copied"), Json::Null, "another picture");
+    click(&mut doc, centre(4, 0), false);
+    doc.key("Enter", ToolMods::default(), 1.0).unwrap();
+    assert_eq!((held(&doc, "A1"), held(&doc, "E1")), (Some(blue), None), "Enter only moves the selection");
+}
+
+/// A copy that ended pastes nothing, and is told by its picture: another workbook's copied picture has the
+/// same text and pastes.
+#[test]
+fn an_ended_copy_is_not_another_workbooks_picture() {
+    let with = |colour| {
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(1, 1, image::Rgb(colour))).write_to(&mut png, image::ImageFormat::Png).unwrap();
+        let mut doc = SheetDocument::create("Picture.xlsx", 0, 0).unwrap();
+        let bytes = kition_sheet_engine::io::base64_encode(&png.into_inner());
+        doc.execute("image.insert", json!({ "placement": "cell", "at": "A1", "base64": bytes })).unwrap();
+        doc.execute("select.set", json!({ "range": "A1" })).unwrap();
+        doc
+    };
+    let mut doc = with([255, 0, 0]);
+    let own = doc.execute("edit.cut", json!({ "html": true })).unwrap();
+    doc.key("Escape", ToolMods::default(), 1.0).unwrap();
+    let others = with([0, 255, 0]).execute("edit.copy", json!({ "html": true })).unwrap();
+    assert_eq!(own["text"], others["text"]);
+    let mut pasted = |copy: &Json| {
+        doc.execute("select.set", json!({ "range": "C1" })).unwrap();
+        doc.execute("edit.paste", json!({ "text": copy["text"], "html": copy["html"] })).unwrap();
+        doc.session.doc().unwrap().wb.active().unwrap().cell_pictures.contains_key(&CellRef::parse("C1").unwrap())
+    };
+    assert!(!pasted(&own), "the copy that ended");
+    assert!(pasted(&others), "another picture");
+}
+
 /// Cmd dragging the border copies; Option (Alt) dragging moves.
 #[test]
 fn border_drag_copies_with_cmd_and_moves_with_alt() {

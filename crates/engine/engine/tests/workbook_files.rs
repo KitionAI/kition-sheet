@@ -186,6 +186,7 @@ fn an_xlsm_keeps_its_macros_and_an_xlsx_leaves_them_out() {
             name: "xl/vbaProject.bin".into(),
             content_type: "application/vnd.ms-office.vbaProject".into(),
             data: vba.clone(),
+            awaited: None,
             rels: vec![],
         }],
         workbook: vec![KeptRel {

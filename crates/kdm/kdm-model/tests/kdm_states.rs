@@ -294,6 +294,7 @@ fn what_a_file_keeps_of_its_links_styles_extensions_and_outline_reaches_the_peer
                 id: 7,
                 anchor: Anchor { cell: common::at("D2"), dx: 0.0, dy: 0.0, width: 30.0, height: 20.0, mode: Default::default(), one_cell: false },
                 data: common::PNG.to_vec(),
+                awaited: None,
                 mime: "image/png".into(),
                 alt: String::new(),
                 blip_ext: Some("<a:ext uri=\"{2}\"/>".into()),

@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use kition_kdm::asset::{AssetRef, asset_ref, sha256_hex};
 use kition_sheet_core::{RangeRef, Value};
 use kition_sheet_formula::Expr;
 use serde::{Deserialize, Serialize};
@@ -52,6 +53,35 @@ pub struct CellPicture {
     pub data: Vec<u8>,
     pub mime: String,
     pub alt: String,
+    /// The reference the bytes are stored under while `data` is empty because the host has not given
+    /// them yet: which picture this is, wherever its cell goes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub awaited: Option<AssetRef>,
+}
+
+impl CellPicture {
+    /// Which picture this is: the reference its bytes are, or are to be, stored under.
+    pub fn media(&self) -> String {
+        media_of(&self.data, self.awaited.as_ref())
+    }
+
+    /// This picture with the bytes it waited for.
+    pub fn arrived(&self, data: Vec<u8>) -> Self {
+        Self { data, mime: self.mime.clone(), alt: self.alt.clone(), awaited: None }
+    }
+
+    /// Whether two cells hold the same picture, or none.
+    pub fn same(a: Option<&Arc<CellPicture>>, b: Option<&Arc<CellPicture>>) -> bool {
+        matches!((a, b), (Some(a), Some(b)) if Arc::ptr_eq(a, b)) || a == b
+    }
+}
+
+/// The reference `data` is stored under: `awaited` while the bytes are not here.
+pub(crate) fn media_of(data: &[u8], awaited: Option<&AssetRef>) -> String {
+    match awaited {
+        Some(reference) if data.is_empty() => reference.asset.clone(),
+        _ => asset_ref(&sha256_hex(data)),
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

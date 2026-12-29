@@ -166,11 +166,7 @@ pub fn picture_object(sheet: &Sheet, img: &Image) -> DrawingObject {
             f64::from(a.height.max(0.0)),
         ),
         placement,
-        picture: Some(dm::PictureSpec {
-            path: None,
-            media: Some(kdm_model::assets::media_of(&img.data)),
-            description: Some(img.alt.clone()).filter(|alt| !alt.is_empty()),
-        }),
+        picture: Some(dm::PictureSpec { path: None, media: Some(img.media()), description: Some(img.alt.clone()).filter(|alt| !alt.is_empty()) }),
         ..Default::default()
     }
 }
@@ -445,7 +441,7 @@ fn insert_picture(s: &mut Session, p: &Json, o: &DrawingObject, si: usize, mode:
                 d.wb.sheets
                     .iter()
                     .flat_map(|sheet| sheet.images.iter())
-                    .find(|img| kdm_model::assets::media_of(&img.data) == *media)
+                    .find(|img| img.media() == *media)
                     .map(|img| (img.data.clone(), img.mime.clone()))
                     .ok_or_else(|| {
                         fail(
@@ -455,6 +451,12 @@ fn insert_picture(s: &mut Session, p: &Json, o: &DrawingObject, si: usize, mode:
                             )),
                         )
                     })?;
+            if bytes.0.is_empty() {
+                return Err(fail(
+                    "drawing.insert",
+                    DrawingError::invalid(format!("the picture `{media}` has not loaded yet: try again once it shows")),
+                ));
+            }
             json!({ "base64": crate::io::base64_encode(&bytes.0), "mime": bytes.1 })
         }
         _ => {

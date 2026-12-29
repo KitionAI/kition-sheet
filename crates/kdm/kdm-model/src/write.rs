@@ -691,7 +691,7 @@ impl<'w, 'tx> Writer<'w, 'tx> {
             return Ok(v.clone());
         }
         // An asset reference (M30), the picture's own `altText` beside it.
-        let mut v = crate::assets::value(&crate::assets::put(self.blobs, &p.data, &p.mime));
+        let mut v = crate::assets::value(&crate::assets::put(self.blobs, &p.data, &p.mime, p.awaited.as_ref()));
         if let Some(map) = v.as_object_mut() {
             map.insert("altText".into(), json!(p.alt));
         }
@@ -1621,14 +1621,14 @@ impl<'w, 'tx> Writer<'w, 'tx> {
                     self.set_frame(&existing, frame)?;
                     self.set(&existing, "props", props)?;
                     self.set(&existing, "id", drawing_key(img.id))?;
-                    if b.data != img.data || b.mime != img.mime {
-                        let asset = crate::assets::value(&crate::assets::put(self.blobs, &img.data, &img.mime));
+                    if b.data != img.data || b.awaited != img.awaited || b.mime != img.mime {
+                        let asset = crate::assets::value(&crate::assets::put(self.blobs, &img.data, &img.mime, img.awaited.as_ref()));
                         self.set(&existing, "asset", asset)?;
                     }
                     out.push(existing);
                 }
                 _ => {
-                    let asset = crate::assets::value(&crate::assets::put(self.blobs, &img.data, &img.mime));
+                    let asset = crate::assets::value(&crate::assets::put(self.blobs, &img.data, &img.mime, img.awaited.as_ref()));
                     out.push(self.create_restored(
                         "Image",
                         vec![("frame", frame), ("props", props), ("asset", asset), ("id", drawing_key(img.id))],

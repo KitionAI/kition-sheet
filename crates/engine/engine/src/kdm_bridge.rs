@@ -35,10 +35,11 @@ use std::sync::Arc;
 
 use kdm_model::SheetSession;
 use kdm_model::kition_kit::comments::Role;
+use kdm_model::kition_kit::kdm::asset::AssetRef;
 use kdm_model::kition_kit::kdm::{ObjectId, Origin, UndoScope, Version};
 use kdm_model::kition_kit::session::{Damage, MemoryBlobs};
 use kition_sheet_core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef};
-use kition_sheet_model::{Comment, CommentInfo, LostThread, StructuralEdit, Workbook};
+use kition_sheet_model::{CellPicture, Comment, CommentInfo, LostThread, StructuralEdit, Workbook};
 
 use crate::opened::Opened;
 use crate::{DocState, EngineError, HistoryEntry, Result, Selection, Session};
@@ -152,6 +153,15 @@ impl DocState {
         lacks(missing.sum())
     }
 
+    /// `picture` with its bytes when they came after it was read or copied without them.
+    pub fn arrived(&self, picture: &Arc<CellPicture>) -> Arc<CellPicture> {
+        let hash = picture.awaited.as_ref().filter(|_| picture.data.is_empty()).and_then(AssetRef::hash);
+        match hash.and_then(|hash| self.kdm()?.asset(hash)) {
+            Some(bytes) => Arc::new(picture.arrived(bytes.to_vec())),
+            None => picture.clone(),
+        }
+    }
+
     /// `kdm`'s workbook, clean.
     fn of_kdm_state(kdm: SheetSession, title: String) -> Self {
         let mut st = Self::calculated(kdm.workbook().clone(), None, title);
@@ -250,7 +260,12 @@ impl DocState {
         let kdm = self.link.kdm.as_mut()?;
         match kdm.record(origin, &after, edits) {
             Ok(steps) => {
-                self.link.synced = after;
+                // A picture this edit brought may be one other places waited for.
+                if kdm.fill_view() {
+                    self.wb = Arc::new(kdm.workbook().clone());
+                    self.filled(&after);
+                }
+                self.link.synced = self.wb.clone();
                 Some(steps)
             }
             Err(error) => {
@@ -634,6 +649,11 @@ impl Session {
         self.comment_only = on;
     }
 
+    /// Whether the host keeps attachments: see `Session::no_assets`.
+    pub fn set_keeps_assets(&mut self, keeps: bool) {
+        self.no_assets = !keeps;
+    }
+
     /// The person may not write comments at all (the comment role `view`).
     pub fn set_comment_view(&mut self, on: bool) {
         self.comment_view = on;
@@ -741,10 +761,15 @@ impl Session {
         let place = st.place();
         let kdm = st.link.kdm.as_mut().ok_or_else(no_kdm_state)?;
         kdm.add_blobs(blobs);
+        let mut was = st.wb.clone();
         // A view left stale by changes that arrived before their blobs follows the KDM state now.
         if kdm.view_stale() && kdm.retry_view().unwrap_or(false) {
             st.follow_kdm(place);
+            was = st.wb.clone();
+        } else if kdm.fill_view() {
+            st.follow_kdm(place);
         }
+        st.filled(&was);
         Ok(())
     }
 
@@ -768,9 +793,11 @@ impl Session {
         let place = st.place();
         let kdm = st.link.kdm.as_mut().ok_or_else(no_kdm_state)?;
         let filled = kdm.add_assets(assets).map_err(kdm_error)?;
+        let was = st.wb.clone();
         if filled {
             st.follow_kdm(place);
         }
+        st.filled(&was);
         Ok(filled)
     }
 

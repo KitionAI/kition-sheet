@@ -39,7 +39,7 @@ fn edited(s: &SheetSession, f: impl FnOnce(&mut Workbook) -> Vec<StructuralEdit>
 }
 
 fn picture(bytes: &[u8]) -> Arc<CellPicture> {
-    Arc::new(CellPicture { data: bytes.to_vec(), mime: "image/png".into(), alt: "dot".into() })
+    Arc::new(CellPicture { data: bytes.to_vec(), mime: "image/png".into(), alt: "dot".into(), awaited: None })
 }
 
 #[test]
@@ -301,6 +301,7 @@ fn an_image_whose_row_moves_or_goes_reads_where_the_view_has_it() {
             one_cell: false,
         },
         data: common::PNG.to_vec(),
+        awaited: None,
         mime: "image/png".into(),
         alt: "logo".into(),
         blip_ext: None,

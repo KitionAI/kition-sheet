@@ -240,6 +240,7 @@ fn a_kept_chart_and_a_sheet_s_own_chart_do_not_share_a_part() {
         id: 9,
         anchor: kition_sheet_model::Anchor { width: 40.0, height: 30.0, ..Default::default() },
         data: png,
+        awaited: None,
         mime: "image/png".into(),
         alt: String::new(),
         blip_ext: None,

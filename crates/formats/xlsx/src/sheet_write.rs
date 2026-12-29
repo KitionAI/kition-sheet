@@ -778,10 +778,15 @@ fn write_cell(
     if style != 0 {
         let _ = write!(s, " s=\"{style}\"");
     }
-    if let Some(picture) = picture {
-        let vm = out.picture_number(picture);
-        let _ = write!(s, " t=\"e\" vm=\"{vm}\"><v>#VALUE!</v></c>");
-        return;
+    match picture {
+        // As a picture over the cells: one whose bytes are not there is left out.
+        Some(picture) if picture.data.is_empty() => crate::converted::cell(Conversion::Picture, c, picture.media()),
+        Some(picture) => {
+            let vm = out.picture_number(picture);
+            let _ = write!(s, " t=\"e\" vm=\"{vm}\"><v>#VALUE!</v></c>");
+            return;
+        }
+        None => {}
     }
     let formula = if ov.is_some() { None } else { cell.and_then(|x| x.formula.as_ref()) };
     let value: Value = match (ov, extra) {

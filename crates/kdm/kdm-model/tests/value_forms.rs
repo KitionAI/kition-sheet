@@ -312,6 +312,7 @@ fn every_feature() -> Workbook {
             name: "xl/vbaProject.bin".into(),
             content_type: "application/vnd.ms-office.vbaProject".into(),
             data: vec![1, 2, 3],
+            awaited: None,
             rels: vec![],
         }],
         package: vec![],
@@ -342,6 +343,7 @@ fn every_feature() -> Workbook {
             content_type: "application/vnd.ms-office.drawingml.diagramData+xml".into(),
             ext: "xml".into(),
             data: b"<dgm:dataModel/>".to_vec(),
+            awaited: None,
         }],
         drawing_parts: vec![],
     }];

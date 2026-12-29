@@ -9,6 +9,7 @@
 //! tables, the data model) are kept too but not updated when rows or columns move: opening such a
 //! workbook says so.
 
+use kition_kdm::asset::AssetRef;
 use serde::{Deserialize, Serialize};
 
 /// A relationship to a kept part (or an external target), as the file had it.
@@ -42,6 +43,9 @@ pub struct KeptPart {
     pub content_type: String,
     #[serde(with = "crate::b64")]
     pub data: Vec<u8>,
+    /// The reference the bytes are stored under while they are not here ([`crate::CellPicture::awaited`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub awaited: Option<AssetRef>,
     /// The part's own relationships (its `.rels` part, written again from these).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rels: Vec<KeptRel>,

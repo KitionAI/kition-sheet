@@ -141,6 +141,7 @@ fn an_image_and_a_smart_graphic() {
         id: 6,
         anchor: Anchor::default(),
         data: vec![1, 2, 3],
+        awaited: None,
         mime: "image/png".into(),
         alt: "logo".into(),
         blip_ext: Some("<a:ext/>".into()),
@@ -161,6 +162,7 @@ fn an_image_and_a_smart_graphic() {
             content_type: "application/xml".into(),
             ext: "xml".into(),
             data: vec![1, 2, 3],
+            awaited: None,
         }],
         drawing_parts: vec![],
     };
@@ -523,6 +525,7 @@ fn parts_kept_as_written() {
             name: "xl/vbaProject.bin".into(),
             content_type: "application/vnd.ms-office.vbaProject".into(),
             data: vec![1, 2, 3],
+            awaited: None,
             rels: vec![],
         }],
         package: vec![],

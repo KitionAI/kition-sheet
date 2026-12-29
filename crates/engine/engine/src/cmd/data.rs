@@ -1285,6 +1285,11 @@ impl RowsLeft {
     }
 }
 
+/// The picture in the cell `at` as rows are told apart by it, whether its bytes are here or not.
+pub(crate) fn picture_apart(sh: &Sheet, at: CellRef) -> Option<String> {
+    sh.cell_pictures.get(&at).map(|picture| picture.media())
+}
+
 fn remove_duplicates(s: &mut Session, p: &Json) -> Result<Json> {
     let r = data_range(s, p)?;
     let d = s.doc()?;
@@ -1306,7 +1311,8 @@ fn remove_duplicates(s: &mut Session, p: &Json) -> Result<Json> {
         let body = RangeRef::new(CellRef::new(start, r.start.col), r.end);
         let mut left = RowsLeft { body, rows: Vec::new() };
         for row in start..=r.end.row {
-            let key: Vec<String> = cols.iter().map(|c| sh.value(CellRef::new(row, *c)).display().to_lowercase()).collect();
+            let key: Vec<_> =
+                cols.iter().map(|c| CellRef::new(row, *c)).map(|at| (sh.value(at).display().to_lowercase(), picture_apart(sh, at))).collect();
             if seen.insert(key) {
                 left.rows.push(row);
             } else {

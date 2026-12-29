@@ -58,6 +58,7 @@ fn macro_template() -> Vec<u8> {
             name: "xl/vbaProject.bin".into(),
             content_type: "application/vnd.ms-office.vbaProject".into(),
             data: vec![0xD0, 0xCF, 0x11, 0xE0, 1, 2, 3],
+            awaited: None,
             rels: vec![],
         }],
         workbook: vec![KeptRel {

@@ -331,6 +331,7 @@ fn read_diagram(cx: &mut Ctx<'_>, dr: &DrawingRead<'_>, gd: &El) -> Result<Optio
             content_type: diagram_content_type(role).into(),
             ext: "xml".into(),
             data: bytes,
+            awaited: None,
         });
     }
     // The drawing: the relationship the data part names.
@@ -350,6 +351,7 @@ fn read_diagram(cx: &mut Ctx<'_>, dr: &DrawingRead<'_>, gd: &El) -> Result<Optio
         content_type: diagram_content_type("drawing").into(),
         ext: "xml".into(),
         data: bytes,
+        awaited: None,
     });
     // The drawing's pictures, by the ids it names them by.
     let mut drawing_parts = Vec::new();
@@ -363,6 +365,7 @@ fn read_diagram(cx: &mut Ctx<'_>, dr: &DrawingRead<'_>, gd: &El) -> Result<Optio
                 content_type: mime_for(&r.target).to_string(),
                 ext,
                 data: bytes,
+                awaited: None,
             });
         }
     }
@@ -476,7 +479,7 @@ fn read_object(
             let blip_ext = obj.path(&["nvPicPr", "cNvPr"]).and_then(|c| c.attr("id")).and_then(|id| dr.blip_exts.get(id)).cloned();
             // Its crop and corrections, as the shared picture's.
             let (crop, adjust) = obj.child("blipFill").map(dml::read_picture).unwrap_or_default();
-            sheet.images.push(Image { id, anchor, data, mime: mime_for(&target).to_string(), alt, blip_ext, crop, adjust });
+            sheet.images.push(Image { id, anchor, data, awaited: None, mime: mime_for(&target).to_string(), alt, blip_ext, crop, adjust });
         }
         "graphicFrame" => {
             let Some(gd) = obj.path(&["graphic", "graphicData"]) else { return Ok(()) };

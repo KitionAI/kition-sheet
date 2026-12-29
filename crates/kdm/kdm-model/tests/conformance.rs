@@ -199,6 +199,7 @@ fn every_feature() -> Workbook {
             name: "xl/custom.bin".into(),
             content_type: "application/octet-stream".into(),
             data: vec![1, 2, 3],
+            awaited: None,
             rels: vec![rel.clone()],
         }],
         workbook: vec![rel.clone()],
@@ -326,6 +327,7 @@ fn every_feature() -> Workbook {
             content_type: "application/vnd.ms-office.diagramData+xml".into(),
             ext: "xml".into(),
             data: b"<dgm:dataModel/>".to_vec(),
+            awaited: None,
         }],
         ..Diagram::default()
     }];

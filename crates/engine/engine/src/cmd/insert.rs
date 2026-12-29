@@ -1687,7 +1687,7 @@ fn insert_picture_input(s: &mut Session, p: &Json, input: PictureInput, at: Cell
         if sh.is_protected() && d.wb.styles.get(style).protection.locked {
             return Err(EngineError::Other("The cell you're trying to change is on a protected sheet.".into()));
         }
-        let picture = CellPicture { data, mime: mime.into(), alt: alt.into() };
+        let picture = CellPicture { data, mime: mime.into(), alt: alt.into(), awaited: None };
         return edit(s, |cx| {
             cx.sheet_mut(sheet)?.set_picture(at, std::sync::Arc::new(picture));
             cx.touch(sheet, at);
@@ -1714,6 +1714,7 @@ fn insert_picture_input(s: &mut Session, p: &Json, input: PictureInput, at: Cell
             one_cell: false,
         },
         data,
+        awaited: None,
         mime,
         alt: alt.into(),
         blip_ext: None,
@@ -1727,7 +1728,7 @@ fn insert_picture_input(s: &mut Session, p: &Json, input: PictureInput, at: Cell
 }
 
 /// Validate before mutating the workbook; header dimensions alone do not prove the pixels decode.
-fn validate_cell_picture(data: &[u8]) -> Result<&'static str> {
+pub(super) fn validate_cell_picture(data: &[u8]) -> Result<&'static str> {
     if data.len() > 16 * 1024 * 1024 {
         return Err(bad("image.insert", "cell pictures must be at most 16 MiB"));
     }

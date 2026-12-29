@@ -53,8 +53,16 @@ export function useSheetAssets(host: HostConnection, session: Session, t: Transl
   }, [host, doc, content, assets])
 }
 
+/** How many pictures of another workbook a paste, whose answer this is, went without. */
+export function picturesLeftOut(answer: string | null): number {
+  if (!answer) return 0
+  const { picturesLeftOut: count } = JSON.parse(answer) as { picturesLeftOut?: number }
+  return count ?? 0
+}
+
 /**
- * A host that keeps no assets cannot take a picture: inserting one is refused and said (K4). A file
+ * A host that keeps no assets cannot take a picture: inserting one is refused and said (K4), and so are
+ * those of a paste from another workbook, whose other cells come (`setKeepsAssets`, engine.ts). A file
  * that carries the workbook's pictures is asked for once those on their way are here.
  */
 export function useAssetGuard(host: HostConnection, session: Session, t: Translate, assets: RefObject<WorkbookAssets | null>): Session {
@@ -65,6 +73,13 @@ export function useAssetGuard(host: HostConnection, session: Session, t: Transla
       if (!keeps && ADDS_PICTURE.has(command)) {
         host.notify({ level: 'warning', title: t('assetsUnavailable') })
         return Promise.resolve(null)
+      }
+      if (command === 'edit.paste') {
+        return run(command, params, ...rest).then((answer) => {
+          const count = picturesLeftOut(answer)
+          if (count) host.notify({ level: 'warning', title: keeps ? t('picturesTooLarge', { count }) : t('assetsUnavailable') })
+          return answer
+        })
       }
       const ready = CARRIES_PICTURES.has(command) ? assets.current?.fetch() : undefined
       // The engine says how many are missing when some could not be had.

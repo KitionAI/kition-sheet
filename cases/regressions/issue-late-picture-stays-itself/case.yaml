@@ -1,0 +1,31 @@
+format: 1
+id: regressions/issue-late-picture-stays-itself
+feature: sheet.data.sort-filter
+intent: >-
+  A picture whose bytes the host has not given yet is still that picture after its cell was sorted,
+  copied or moved up by Remove Duplicates, which tells such pictures apart by their references, and
+  so are the pictures over the cells and the parts kept of the file when their sheet is copied or a
+  setting changes. They were written as empty ones and never came back. A picture copied before it
+  loaded and pasted after shows at once, in another workbook too, and one inserted again shows
+  wherever its bytes were waited for. Pictures that load leave a saved workbook saved,
+  but for one whose Excel file was written without them.
+layer: gate
+dimension: data-safety
+source: { kind: synthetic, from: crates/engine/engine/tests/cell_pictures.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: cell_pictures, filter: a_picture_that_has_not_loaded_stays_itself_where_its_cell_goes }
+  - cargo-test: { package: kition-sheet-engine, test: cell_pictures, filter: a_loaded_picture_is_the_one_that_has_not_loaded }
+  - cargo-test: { package: kition-sheet-engine, test: cell_pictures, filter: a_picture_copied_before_it_loaded_pastes_loaded }
+  - cargo-test: { package: kition-sheet-engine, test: cell_pictures, filter: a_waiting_picture_shows_in_the_workbook_it_is_pasted_into }
+  - cargo-test: { package: kition-sheet-engine, test: cell_pictures, filter: a_picture_inserted_again_shows_where_it_was_waited_for }
+  - cargo-test: { package: kition-sheet-engine, test: cell_pictures, filter: a_waiting_picture_shows_where_the_workbook_has_it_already }
+  - cargo-test: { package: kition-sheet-engine, test: cell_pictures, filter: a_workbook_stays_saved_as_its_pictures_load }
+  - cargo-test: { package: kition-sheet-engine, test: cell_pictures, filter: a_picture_that_came_while_it_was_deleted_is_the_files_again }
+  - cargo-test: { package: kition-sheet-engine, test: cell_pictures, filter: an_excel_file_written_without_a_picture_is_not_the_workbook_that_has_it }
+  - cargo-test: { package: kition-sheet-engine, test: cell_pictures, filter: pictures_and_kept_parts_that_have_not_loaded_stay_themselves }
+  - cargo-test: { package: kition-sheet-engine, test: cell_pictures, filter: a_drawing_names_its_picture_before_it_has_loaded }
+expected:
+  - { actual: out:cargo-test, compare: exit, value: 0 }
+since: "2026-12-29"
+timeout_s: 180

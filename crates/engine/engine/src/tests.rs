@@ -1545,6 +1545,7 @@ fn add_image(s: &mut Session, cell: &str, mode: kition_sheet_model::AnchorMode) 
             one_cell: false,
         },
         data: tiny_png(),
+        awaited: None,
         mime: "image/png".into(),
         alt: String::new(),
         blip_ext: None,
