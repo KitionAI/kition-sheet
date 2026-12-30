@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-subtotal-nested
+feature: sheet.formulas.results
+intent: >-
+  SUBTOTAL skips nested subtotals even when it also skips manually hidden rows. Text inside a formula does not count as a call.
+layer: gate
+dimension: fidelity
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/subtotal_nested.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: subtotal_nested
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-30"
