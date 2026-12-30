@@ -339,6 +339,9 @@ fn shift_sheet_features(sh: &mut Sheet, axis: Axis, at: u32, count: u32, insert:
         .map(|a| anchor_corner(sh, a))
         .collect();
     let control_sizes = control_sizes(sh, axis, &map_line);
+    if axis == Axis::Rows {
+        sh.filtered_rows = sh.filtered_rows.iter().copied().filter_map(&map_line).filter(|r| *r < MAX_ROWS).collect();
+    }
     // Line info.
     let lines = if axis == Axis::Rows { &mut sh.rows } else { &mut sh.cols };
     let old = std::mem::take(lines);

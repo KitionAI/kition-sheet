@@ -27,6 +27,7 @@
 - `drawing.insert` names what an object of its `kind` does not take: `chart` without `kind: "chart"`, and the text or the look
   of a shape on a chart or a picture. Nothing is drawn then.
 - `drawing.insert` given a table, or the cells of one, names the way to make it: `range.setValues`, then `table.insert`.
+- SUBTOTAL excludes filtered rows with every function number. Codes 1 to 11 still count rows hidden by hand.
 - The command descriptions say where a new sheet is worked on: by the later steps of the same call, and by the next call
   with `target: {"id": "sheet:2"}`. That of `format.set` writes an alignment as the `align` that a style has.
 
