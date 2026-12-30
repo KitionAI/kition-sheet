@@ -189,6 +189,29 @@ fn chinese_text_embeds_a_subset_of_an_added_font() {
     assert!(sub.advance(1) > 0);
 }
 
+/// A radical of Chinese characters, which text copied out of a PDF often holds for the ideograph, is
+/// drawn with the ideograph by a font without it, and is the ideograph in the PDF's text.
+#[test]
+fn a_radical_is_drawn_with_the_ideograph_it_looks_like() {
+    let (radicals, ideographs) = ("\u{2f45}\u{2f2f}\u{2ed3}", "\u{65b9}\u{5de5}\u{957f}");
+    let has = |c: char| ideographs.contains(c);
+    assert_eq!(radicals.chars().map(|c| truetype::drawn_as(c, has)).collect::<String>(), ideographs);
+    assert_eq!(truetype::drawn_as('\u{2f45}', |_| false), '\u{2f45}', "a font with neither");
+    assert_eq!(truetype::drawn_as('\u{2f45}', |_| true), '\u{2f45}', "a font with a glyph of its own");
+
+    let font =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../kition-resources/fonts/droid-sans-fallback/DroidSansFallbackFull.ttf");
+    let Ok(bytes) = std::fs::read(font) else { return };
+    assert!(add_font(&bytes) && can_draw('\u{2f45}'));
+    let page = |text: &str| {
+        let mut d = PdfDoc::new();
+        d.add_page(612.0, 792.0).text(72.0, 72.0, 12.0, Font::Helvetica, [0, 0, 0], text);
+        d.finish()
+    };
+    assert_eq!(text_width(Font::Helvetica, 10.0, radicals), text_width(Font::Helvetica, 10.0, ideographs));
+    assert!(page(radicals) == page(ideographs), "the same glyphs, and the same text to find and copy");
+}
+
 /// A malformed font is refused, never trusted (cut short, wrong tables).
 #[test]
 fn malformed_fonts_are_refused() {

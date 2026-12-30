@@ -345,6 +345,12 @@ fn draws_chinese_with_a_font_added_at_run_time() {
     assert_eq!(add_font(&bytes), 1);
     // Real glyphs carry clearly more ink than the empty boxes the built-in face drew.
     assert!(ink(&doc) * 10 > boxes * 13, "{} vs {boxes}", ink(&doc));
+    // Radicals, which text copied out of a PDF often holds for ideographs, are drawn with those.
+    let mut picture = |text: &str| {
+        doc.execute("cell.set", json!({ "cell": "A1", "input": text })).unwrap();
+        doc.render(0.0, 0.0, 2.0, 400, 120).unwrap()
+    };
+    assert!(picture("\u{2f45}\u{2f2f}\u{2ed3}") == picture("\u{65b9}\u{5de5}\u{957f}"));
 }
 
 /// How many pixels in the canvas area (x, y, w, h) at 1:1 are close to `color`.

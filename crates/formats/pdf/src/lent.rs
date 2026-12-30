@@ -11,7 +11,7 @@ use std::sync::{Arc, RwLock};
 use ttf_parser::{Face, GlyphId, OutlineBuilder, Tag, name_id};
 
 use crate::n;
-use crate::truetype::TrueType;
+use crate::truetype::{TrueType, drawn_as};
 
 /// A face the host lent. Faces are never unloaded: their files live as long as the process.
 pub struct LentFace {
@@ -100,6 +100,11 @@ impl LentFace {
     /// A glyph's advance in thousandths of an em.
     pub(crate) fn advance_1000(&self, glyph: u16) -> u32 {
         (f32::from(self.face.glyph_hor_advance(GlyphId(glyph)).unwrap_or(0)) * self.scale()) as u32
+    }
+
+    /// The character whose glyph draws `c` ([`drawn_as`]).
+    pub(crate) fn drawn_as(&self, c: char) -> char {
+        drawn_as(c, |c| self.glyph(c).is_some())
     }
 
     /// The advance of `c` in thousandths of an em, if the face has it.

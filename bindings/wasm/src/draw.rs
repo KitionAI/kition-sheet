@@ -111,7 +111,7 @@ pub fn fonts_added() -> bool {
 /// Whether a face the renderer has draws `c` (the text's face, a face added at run time, or a
 /// built-in one); otherwise it shows as an empty box.
 pub fn draws(primary: &FontArc, c: char) -> bool {
-    c.is_control() || face_for(primary, c).1.glyph_id(c).0 != 0
+    c.is_control() || face_for(primary, c).2.0 != 0
 }
 
 /// The faces tried last for a character no other face has: the built-in sans and monospace
@@ -498,11 +498,23 @@ fn add(bytes: Vec<u8>) -> usize {
     }
 }
 
-/// The face that draws `c`: `primary`, or the first fallback that has it. The number tells faces
-/// apart (0 is `primary`), so kerning stays within one face.
-fn face_for(primary: &FontArc, c: char) -> (usize, FontArc) {
-    if c.is_control() || primary.glyph_id(c).0 != 0 {
-        return (0, primary.clone());
+/// The glyph `face` draws `c` with: its own or, for a radical of Chinese characters it lacks (U+2F00
+/// and on, which text copied out of a PDF often holds), that of the ideograph the radical looks like.
+/// 0 when it has neither.
+fn glyph_of(face: &FontArc, c: char) -> GlyphId {
+    match face.glyph_id(c) {
+        GlyphId(0) => kition_fontbook::ideograph_of_radical(c).map_or(GlyphId(0), |ideograph| face.glyph_id(ideograph)),
+        glyph => glyph,
+    }
+}
+
+/// The face that draws `c`, `primary` or the first fallback that has it, and its glyph there (0, the
+/// empty box, when no face has it). The number tells faces apart (0 is `primary`), so kerning stays
+/// within one face.
+fn face_for(primary: &FontArc, c: char) -> (usize, FontArc, GlyphId) {
+    let own = glyph_of(primary, c);
+    if c.is_control() || own.0 != 0 {
+        return (0, primary.clone(), own);
     }
     let fallbacks = FALLBACKS.read().unwrap_or_else(|poisoned| poisoned.into_inner());
     let last = LAST.read().unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -512,8 +524,9 @@ fn face_for(primary: &FontArc, c: char) -> (usize, FontArc) {
         .chain(built_in())
         .chain(last.iter().map(|fallback| &fallback.face))
         .enumerate()
-        .find(|(_, face)| face.glyph_id(c).0 != 0)
-        .map_or_else(|| (0, primary.clone()), |(index, face)| (index + 1, face.clone()))
+        .map(|(index, face)| (index + 1, face, glyph_of(face, c)))
+        .find(|(_, _, glyph)| glyph.0 != 0)
+        .map_or_else(|| (0, primary.clone(), own), |(which, face, glyph)| (which, face.clone(), glyph))
 }
 
 /// An area being drawn: `w` × `h` pixels, clipped to `clip` (x0, y0, x1, y1).
@@ -633,9 +646,8 @@ impl Line<'_> {
         let mut width = 0.0;
         let mut last = None;
         for c in self.text.chars() {
-            let (which, face) = face_for(self.font, c);
+            let (which, face, id) = face_for(self.font, c);
             let font = face.as_scaled(em_scale(&face, self.size));
-            let id = font.glyph_id(c);
             if let Some((before, prev)) = last
                 && before == which
             {
@@ -655,9 +667,8 @@ impl Line<'_> {
         let mut pen = x;
         let mut last = None;
         for c in self.text.chars() {
-            let (which, face) = face_for(self.font, c);
+            let (which, face, id) = face_for(self.font, c);
             let scaled = face.as_scaled(em_scale(&face, self.size));
-            let id = scaled.glyph_id(c);
             if let Some((before, prev)) = last
                 && before == which
             {
@@ -732,9 +743,8 @@ impl Line<'_> {
             let mut pen = x + dx;
             let mut last = None;
             for c in self.text.chars() {
-                let (which, face) = face_for(self.font, c);
+                let (which, face, id) = face_for(self.font, c);
                 let scaled = face.as_scaled(em_scale(&face, self.size));
-                let id = scaled.glyph_id(c);
                 if let Some((before, prev)) = last
                     && before == which
                 {

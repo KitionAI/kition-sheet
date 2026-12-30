@@ -210,6 +210,11 @@ impl TrueType {
         self.cmap.get(&u32::from(c)).copied()
     }
 
+    /// The character whose glyph draws `c` ([`drawn_as`]).
+    pub fn drawn_as(&self, c: char) -> char {
+        drawn_as(c, |c| self.glyph(c).is_some())
+    }
+
     /// A glyph's advance width in font units.
     pub fn advance(&self, glyph: u16) -> u16 {
         let Some(hmtx) = self.table(b"hmtx") else { return 0 };
@@ -450,6 +455,13 @@ fn assemble(tables: Vec<([u8; 4], Vec<u8>)>) -> Vec<u8> {
     out
 }
 
+/// The character whose glyph draws `c` in a font that `has` characters: `c` itself or, for a radical
+/// of Chinese characters the font lacks (U+2F00 and on, which text copied out of a PDF often holds),
+/// the ideograph it looks like when the font has that.
+pub(crate) fn drawn_as(c: char, has: impl Fn(char) -> bool) -> char {
+    kition_fontbook::ideograph_of_radical(c).filter(|ideograph| !has(c) && has(*ideograph)).unwrap_or(c)
+}
+
 /// A font tried for characters the standard fonts lack.
 enum Added {
     Here(Arc<TrueType>),
@@ -498,9 +510,9 @@ pub(crate) fn font_for(c: char) -> Option<(usize, Arc<TrueType>)> {
     let fonts = FONTS.read().unwrap_or_else(|poisoned| poisoned.into_inner());
     let mut asked = false;
     fonts.iter().enumerate().find_map(|(index, font)| match font {
-        Added::Here(font) => font.glyph(c).is_some().then(|| (index, font.clone())),
+        Added::Here(font) => font.glyph(font.drawn_as(c)).is_some().then(|| (index, font.clone())),
         Added::ToCome(at, font) => {
-            if !asked && font.covers(c) {
+            if !asked && font.covers(drawn_as(c, |c| font.covers(c))) {
                 want_package_font(*at);
                 asked = true;
             }

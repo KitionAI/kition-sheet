@@ -211,7 +211,7 @@ enum Source {
 /// thousandths of an em. A lent face draws only text that names its family: what a font lacks is
 /// the same whatever other documents asked the host for.
 fn source(font: TextFont, own: Option<&LentFace>, c: char) -> (Source, u32) {
-    if let (Some(lent), Some(width)) = (font.lent, own.and_then(|face| face.width_1000(c))) {
+    if let (Some(lent), Some(width)) = (font.lent, own.and_then(|face| face.width_1000(face.drawn_as(c)))) {
         return (Source::Lent(lent.index), width);
     }
     let standard = u32::from(font.standard.char_width(c));
@@ -219,7 +219,7 @@ fn source(font: TextFont, own: Option<&LentFace>, c: char) -> (Source, u32) {
         return (Source::Standard, standard);
     }
     match truetype::font_for(c) {
-        Some((index, added)) => (Source::Added(index), added.width_1000(c).unwrap_or(standard)),
+        Some((index, added)) => (Source::Added(index), added.width_1000(added.drawn_as(c)).unwrap_or(standard)),
         None => (Source::Standard, standard),
     }
 }
@@ -630,7 +630,9 @@ impl Page {
                 continue;
             };
             let cids: Vec<u16> = match self.embeds.lock() {
-                Ok(mut embeds) => run.chars().map(|c| embeds.cid(embedded, glyphs.glyph(c), c).unwrap_or(0)).collect(),
+                // A radical drawn with its ideograph is that ideograph in the PDF's text too, so the
+                // ideograph itself is found and copied as it is wherever it stands.
+                Ok(mut embeds) => run.chars().map(|c| glyphs.drawn_as(c)).map(|c| embeds.cid(embedded, glyphs.glyph(c), c).unwrap_or(0)).collect(),
                 Err(_) => Vec::new(),
             };
             self.embedded.insert(embedded);
@@ -702,6 +704,13 @@ impl Glyphs {
         match self {
             Glyphs::Added(face) => face.glyph(c),
             Glyphs::Lent(face) => face.glyph(c),
+        }
+    }
+
+    fn drawn_as(&self, c: char) -> char {
+        match self {
+            Glyphs::Added(face) => face.drawn_as(c),
+            Glyphs::Lent(face) => face.drawn_as(c),
         }
     }
 }
