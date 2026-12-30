@@ -17,8 +17,8 @@ use std::collections::BTreeMap;
 use kition_kit::diagnostics::{Diagnostic, Severity, Target};
 use kition_sheet_engine::DocState;
 use kition_sheet_engine::cmd::data;
-use kition_sheet_engine::core::{CellError, Value};
-use kition_sheet_engine::formula::{Expr, RefKind, SheetSel};
+use kition_sheet_engine::core::{CellError, RangeRef, Value};
+use kition_sheet_engine::formula::{Expr, RefKind, SheetSel, quote_sheet};
 use kition_sheet_engine::io::{self, Conversion, Converted, Outcome, Place, ReadReport};
 use kition_sheet_engine::model::{PivotTable, Sheet, Workbook};
 use serde_json::json;
@@ -457,6 +457,8 @@ fn formulas(wb: &Workbook, sheet: &Sheet, found: &mut Found) {
 /// Merged ranges that overlap or hide values outside their top-left cell. (A merge of one cell never
 /// reaches a workbook: the XLSX reader and writer leave it out.)
 fn merges(sheet: &Sheet, found: &mut Found) {
+    // The fix can run on its own, without the diagnostic's target or the sheet in view.
+    let unmerge = |range: &RangeRef| json!({ "range": format!("{}!{}", quote_sheet(&sheet.name), range.a1()) });
     for (index, merge) in sheet.merges.iter().enumerate() {
         if let Some(other) = sheet.merges[index + 1..].iter().find(|other| other.intersects(merge)) {
             found.push(
@@ -466,7 +468,7 @@ fn merges(sheet: &Sheet, found: &mut Found) {
                     format!("{}!{} and {} are merged ranges that overlap.", sheet.name, merge.a1(), other.a1()),
                 )
                 .on(at(sheet, merge.a1()))
-                .fix("cell.unmerge", Some(json!({ "range": other.a1() }))),
+                .fix("cell.unmerge", Some(unmerge(other))),
             );
         }
         let hidden = sheet.cells.iter_range(*merge).filter(|(cell, content)| *cell != merge.start && !content.value.is_empty()).count();
@@ -478,7 +480,7 @@ fn merges(sheet: &Sheet, found: &mut Found) {
                     format!("{}!{} is merged over {hidden} more cells with values; only its top-left cell shows.", sheet.name, merge.a1()),
                 )
                 .on(at(sheet, merge.a1()))
-                .fix("cell.unmerge", Some(json!({ "range": merge.a1() }))),
+                .fix("cell.unmerge", Some(unmerge(merge))),
             );
         }
     }
@@ -529,7 +531,7 @@ fn names(wb: &Workbook, found: &mut Found) {
 mod tests {
     use std::sync::Arc;
 
-    use kition_sheet_engine::core::{CellRef, RangeRef};
+    use kition_sheet_engine::core::CellRef;
     use kition_sheet_engine::model::{Cell, CellPicture, DefinedName, Formula};
 
     use super::*;
@@ -661,6 +663,25 @@ mod tests {
         seen.sort_unstable();
         assert_eq!(seen, ["sheet.merge-hides-data", "sheet.overlapping-merges"]);
         assert_eq!(found[0].fix.as_ref().map(|fix| fix.command.as_str()), Some("cell.unmerge"));
+    }
+
+    #[test]
+    fn unmerge_fixes_name_the_reported_sheet() {
+        let mut wb = book(|sheet, _| {
+            sheet.merges.push(RangeRef::new(cell("A1"), cell("B1")));
+        });
+        let mut other = Sheet::new("May's Notes");
+        other.merges = vec![RangeRef::new(cell("A1"), cell("B1")), RangeRef::new(cell("B1"), cell("C1"))];
+        other.cells.set(cell("B1"), Cell::value(Value::Number(12.0)));
+        wb.sheets.push(Arc::new(other));
+
+        let found = check(&wb);
+        assert_eq!(codes(&found), ["sheet.overlapping-merges", "sheet.merge-hides-data"]);
+        for (diagnostic, range) in found.iter().zip(["'May''s Notes'!B1:C1", "'May''s Notes'!A1:B1"]) {
+            let fix = diagnostic.fix.as_ref().unwrap();
+            assert_eq!(fix.command, "cell.unmerge");
+            assert_eq!(fix.params, Some(json!({ "range": range })));
+        }
     }
 
     #[test]

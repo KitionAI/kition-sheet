@@ -912,7 +912,7 @@ features:
     priority: P0
     status: has
     requirements: [AX13]
-    cases: [sheet.agent.recover/formula-error, regressions/issue-unknown-params, regressions/issue-mistyped-params, regressions/issue-failed-run-undo]
+    cases: [sheet.agent.recover/formula-error, regressions/issue-unknown-params, regressions/issue-mistyped-params, regressions/issue-failed-run-undo, regressions/issue-fix-merge-sheet]
     since: "2026-11-17"
   - id: sheet.agent.draft
     title: An agent works in a draft over a conversation

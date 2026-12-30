@@ -1,0 +1,14 @@
+format: 1
+id: regressions/issue-fix-merge-sheet
+feature: sheet.agent.recover
+intent: >-
+  A suggested unmerge names the sheet of the hidden value or overlapping merge, even when the active sheet has a heading at the same address.
+layer: gate
+dimension: ai
+source: { kind: synthetic, from: a workbook written in the test, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-kit, filter: unmerge_fixes_name_the_reported_sheet }
+expected:
+  - { actual: out:exit, compare: exit, value: 0 }
+since: "2026-12-29"

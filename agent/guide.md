@@ -363,7 +363,7 @@ only when it is what the person asked for. Every code the kit reports is on the
 - `sheet.broken-name` (error): a defined name points nowhere (`#REF!`, a deleted sheet). Fix the
   name's formula or delete it.
 - `sheet.merge-hides-data` (warning): a merge hides other values. Its `fix` is
-  `cell.unmerge` on that range.
+  `cell.unmerge` on the sheet and range named by the check, even if another sheet is active.
 - `sheet.reference-outside-data` (warning): a formula reads one empty cell beyond the sheet's data,
   often a typo (`Z900` instead of `B9`). Ranges such as `SUM(A1:A1000)` are not reported.
 - `sheet.missing-glyph` (warning): a cell's text has characters no font the renderer has draws
