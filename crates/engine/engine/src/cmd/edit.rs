@@ -434,6 +434,24 @@ pub(crate) fn json_to_input(v: &Json) -> String {
     }
 }
 
+fn value_row(row: &Json) -> &[Json] {
+    row.as_array().map_or_else(|| std::slice::from_ref(row), Vec::as_slice)
+}
+
+fn digits(s: &str) -> bool {
+    !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// A General cell would lose the spelling of these identifiers. An explicit exponent
+/// sign or decimal point still requests scientific notation.
+fn looks_like_code(text: &str) -> bool {
+    let s = text.trim();
+    if let Some((left, right)) = s.split_once(['E', 'e']) {
+        return digits(left) && digits(right);
+    }
+    (s.len() > 15 || (s.len() > 1 && s.starts_with('0'))) && digits(s)
+}
+
 fn range_set_values(s: &mut Session, p: &Json) -> Result<Json> {
     let sheet = target_sheet(s, p)?;
     let ranges = target_ranges(s, p)?;
@@ -449,7 +467,7 @@ fn range_set_values(s: &mut Session, p: &Json) -> Result<Json> {
     }
     // The values take the cells from the first on. A range of several cells named is the most they may
     // take, and none is left out at the edge of the sheet.
-    let (height, width) = (rows.len(), rows.iter().map(|row| row.as_array().map_or(1, Vec::len)).max().unwrap_or(0));
+    let (height, width) = (rows.len(), rows.iter().map(|row| value_row(row).len()).max().unwrap_or(0));
     let named = given && !range.is_single();
     if named && (height > range.height() as usize || width > range.width() as usize) {
         return Err(bad(
@@ -463,14 +481,18 @@ fn range_set_values(s: &mut Session, p: &Json) -> Result<Json> {
     if height > 0 && width > 0 && start.offset(height as i64 - 1, width as i64 - 1).is_none() {
         return Err(bad("range.setValues", format!("{height} rows of up to {width} values do not fit on the sheet from {}", start.a1())));
     }
+    // Read the whole column of this write first: "12" beside "0012" is an ID as well,
+    // whichever comes first. Numeric JSON values keep their type in every column.
+    let mut code_columns = vec![false; width];
+    for row in rows {
+        for (code, value) in code_columns.iter_mut().zip(value_row(row)) {
+            *code = *code || value.as_str().is_some_and(looks_like_code);
+        }
+    }
     let mut count = 0;
     edit(s, |cx| {
         for (ri, row) in rows.iter().enumerate() {
-            let cols: Vec<&Json> = match row.as_array() {
-                Some(a) => a.iter().collect(),
-                None => vec![row],
-            };
-            for (ci, v) in cols.iter().enumerate() {
+            for (ci, (v, &code_column)) in value_row(row).iter().zip(&code_columns).enumerate() {
                 let Some(at) = start.offset(ri as i64, ci as i64) else { continue };
                 let input = json_to_input(v);
                 let cell = match v {
@@ -515,6 +537,15 @@ fn range_set_values(s: &mut Session, p: &Json) -> Result<Json> {
                                 }
                                 Some(cell)
                             }
+                        }
+                    }
+                    Json::String(text) if code_column && (digits(text.trim()) || looks_like_code(text)) => {
+                        let style = cx.wb.sheet(sheet).map(|sh| sh.style_id(at)).unwrap_or_default();
+                        let format = cx.wb.styles.get(style);
+                        if !format.checkbox && format.num_fmt.as_str() == "General" {
+                            Some(Cell { value: Value::text(text.as_str()), formula: None, style, rich: None })
+                        } else {
+                            input_to_cell(text, sheet, at, &mut cx.wb)?
                         }
                     }
                     _ => input_to_cell(&input, sheet, at, &mut cx.wb)?,

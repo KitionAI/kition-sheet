@@ -1,9 +1,11 @@
 # Changelog
 
 ## Unreleased
+
+- In General cells, `range.setValues` keeps text codes such as `0012`, `1E3` and digit strings longer than 15 digits as text,
+  along with other digit strings in the same column of that write. Send quantities as numbers.
 - Moving, copying or pasting cells stops before a merged destination can hide a value or formula. A refused move leaves the source intact.
 - The suggested fix for a hidden value or overlapping merged cells names the affected sheet, so a heading at the same address on another sheet stays merged.
-
 - Total Row leaves occupied cells alone and asks for an empty row below the table before writing totals.
 - A workbook can be read as soon as its editor is there. Its text is drawn with the fonts of the system, as wide
   as it will be, until the kit's own fonts are downloaded. It stayed blank for up to three seconds.
