@@ -661,6 +661,8 @@ features:
       - regressions/issue-package-fonts
       - regressions/issue-text-before-its-fonts
       - regressions/issue-headless-package-fonts
+      - regressions/issue-radical-glyphs
+      - regressions/issue-open-password
       - regressions/issue-column-width-units
       - regressions/issue-rows-not-refit
       - regressions/issue-validation-typing

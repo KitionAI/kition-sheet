@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- An Excel workbook that opens only with a password opens here with it, and stays under that password over edits, saves and
+  a file another program saved. The editor asks for the password and tells a wrong one from a damaged file.
+- Radicals of Chinese characters (such as U+2F08), which text copied out of a PDF often holds for the characters that look the
+  same, are drawn with those characters in the grid and in PDFs.
 - In General cells, `range.setValues` keeps text codes such as `0012`, `1E3` and digit strings longer than 15 digits as text.
   Send quantities as numbers.
 - Moving, copying or pasting cells stops before a merged destination can hide a value or formula. A refused move leaves the source intact.
