@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-sort-arrays
+feature: sheet.formulas.references
+intent: >-
+  A sort carries an array formula and its range together, or refuses the sort before separating the cells.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/sort_arrays.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: sort_arrays
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-30"
