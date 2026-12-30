@@ -1,0 +1,17 @@
+format: 1
+id: regressions/issue-subtotal-columns
+feature: sheet.data.tools
+intent: >-
+  data.subtotal takes columns of its range alone, for the groups and for the totals, and does
+  not total the column it groups by. What is given otherwise is refused before a row is
+  inserted, and the workbook stays as it is.
+layer: gate
+dimension: data-safety
+source: { kind: synthetic, from: crates/engine/engine/tests/outline_answers.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: outline_answers, filter: a_subtotal_checks_every_column_before_it_inserts_a_row }
+expected:
+  - { actual: out:cargo-test, compare: exit, value: 0 }
+since: "2026-12-29"
+timeout_s: 180

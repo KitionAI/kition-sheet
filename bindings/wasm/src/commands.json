@@ -1153,7 +1153,7 @@
   }
  },
  "data.hideDetail": {
-  "description": "Collapses a group of rows or columns in the outline.",
+  "description": "Collapses a group of rows or columns in the outline (data.group makes one); lines in no group are refused.",
   "params": {
    "rows": {
     "type": "string",
@@ -1242,7 +1242,7 @@
   }
  },
  "data.showDetail": {
-  "description": "Expands a collapsed group of rows or columns in the outline.",
+  "description": "Expands a collapsed group of rows or columns in the outline; lines in no group are refused.",
   "params": {
    "rows": {
     "type": "string",
@@ -1304,7 +1304,7 @@
   }
  },
  "data.subtotal": {
-  "description": "Inserts subtotal rows into a sorted list at each change in the groupBy column, summarising the given columns with a function.",
+  "description": "Inserts subtotal rows into a sorted list at each change in the groupBy column, summarising the given columns with a function. The groupBy column and the columns to total are columns of the range, by their letters, and the groupBy column is not totalled.",
   "params": {
    "function": {
     "type": "string"

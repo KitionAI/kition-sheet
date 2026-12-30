@@ -7,6 +7,8 @@
 - `data.sort` says what it did. A key names a column by its letter (`{"column": "B"}`), or a row by its number when columns
   are sorted; a key with no value in the rows to sort, and a sort of empty cells, are refused, naming them. Cells that are
   in the order asked for stay as they are: the answer has `changed: false`, and there is no step to undo.
+- `data.subtotal` checks `groupBy` and `columns` before it inserts a row: they are columns of the range, and the column it
+  groups by is not totalled. `data.hideDetail` and `data.showDetail` refuse lines that are in no group.
 - `drawing.insert` given a table names the way to make one: `range.setValues`, then `table.insert`.
 
 ## 0.2.2026122913

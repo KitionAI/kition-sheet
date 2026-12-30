@@ -1946,15 +1946,18 @@ fn group(s: &mut Session, p: &Json, on: bool) -> Result<Json> {
 
 fn detail(s: &mut Session, p: &Json, hide: bool) -> Result<Json> {
     let (rows, a, b) = outline_lines(s, p)?;
+    let sh = s.doc()?.wb.active().ok_or(EngineError::NoDocument)?;
+    let map = if rows { &sh.rows } else { &sh.cols };
+    let level = (a..=b).filter_map(|i| map.get(&i).map(|e| e.outline)).max().unwrap_or(0);
+    if level == 0 {
+        let lines = if rows { format!("rows {}:{}", a + 1, b + 1) } else { format!("columns {}", RangeRef::cols(a, b).a1()) };
+        return Err(bad("", format!("{lines} of sheet `{}` are in no group: name lines of a group, or make one with data.group", sh.name)));
+    }
     edit(s, |cx| {
         let si = cx.sheet_index();
         let sh = cx.sheet_mut(si)?;
         let map = if rows { &mut sh.rows } else { &mut sh.cols };
         // Expand to the whole group around the selection.
-        let level = (a..=b).filter_map(|i| map.get(&i).map(|e| e.outline)).max().unwrap_or(0);
-        if level == 0 {
-            return Ok(Json::Null);
-        }
         let mut lo = a;
         while lo > 0 && map.get(&(lo - 1)).is_some_and(|e| e.outline >= level) {
             lo -= 1;
@@ -1963,14 +1966,48 @@ fn detail(s: &mut Session, p: &Json, hide: bool) -> Result<Json> {
         while map.get(&(hi + 1)).is_some_and(|e| e.outline >= level) {
             hi += 1;
         }
+        // Lines beside the group that were named with it stay as they are.
         for i in lo..=hi {
-            if let Some(e) = map.get_mut(&i) {
+            if let Some(e) = map.get_mut(&i).filter(|e| e.outline > 0) {
                 e.hidden = hide;
             }
         }
         cx.structural = true;
         Ok(Json::Null)
     })
+}
+
+/// The columns of a subtotal of `r`: the one its groups are by, and those it totals. Left out, they are
+/// the range's first and its last. What is no column of the range is refused, and so is a total in the
+/// group's own column, where the total row's name goes.
+fn subtotal_columns(p: &Json, r: RangeRef) -> Result<(u32, Vec<u32>)> {
+    let letters = kition_sheet_core::col_to_letters;
+    let column = |v: &Json| col_param(Some(v), r.start.col).filter(|col| (r.start.col..=r.end.col).contains(col));
+    let group = match p.get("groupBy") {
+        None | Some(Json::Null) => r.start.col,
+        Some(given) => column(given).ok_or_else(|| {
+            let first = letters(r.start.col);
+            bad("data.subtotal", format!("`groupBy` is a column of {} by its letter, such as \"{first}\", got {given}", r.a1()))
+        })?,
+    };
+    let totals = match p.get("columns") {
+        None | Some(Json::Null) => vec![r.end.col],
+        Some(given) => {
+            let named = given.as_array().filter(|a| !a.is_empty()).and_then(|a| a.iter().map(column).collect::<Option<Vec<u32>>>());
+            named.ok_or_else(|| {
+                let last = letters(r.end.col);
+                bad("data.subtotal", format!("`columns` is a list of columns of {} by their letters, such as [\"{last}\"], got {given}", r.a1()))
+            })?
+        }
+    };
+    if totals.contains(&group) {
+        let same = letters(group);
+        return Err(bad(
+            "data.subtotal",
+            format!("`columns` totals column {same}, which `groupBy` groups by: a total row has the name of its group there, so give another column"),
+        ));
+    }
+    Ok((group, totals))
 }
 
 fn subtotal(s: &mut Session, p: &Json) -> Result<Json> {
@@ -1980,7 +2017,7 @@ fn subtotal(s: &mut Session, p: &Json) -> Result<Json> {
         return Err(bad("data.subtotal", "`sheet` names a sheet other than the active one: give its data as `range` too (\"A1:D20\")"));
     }
     let r = data_range(s, p)?;
-    let group_col = col_param(p.get("groupBy"), r.start.col).unwrap_or(r.start.col);
+    let (group_col, cols) = subtotal_columns(p, r)?;
     let func = word_param(
         "data.subtotal",
         p,
@@ -1996,11 +2033,6 @@ fn subtotal(s: &mut Session, p: &Json) -> Result<Json> {
         "product" => 6,
         _ => 9,
     };
-    let cols: Vec<u32> = p
-        .get("columns")
-        .and_then(Json::as_array)
-        .map(|a| a.iter().filter_map(|c| col_param(Some(c), r.start.col)).collect())
-        .unwrap_or_else(|| vec![r.end.col]);
     let label = match func {
         "count" => "Count",
         "average" => "Average",
