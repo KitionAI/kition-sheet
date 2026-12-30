@@ -1,7 +1,6 @@
 # Changelog
 
 ## Unreleased
-
 - In General cells, `range.setValues` keeps text codes such as `0012`, `1E3` and digit strings longer than 15 digits as text,
   along with other digit strings in the same column of that write. Send quantities as numbers.
 
