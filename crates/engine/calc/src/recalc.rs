@@ -716,6 +716,27 @@ impl Calc {
 
     /// Recalculates every formula (F9 / Ctrl+Alt+F9, and after loading).
     pub fn recalc_all(&mut self, wb: &mut Workbook) {
+        // Files store filter criteria and hidden flags. Recover membership from both once.
+        // Later edits to a value do not reapply an active filter.
+        for i in 0..wb.sheets.len() {
+            let Some(sh) = wb.sheet(i) else { continue };
+            if !sh.filtered_rows.is_empty() || !sh.rows.values().any(|line| line.hidden) {
+                continue;
+            }
+            let mut excluded = BTreeSet::new();
+            for scope in crate::filter::filter_scopes(sh).into_iter().filter(|f| !f.criteria.is_empty()) {
+                for (row, fails) in crate::filter::filtered_rows(wb, sh, scope.range, &scope.criteria) {
+                    if fails && sh.is_row_hidden(row) {
+                        excluded.insert(row);
+                    }
+                }
+            }
+            if !excluded.is_empty()
+                && let Some(sheet) = wb.sheet_mut(i)
+            {
+                sheet.filtered_rows = excluded;
+            }
+        }
         self.rebuild(wb);
         // Spills are laid out again from the formulas where they are now (a structural edit moves
         // or deletes the formulas, not the values they spilled).

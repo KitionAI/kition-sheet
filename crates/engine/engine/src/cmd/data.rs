@@ -3,6 +3,8 @@
 use std::cmp::Ordering;
 use std::sync::Arc;
 
+pub use kition_sheet_calc::filter::{FilterScope, filter_scopes, table_filter_range};
+use kition_sheet_calc::filter::{date_at, date_ok, filtered_rows, told_apart};
 use kition_sheet_core::date::DateTime;
 use kition_sheet_core::{CellRef, RangeRef, Value, sort_compare};
 use kition_sheet_formula::{Expr, RefKind, SheetSel};
@@ -567,6 +569,7 @@ fn toggle_filter(s: &mut Session, p: &Json) -> Result<Json> {
                 for (&row, info) in &mut sh.rows {
                     if filter.range.start.row < row && row <= filter.range.end.row {
                         info.hidden = false;
+                        sh.filtered_rows.remove(&row);
                     }
                 }
             }
@@ -579,35 +582,6 @@ fn toggle_filter(s: &mut Session, p: &Json) -> Result<Json> {
         cx.sheet_mut(sheet)?.autofilter = Some(AutoFilter { range: r, criteria: vec![], extra: vec![] });
         Ok(json!({"filter": true, "range": r.a1()}))
     })
-}
-
-/// A filter on the sheet: its own AutoFilter, or a table's header buttons. `range` runs from the
-/// header row down to the last row filtered (a table's totals row excluded).
-#[derive(Clone, Debug)]
-pub struct FilterScope {
-    pub range: RangeRef,
-    pub criteria: Vec<(u32, FilterCriterion)>,
-    /// The table's name, for a table's filter.
-    pub table: Option<String>,
-}
-
-/// What a table's header buttons filter: its header row down to its last data row; `None` without
-/// a header row or buttons.
-pub(crate) fn table_filter_range(t: &Table) -> Option<RangeRef> {
-    let end = if t.totals_row { t.range.end.row.saturating_sub(1).max(t.range.start.row) } else { t.range.end.row };
-    (t.header_row && t.filter_button).then(|| RangeRef::new(t.range.start, CellRef::new(end, t.range.end.col)))
-}
-
-/// The sheet's filters: its AutoFilter, then each table with a header row and filter buttons.
-pub fn filter_scopes(sh: &Sheet) -> Vec<FilterScope> {
-    let mut out: Vec<FilterScope> =
-        sh.autofilter.iter().map(|af| FilterScope { range: af.range, criteria: af.criteria.clone(), table: None }).collect();
-    for t in &sh.tables {
-        if let Some(range) = table_filter_range(t) {
-            out.push(FilterScope { range, criteria: t.criteria.clone(), table: Some(t.name.clone()) });
-        }
-    }
-    out
 }
 
 /// The filter whose header row holds `cell` (a filter button's cell), else the one around it.
@@ -756,68 +730,6 @@ fn top_count(given: Option<&Json>, percent: bool) -> Result<f64> {
 /// The comparisons a custom filter takes.
 const CUSTOM_OPERATORS: [&str; 10] = ["=", "<>", ">", ">=", "<", "<=", "beginsWith", "endsWith", "contains", "notContains"];
 
-fn custom_ok(v: &Value, text: &str, op: &str, crit: &str) -> bool {
-    let num = kition_sheet_core::parse::parse_number_text(crit);
-    let cmp = match (v.as_f64(), num) {
-        (Some(a), Some(b)) => a.partial_cmp(&b),
-        _ => Some(kition_sheet_core::compare_text(text, crit)),
-    };
-    let wild = || super::edit::wildcard(&text.to_lowercase(), &crit.to_lowercase());
-    match op {
-        "=" => {
-            if crit.contains(['*', '?']) {
-                wild()
-            } else {
-                cmp == Some(Ordering::Equal)
-            }
-        }
-        "<>" => {
-            if crit.contains(['*', '?']) {
-                !wild()
-            } else {
-                cmp != Some(Ordering::Equal)
-            }
-        }
-        ">" => cmp == Some(Ordering::Greater),
-        "<" => cmp == Some(Ordering::Less),
-        ">=" => matches!(cmp, Some(Ordering::Greater | Ordering::Equal)),
-        "<=" => matches!(cmp, Some(Ordering::Less | Ordering::Equal)),
-        "beginsWith" => text.to_lowercase().starts_with(&crit.to_lowercase()),
-        "endsWith" => text.to_lowercase().ends_with(&crit.to_lowercase()),
-        "contains" => text.to_lowercase().contains(&crit.to_lowercase()),
-        "notContains" => !text.to_lowercase().contains(&crit.to_lowercase()),
-        _ => true,
-    }
-}
-
-/// When the cell `c` is, where it holds a date.
-fn date_at(wb: &Workbook, sh: &Sheet, c: CellRef) -> Option<DateTime> {
-    let serial = sh.value(c).as_f64().filter(|_| crate::display::is_date_cell(wb, sh, c))?;
-    kition_sheet_core::date::datetime_from_serial(wb.date_system, serial)
-}
-
-/// The texts among the `values` of a criterion `dates` that a date in the column `col` of `r` shows and
-/// another value there too, a date or none. The dates are ticked by themselves, so such a text is that
-/// of what is no date.
-fn told_apart(wb: &Workbook, sh: &Sheet, r: RangeRef, col: u32, criterion: &FilterCriterion) -> std::collections::HashSet<String> {
-    let mut apart = std::collections::HashSet::new();
-    let FilterCriterion::Dates { values, .. } = criterion else { return apart };
-    // What is first seen to show each text: the date, or `None` for what is none.
-    let mut first: std::collections::HashMap<String, Option<Option<DateTime>>> = values.iter().map(|x| (x.to_ascii_lowercase(), None)).collect();
-    if first.is_empty() {
-        return apart;
-    }
-    for c in (r.start.row + 1..=r.end.row).map(|row| CellRef::new(row, col)).filter(|c| !sh.value(*c).is_empty()) {
-        let text = crate::display::cell_text(wb, sh, c).to_ascii_lowercase();
-        let Some(first) = first.get_mut(&text) else { continue };
-        let at = date_at(wb, sh, c);
-        if *first.get_or_insert(at) != at {
-            apart.insert(text);
-        }
-    }
-    apart
-}
-
 /// Whether the filter on the column with the header cell `at` shows a text and not the dates that look
 /// like it.
 pub fn tells_text_from_dates(wb: &Workbook, sheet: usize, at: CellRef) -> bool {
@@ -825,94 +737,6 @@ pub fn tells_text_from_dates(wb: &Workbook, sheet: usize, at: CellRef) -> bool {
     let Some(scope) = filter_scope_at(sh, at) else { return false };
     let criterion = scope.criteria.iter().find(|(off, _)| scope.range.start.col.checked_add(*off) == Some(at.col));
     criterion.is_some_and(|(_, criterion)| !told_apart(wb, sh, scope.range, at.col, criterion).is_empty())
-}
-
-/// Whether the cell `c` meets a criterion told by its date: a cell of another kind has none. `apart`:
-/// the texts that name no date ([`told_apart`]).
-fn date_ok(wb: &Workbook, sh: &Sheet, c: CellRef, criterion: &FilterCriterion, apart: &std::collections::HashSet<String>, today: f64) -> bool {
-    let v = sh.value(c);
-    match criterion {
-        FilterCriterion::Dates { blanks, .. } if v.is_empty() => *blanks,
-        FilterCriterion::Dates { dates, values, .. } => {
-            let at = date_at(wb, sh, c);
-            let text = crate::display::cell_text(wb, sh, c);
-            let named = at.is_none() || !apart.contains(&text.to_ascii_lowercase());
-            at.is_some_and(|at| dates.iter().any(|span| span.holds(&at))) || (named && values.iter().any(|x| x.eq_ignore_ascii_case(&text)))
-        }
-        FilterCriterion::TimePeriod(period) => v.as_f64().is_some_and(|serial| period.holds(wb.date_system, serial, today)),
-        _ => true,
-    }
-}
-
-/// Which rows of a filter's range fail its criteria: (row, hidden) for every row below its header.
-fn filtered_rows(wb: &Workbook, sh: &Sheet, r: RangeRef, criteria: &[(u32, FilterCriterion)]) -> Vec<(u32, bool)> {
-    let mut hide = Vec::new();
-    let today = kition_sheet_core::date::now_serial(wb.date_system);
-    // Per column, the number a top or an average is told by.
-    let mut bounds: std::collections::HashMap<u32, f64> = std::collections::HashMap::new();
-    let mut apart: std::collections::HashMap<u32, std::collections::HashSet<String>> = std::collections::HashMap::new();
-    for (off, c) in criteria {
-        apart.insert(*off, told_apart(wb, sh, r, r.start.col + off, c));
-        let numbers = || -> Vec<f64> {
-            let col = r.start.col + off;
-            (r.start.row + 1..=r.end.row).filter_map(|row| sh.value(CellRef::new(row, col)).as_f64()).collect()
-        };
-        let bound = match c {
-            FilterCriterion::Top10 { bottom, percent, count } => {
-                let mut sorted = numbers();
-                sorted.sort_by(|a, b| if *bottom { a.partial_cmp(b) } else { b.partial_cmp(a) }.unwrap_or(Ordering::Equal));
-                let k = if *percent { ((sorted.len() as f64) * *count).ceil() as usize } else { *count as usize };
-                sorted.get(k.clamp(1, sorted.len().max(1)) - 1).copied()
-            }
-            FilterCriterion::AboveAverage(_) => Some(numbers()).filter(|n| !n.is_empty()).map(|n| n.iter().sum::<f64>() / n.len() as f64),
-            _ => None,
-        };
-        bounds.extend(bound.map(|bound| (*off, bound)));
-    }
-    for row in r.start.row + 1..=r.end.row {
-        let mut visible = true;
-        for (off, crit) in criteria {
-            let c = CellRef::new(row, r.start.col + off);
-            let v = sh.value(c);
-            let text = crate::display::cell_text(wb, sh, c);
-            let ok = match crit {
-                FilterCriterion::Values { values, blanks } => {
-                    if v.is_empty() {
-                        *blanks
-                    } else {
-                        values.iter().any(|x| x.eq_ignore_ascii_case(&text) || x.eq_ignore_ascii_case(&v.display()))
-                    }
-                }
-                FilterCriterion::Dates { .. } | FilterCriterion::TimePeriod(_) => {
-                    apart.get(off).is_some_and(|apart| date_ok(wb, sh, c, crit, apart, today))
-                }
-                FilterCriterion::Custom { a, b, and } => {
-                    let x = custom_ok(&v, &text, &a.0, &a.1);
-                    match b {
-                        Some(b) => {
-                            let y = custom_ok(&v, &text, &b.0, &b.1);
-                            if *and { x && y } else { x || y }
-                        }
-                        None => x,
-                    }
-                }
-                FilterCriterion::Top10 { bottom, .. } => {
-                    v.as_f64().zip(bounds.get(off)).is_some_and(|(n, last)| if *bottom { n <= *last } else { n >= *last })
-                }
-                FilterCriterion::AboveAverage(above) => {
-                    v.as_f64().zip(bounds.get(off)).is_some_and(|(n, avg)| if *above { n > *avg } else { n < *avg })
-                }
-                FilterCriterion::FillColor(col) => wb.styles.get(sh.style_id(c)).fill.fg == *col,
-                FilterCriterion::FontColor(col) => wb.styles.get(sh.style_id(c)).font.color == *col,
-            };
-            if !ok {
-                visible = false;
-                break;
-            }
-        }
-        hide.push((row, !visible));
-    }
-    hide
 }
 
 /// The rows a filter leaves out among those of `named`, which formatting, pasting formats and deleting
@@ -947,8 +771,10 @@ fn apply_scope(wb: &mut Workbook, sheet: usize, scope: &FilterScope) {
     for (row, h) in hide {
         if h {
             shm.rows.entry(row).or_default().hidden = true;
+            shm.filtered_rows.insert(row);
         } else if let Some(e) = shm.rows.get_mut(&row) {
             e.hidden = false;
+            shm.filtered_rows.remove(&row);
         }
     }
 }
@@ -1004,6 +830,7 @@ pub(crate) fn show_unfiltered(wb: &mut Workbook, sheet: usize, before: &Workbook
     }
     if let Some(sh) = wb.sheet_mut(sheet) {
         for row in show {
+            sh.filtered_rows.remove(&row);
             if let Some(info) = sh.rows.get_mut(&row) {
                 info.hidden = false;
             }

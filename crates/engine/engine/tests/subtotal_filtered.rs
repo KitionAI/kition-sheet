@@ -1,0 +1,57 @@
+use kition_sheet_engine::{DocState, Session, io::save_bytes};
+use serde_json::json;
+fn totals(s: &mut Session) -> [f64; 3] {
+    ["B6", "B7", "B8"].map(|cell| s.execute("cell.get", json!({"cell":cell})).unwrap()["value"].as_f64().unwrap())
+}
+
+#[test]
+fn filtered_rows_and_manually_hidden_rows_have_different_rules() {
+    for cmd in ["data.filter", "table.insert"] {
+        let mut s = Session::new();
+        s.new_workbook();
+        s.execute("range.setValues", json!({"range":"A1","values":[["Status","Amount"],["Paid",100],["Void",200],["Paid",50],[],["All","=SUBTOTAL(9,B2:B4)"],["Visible","=SUBTOTAL(109,B2:B4)"],["Sum","=SUM(B2:B4)"]]})).unwrap();
+        s.execute(cmd, json!({"range":"A1:B4","header":true})).unwrap();
+        assert_eq!(totals(&mut s), [350.0; 3]);
+        s.execute("data.filterBy", json!({"column":"A","values":["Paid"]})).unwrap();
+        assert_eq!(totals(&mut s), [150.0, 150.0, 350.0], "{cmd}");
+        s.execute("row.hide", json!({"rows":"2"})).unwrap();
+        assert_eq!(totals(&mut s), [150.0, 50.0, 350.0]);
+        let bytes = save_bytes(&s.doc().unwrap().wb, "sales.xlsx").unwrap();
+        let mut r = Session::new();
+        r.add_document(DocState::of_file("sales.xlsx", &bytes, "Sales".into()).unwrap());
+        r.execute("formula.calculateNow", json!({})).unwrap();
+        assert_eq!(totals(&mut r), [150.0, 50.0, 350.0]);
+        s.execute("edit.undo", json!({})).unwrap();
+        assert_eq!(totals(&mut s), [150.0, 150.0, 350.0]);
+        s.execute("edit.undo", json!({})).unwrap();
+        assert_eq!(totals(&mut s), [350.0; 3]);
+    }
+}
+
+#[test]
+fn changing_the_filter_key_does_not_apply_the_filter_again() {
+    let mut s = Session::new();
+    s.new_workbook();
+    s.execute("range.setValues", json!({"range":"A1","values":[["State","Amount"],["Paid",100],["Void",200],["Paid",50]]})).unwrap();
+    s.execute("data.filter", json!({"range":"A1:B4"})).unwrap();
+    s.execute("data.filterBy", json!({"column":"A","values":["Paid"]})).unwrap();
+    s.execute("cell.set", json!({"cell":"A3","input":"Paid"})).unwrap();
+    s.execute("cell.set", json!({"cell":"B6","input":"=SUBTOTAL(9,B2:B4)"})).unwrap();
+    assert!(s.doc().unwrap().wb.active().unwrap().is_row_hidden(2));
+    assert_eq!(s.execute("cell.get", json!({"cell":"B6"})).unwrap()["value"], 150.0);
+    s.execute("data.reapply", json!({})).unwrap();
+    assert_eq!(s.execute("cell.get", json!({"cell":"B6"})).unwrap()["value"], 350.0);
+}
+
+#[test]
+fn changing_the_largest_value_does_not_reveal_a_hidden_runner_up() {
+    let mut s = Session::new();
+    s.new_workbook();
+    s.execute("range.setValues", json!({"range":"A1","values":[["Amount"],[100],[200],[50],["=SUBTOTAL(9,A2:A4)"]]})).unwrap();
+    s.execute("data.filter", json!({"range":"A1:A4"})).unwrap();
+    s.execute("data.filterBy", json!({"column":"A","top":{"count":1}})).unwrap();
+    s.execute("cell.set", json!({"cell":"A3","input":"10"})).unwrap();
+    assert_eq!(s.execute("cell.get", json!({"cell":"A5"})).unwrap()["value"], 10.0);
+    s.execute("data.reapply", json!({})).unwrap();
+    assert_eq!(s.execute("cell.get", json!({"cell":"A5"})).unwrap()["value"], 100.0);
+}
