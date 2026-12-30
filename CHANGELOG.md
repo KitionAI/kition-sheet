@@ -1,7 +1,6 @@
 # Changelog
 
 ## Unreleased
-
 - Moving, copying or pasting cells stops before a merged destination can hide a value or formula. A refused move leaves the source intact.
 
 ## 0.2.2026122913
