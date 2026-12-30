@@ -1957,13 +1957,17 @@ fn group(s: &mut Session, p: &Json, on: bool) -> Result<Json> {
         let name = cx.wb.sheet(si).map(|sh| crate::formula::printer::quote_sheet(&sh.name)).unwrap_or_default();
         let sh = cx.sheet_mut(si)?;
         let map = if rows { &mut sh.rows } else { &mut sh.cols };
+        let mut shown = false;
         for i in a..=b.min(a + 1_048_575) {
             let e = map.entry(i).or_default();
             e.outline = if on { (e.outline + 1).min(7) } else { e.outline.saturating_sub(1) };
-            if !on && e.outline == 0 {
+            // One whose own height (or width) is 0 would not come into view: marked as hidden, it stays so.
+            if !on && e.outline == 0 && e.size != Some(0.0) {
+                shown |= rows && e.hidden;
                 e.hidden = false;
             }
         }
+        cx.rows_turned |= shown;
         // A group is known by its lines.
         let lines = if rows { format!("{}:{}", a + 1, b + 1) } else { RangeRef::cols(a, b).a1() };
         Ok(json!({"id": format!("{name}!{lines}"), if rows { "rows" } else { "cols" }: lines}))

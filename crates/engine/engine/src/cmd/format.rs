@@ -1393,14 +1393,17 @@ fn row_height(s: &mut Session, p: &Json) -> Result<Json> {
     let lines = line_targets(s, p, true)?;
     edit(s, |cx| {
         let sh = cx.sheet_mut(si)?;
+        let mut turned = false;
         for (a, b) in lines {
             for r in a..=b.min(a.saturating_add(1_048_575)) {
                 let e = sh.rows.entry(r).or_default();
+                turned |= e.hidden != (h == 0.0);
                 e.size = Some(h);
                 e.hidden = h == 0.0;
                 e.custom = true;
             }
         }
+        cx.rows_turned |= turned;
         Ok(Json::Null)
     })
 }
@@ -1509,6 +1512,7 @@ fn autofit_rows(s: &mut Session, p: &Json) -> Result<Json> {
             if let Some(sh) = cx.wb.sheet_mut(si) {
                 for r in a..=b {
                     if let Some(e) = sh.rows.get_mut(&r) {
+                        cx.rows_turned |= e.hidden;
                         e.custom = false;
                         e.hidden = false;
                     }

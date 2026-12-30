@@ -565,6 +565,9 @@ pub struct Ctx<'a> {
     pub wb: Workbook,
     pub changed: Vec<Key>,
     pub structural: bool,
+    /// Rows went out of view or came into it: a workbook that calculates automatically calculates anew, as a
+    /// subtotal can leave out hidden rows. With manual calculation nothing is calculated for it.
+    pub rows_turned: bool,
     pub sel: &'a mut Selection,
     /// Rows whose automatic height should be recomputed (sheet, row).
     pub fit_rows: Vec<(usize, u32)>,
@@ -651,6 +654,7 @@ pub(crate) fn commit<R>(d: &mut DocState, f: impl FnOnce(&mut Ctx) -> Result<R>)
         wb: (*d.wb).clone(),
         changed: Vec::new(),
         structural: false,
+        rows_turned: false,
         sel: &mut sel,
         fit_rows: Vec::new(),
         protection_checked: false,
@@ -660,7 +664,7 @@ pub(crate) fn commit<R>(d: &mut DocState, f: impl FnOnce(&mut Ctx) -> Result<R>)
         column_prefix: "Column".into(),
     };
     let r = f(&mut ctx)?;
-    let Ctx { mut wb, changed, structural, mut fit_rows, protection_checked, moves_only, structure, .. } = ctx;
+    let Ctx { mut wb, changed, structural, rows_turned, mut fit_rows, protection_checked, moves_only, structure, .. } = ctx;
     // A sheet the edit added (inserted, copied, made by a feature) gets its id.
     wb.number_sheets();
     // A threaded comment the edit made without an id (a copy) gets one: comments are named by it.
@@ -677,7 +681,7 @@ pub(crate) fn commit<R>(d: &mut DocState, f: impl FnOnce(&mut Ctx) -> Result<R>)
     if let Some(t0) = t0 {
         eprintln!("commit: edit {:?}, {} changed", t0.elapsed(), changed.len());
     }
-    if structural {
+    if structural || (rows_turned && wb.calc.mode != kition_sheet_model::CalcMode::Manual) {
         d.calc.recalc_rearranged(&mut wb, &d.wb, &changed);
     } else if !changed.is_empty() {
         d.calc.cells_changed(&mut wb, &changed);

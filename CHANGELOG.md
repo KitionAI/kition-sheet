@@ -8,6 +8,9 @@
 - Where a protected sheet does not let columns be formatted, pasting column widths alone is refused and nothing changes, and
   a table pasted from the system clipboard leaves the column widths as they are. A column that takes a pasted width keeps
   its own format.
+- With automatic calculation, `SUBTOTAL` with 101 to 111 has its result at once when `data.ungroup`, `row.setHeight` or
+  `row.autofitHeight` hides or shows rows. A row of height 0 that is still marked as hidden when its group is taken away
+  stays so.
 
 ## 0.2.2026123020
 

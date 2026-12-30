@@ -136,6 +136,75 @@ fn lines_in_no_group_have_no_detail() {
 }
 
 #[test]
+fn rows_that_come_into_view_count_at_once() {
+    let mut s = Session::new();
+    s.new_workbook();
+    s.execute("range.setValues", json!({"range": "A1:A3", "values": [[1], [2], [3]]})).unwrap();
+    s.execute("cell.set", json!({"cell": "B1", "input": "=SUBTOTAL(109,A1:A3)"})).unwrap();
+    let total = |s: &mut Session| s.execute("cell.get", json!({"cell": "B1"})).unwrap()["value"].clone();
+    s.execute("data.group", json!({"rows": "2:3"})).unwrap();
+    for (command, params, sum) in [
+        ("data.hideDetail", json!({"rows": "2:3"}), 1.0),
+        ("data.ungroup", json!({"rows": "2:3"}), 6.0),
+        // A height of 0 hides a row, another one shows it.
+        ("row.setHeight", json!({"rows": "3:3", "height": 0}), 3.0),
+        ("row.setHeight", json!({"rows": "2:3", "height": 20}), 6.0),
+        ("row.hide", json!({"rows": "2:2"}), 4.0),
+        ("row.autofitHeight", json!({"rows": "2:2"}), 6.0),
+    ] {
+        s.execute(command, params).unwrap();
+        assert_eq!(total(&mut s), json!(sum), "{command}");
+    }
+}
+
+/// The results of a manual calculation stay as they are, those that a formula fills other cells with too.
+#[test]
+fn rows_that_come_into_view_calculate_nothing_with_manual_calculation() {
+    let mut s = Session::new();
+    s.new_workbook();
+    s.execute("cell.set", json!({"cell": "A1", "input": "1"})).unwrap();
+    s.execute("cell.set", json!({"cell": "B1", "input": "=SEQUENCE(2,1,A1)"})).unwrap();
+    s.execute("cell.set", json!({"cell": "C1", "input": "=SUBTOTAL(109,A1:A9)"})).unwrap();
+    s.execute("data.group", json!({"rows": "9:9"})).unwrap();
+    s.execute("data.hideDetail", json!({"rows": "9:9"})).unwrap();
+    s.execute("formula.calculationOptions", json!({"mode": "manual"})).unwrap();
+    s.execute("cell.set", json!({"cell": "A1", "input": "5"})).unwrap();
+    let read = |s: &mut Session| ["B1", "B2", "C1"].map(|cell| s.execute("cell.get", json!({"cell": cell})).unwrap()["value"].clone());
+    let hidden = |s: &Session| s.doc().unwrap().wb.active().unwrap().row_height(8) == 0.0;
+    for (command, params, out_of_view) in [
+        ("data.ungroup", json!({"rows": "9:9"}), false),
+        ("row.setHeight", json!({"rows": "9:9", "height": 0}), true),
+        ("row.autofitHeight", json!({"rows": "9:9"}), false),
+    ] {
+        s.execute(command, params).unwrap();
+        assert_eq!((hidden(&s), read(&mut s)), (out_of_view, [1.0, 2.0, 1.0].map(|n| json!(n))), "{command}");
+    }
+    s.execute("formula.calculateNow", json!({})).unwrap();
+    assert_eq!(read(&mut s), [5.0, 6.0, 5.0].map(|n| json!(n)));
+}
+
+/// A row of height 0 that is still marked as hidden when its group is taken away stays so, and is not counted.
+#[test]
+fn a_row_of_no_height_stays_hidden_when_its_group_goes() {
+    let mut s = Session::new();
+    s.new_workbook();
+    s.execute("range.setValues", json!({"range": "A1:A2", "values": [[1], [2]]})).unwrap();
+    s.execute("data.group", json!({"rows": "2:2"})).unwrap();
+    s.execute("row.setHeight", json!({"rows": "2:2", "height": 0})).unwrap();
+    s.execute("cell.set", json!({"cell": "B1", "input": "=SUBTOTAL(109,A1:A2)"})).unwrap();
+    let total = |s: &mut Session| {
+        let height = s.doc().unwrap().wb.active().unwrap().row_height(1);
+        (height > 0.0, s.execute("cell.get", json!({"cell": "B1"})).unwrap()["value"].clone())
+    };
+    s.execute("data.ungroup", json!({"rows": "2:2"})).unwrap();
+    assert_eq!(total(&mut s), (false, json!(1.0)));
+    s.execute("formula.calculateNow", json!({})).unwrap();
+    assert_eq!(total(&mut s), (false, json!(1.0)));
+    s.execute("row.setHeight", json!({"rows": "2:2", "height": 15})).unwrap();
+    assert_eq!(total(&mut s), (true, json!(3.0)));
+}
+
+#[test]
 fn a_subtotal_inserts_all_its_rows_or_none() {
     let mut s = Session::new();
     s.new_workbook();
