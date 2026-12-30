@@ -107,20 +107,22 @@ fn values_only_copy_keeps_identifiers_distinct_through_xlsx_and_deduplication() 
     let sh = wb.active().unwrap();
     for (i, id) in ids.iter().enumerate() {
         let copied = sh.value(CellRef::new(i as u32, 1));
-        assert_eq!(copied, Value::text(*id));
+        // "12" is how the number 12 is written, so it is no code.
+        assert_eq!(copied, if *id == "12" { Value::Number(12.0) } else { Value::text(*id) });
     }
     let result = s.execute("data.removeDuplicates", json!({"range":"B1:B8","columns":["B"],"header":false})).unwrap();
     assert_eq!(result, json!({"removed":1,"remaining":7}));
     assert_eq!(v(&s, "B1"), Value::text("0012"));
-    assert_eq!(v(&s, "B2"), Value::text("12"));
+    assert_eq!(v(&s, "B2"), Value::Number(12.0));
     assert_eq!(v(&s, "B4"), Value::text("1E3"));
 }
 
 #[test]
-fn values_only_copy_detects_codes_per_column_in_either_order() {
+fn values_only_copy_tells_each_code_by_itself() {
     let mut s = s();
     s.execute("range.setValues", json!({"range":"A1","values":[["12","42"],[12,3],["0012"],["1e3","=B1+B2"]]})).unwrap();
-    assert_eq!(v(&s, "A1"), Value::text("12"));
+    // The codes below it do not change what "12" is.
+    assert_eq!(v(&s, "A1"), Value::Number(12.0));
     assert_eq!(v(&s, "A2"), Value::Number(12.0));
     assert_eq!(v(&s, "A3"), Value::text("0012"));
     assert_eq!(v(&s, "A4"), Value::text("1e3"));

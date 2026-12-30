@@ -443,7 +443,8 @@ fn digits(s: &str) -> bool {
 }
 
 /// A General cell would lose the spelling of these identifiers. An explicit exponent
-/// sign or decimal point still requests scientific notation.
+/// sign or decimal point still requests scientific notation. Each value is told by itself:
+/// what a string becomes does not depend on the values written beside it.
 fn looks_like_code(text: &str) -> bool {
     let s = text.trim();
     if let Some((left, right)) = s.split_once(['E', 'e']) {
@@ -481,18 +482,10 @@ fn range_set_values(s: &mut Session, p: &Json) -> Result<Json> {
     if height > 0 && width > 0 && start.offset(height as i64 - 1, width as i64 - 1).is_none() {
         return Err(bad("range.setValues", format!("{height} rows of up to {width} values do not fit on the sheet from {}", start.a1())));
     }
-    // Read the whole column of this write first: "12" beside "0012" is an ID as well,
-    // whichever comes first. Numeric JSON values keep their type in every column.
-    let mut code_columns = vec![false; width];
-    for row in rows {
-        for (code, value) in code_columns.iter_mut().zip(value_row(row)) {
-            *code = *code || value.as_str().is_some_and(looks_like_code);
-        }
-    }
     let mut count = 0;
     edit(s, |cx| {
         for (ri, row) in rows.iter().enumerate() {
-            for (ci, (v, &code_column)) in value_row(row).iter().zip(&code_columns).enumerate() {
+            for (ci, v) in value_row(row).iter().enumerate() {
                 let Some(at) = start.offset(ri as i64, ci as i64) else { continue };
                 let input = json_to_input(v);
                 let cell = match v {
@@ -539,7 +532,7 @@ fn range_set_values(s: &mut Session, p: &Json) -> Result<Json> {
                             }
                         }
                     }
-                    Json::String(text) if code_column && (digits(text.trim()) || looks_like_code(text)) => {
+                    Json::String(text) if looks_like_code(text) => {
                         let style = cx.wb.sheet(sheet).map(|sh| sh.style_id(at)).unwrap_or_default();
                         let format = cx.wb.styles.get(style);
                         if !format.checkbox && format.num_fmt.as_str() == "General" {
@@ -1291,10 +1284,11 @@ fn select_pasted(cx: &mut Ctx<'_>, sheet: usize, area: RangeRef) {
 
 /// Check the remaining destination merges before adding any carried by a full copy and
 /// committing the edit. Only check pasted cells, as a paste can skip blanks and a text
-/// paste can have ragged rows. A formula may not have a calculated value yet.
-fn check_merged_paste(cx: &Ctx<'_>, index: usize, area: RangeRef) -> Result<()> {
+/// paste can have ragged rows. A formula may not have a calculated value yet. `came`: the merges
+/// a moved block has already brought there, which cover what they covered before.
+fn check_merged_paste(cx: &Ctx<'_>, index: usize, area: RangeRef, came: &[RangeRef]) -> Result<()> {
     let sheet = cx.wb.sheet(index).ok_or(EngineError::NoDocument)?;
-    for merged in &sheet.merges {
+    for merged in sheet.merges.iter().filter(|merged| !came.contains(merged)) {
         let Some(part) = merged.intersection(&area) else { continue };
         for (at, cell) in sheet.cells.iter_range(part) {
             if at == merged.start || (cell.formula.is_none() && cell.value.is_empty()) || !cx.changed.contains(&(index, at)) {
@@ -1333,7 +1327,7 @@ fn paste_text(s: &mut Session, p: &Json, text: &str) -> Result<Json> {
         }
         if h > 0 && w > 0 {
             let area = RangeRef::new(at, at.offset_clamped(h as i64 - 1, w as i64 - 1));
-            check_merged_paste(cx, sheet, area)?;
+            check_merged_paste(cx, sheet, area, &[])?;
             select_pasted(cx, sheet, area);
         }
         Ok(())
@@ -1490,12 +1484,12 @@ pub fn parse_tsv(text: &str) -> Vec<Vec<String>> {
 }
 
 fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
-    paste_with(s, p, true)
+    paste_with(s, p, true, &[])
 }
 
 /// Without `take_along` the block's comments, links and merged areas stay as they are: a drag has
 /// moved them already.
-fn paste_with(s: &mut Session, p: &Json, take_along: bool) -> Result<Json> {
+fn paste_with(s: &mut Session, p: &Json, take_along: bool, came: &[RangeRef]) -> Result<Json> {
     let Some(clip) = s.clipboard.clone() else { return Err(EngineError::Other("Nothing to paste.".into())) };
     let what = match str_param(p, "what").unwrap_or("all") {
         "all" => What::All,
@@ -1842,7 +1836,7 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool) -> Result<Json> {
             }
         }
         if !matches!(what, What::Comments | What::Validation | What::ColumnWidths) {
-            check_merged_paste(cx, dest_sheet, area)?;
+            check_merged_paste(cx, dest_sheet, area, came)?;
         }
         if !carried.is_empty() {
             cx.sheet_mut(dest_sheet)?.merges.extend(carried);
@@ -2809,6 +2803,7 @@ fn move_block(s: &mut Session, sheet: usize, from: RangeRef, to: CellRef, copy: 
             vec![]
         }
     };
+    let mut came = Vec::new();
     if !copy {
         // What belongs to the block's cells goes with it: merged areas, notes, links, conditional
         // formats, validation, tables (the ranges wholly inside it).
@@ -2822,11 +2817,13 @@ fn move_block(s: &mut Session, sheet: usize, from: RangeRef, to: CellRef, copy: 
             let pictures = sh.cell_pictures.clone();
             super::sheet::shift_cell_features(sh, &e)?;
             sh.cell_pictures = pictures;
+            came = landed;
             Ok(())
         })?;
     }
     let saved = s.clipboard.take();
-    let pasted = copy_impl(s, &json!({ "range": from.a1() }), !copy).and_then(|_| paste_with(s, &json!({ "what": "all", "at": to.a1() }), copy));
+    let pasted =
+        copy_impl(s, &json!({ "range": from.a1() }), !copy).and_then(|_| paste_with(s, &json!({ "what": "all", "at": to.a1() }), copy, &came));
     s.clipboard = saved;
     pasted?;
     // Whole rows and columns take their heights (widths) and formats with them.

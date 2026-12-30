@@ -302,3 +302,33 @@ fn merge_destination_still_checks_other_cells_when_a_merge_travels_with_the_copy
     assert_eq!([text(&s, "A3"), text(&s, "C3"), text(&s, "D3")], ["", "Heading", ""]);
     assert_eq!(sheet(&s).merges.len(), 2);
 }
+
+#[test]
+fn merge_destination_lets_a_block_move_with_the_value_its_own_merge_covers() {
+    // An imported workbook can hold a second label under a merged heading.
+    let labelled = || {
+        let mut s = session();
+        set(&mut s, "A1", "Name");
+        run(&mut s, "cell.merge", json!({"range":"A1:B1"}));
+        set(&mut s, "B1", "Quantity");
+        s
+    };
+    for to in ["D1", "B1", "A5"] {
+        let mut s = labelled();
+        run(&mut s, "edit.moveCells", json!({"from":"A1:B1","to":to}));
+        let start = CellRef::parse(to).unwrap();
+        let end = CellRef::new(start.row, start.col + 1);
+        assert_eq!(sheet(&s).merges, [RangeRef::new(start, end)], "{to}");
+        assert_eq!([sheet(&s).value(start), sheet(&s).value(end)], [Value::text("Name"), Value::text("Quantity")], "{to}");
+        assert_eq!(text(&s, "A1"), "", "{to}");
+    }
+    // Another merge there still refuses what it would hide, and the block stays whole.
+    let mut s = labelled();
+    set(&mut s, "D1", "Total");
+    set(&mut s, "C3", "Heading");
+    run(&mut s, "cell.merge", json!({"range":"C3:D3"}));
+    let error = s.execute("edit.moveCells", json!({"from":"A1:D1","to":"A3"})).unwrap_err().to_string();
+    assert!(error.contains("C3:D3"), "{error}");
+    assert_eq!(["A1", "B1", "D1", "A3", "C3", "D3"].map(|c| text(&s, c)), ["Name", "Quantity", "Total", "", "Heading", ""]);
+    assert_eq!(sheet(&s).merges, ["A1:B1", "C3:D3"].map(|r| RangeRef::parse(r).unwrap()));
+}

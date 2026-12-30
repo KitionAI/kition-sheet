@@ -296,8 +296,8 @@ a target with a `path` names a defined name, which has no picture.
   top-left cell. Values are numbers, strings, booleans and `null`; a string that starts with `=` is
   a formula. Each row is a list, also for one column: `[["a"], ["b"]]`.
 - For a values-only copy, a General cell keeps zero-padded digit strings, digit strings longer
-  than 15 digits and codes like `"1E3"` (digits on both sides of E or e) as text. In that column of
-  the same write, plain digit strings like `"12"` stay text too. Send quantities as numbers.
+  than 15 digits and codes like `"1E3"` (digits on both sides of E or e) as text. Any other digit
+  string, like `"12"`, is a number, whatever is written beside it. Send quantities as numbers.
   To keep all text literal, including a date or a single `"12"`, first set the destination to
   text with `format.set` and `{"style":{"numberFormat":"@"}}`. Use `edit.copy` and `edit.paste` in the same run to copy the cells with their formats.
 - Write a **formula** when the value depends on other cells (totals, ratios, lookups). Write a
