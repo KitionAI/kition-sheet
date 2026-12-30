@@ -1224,7 +1224,8 @@ impl<'h> Evaluator<'h> {
         }
         let skip_hidden = matches!(options, 1 | 3 | 5 | 7);
         let skip_errors = matches!(options, 2 | 3 | 6 | 7);
-        let skip_nested = options <= 3;
+        // Unlike AGGREGATE option 5, SUBTOTAL 101..111 still excludes nested totals.
+        let skip_nested = name == "SUBTOTAL" || options <= 3;
         let mut values = Vec::new();
         let mut k = None;
         let refs = if name == "AGGREGATE" && func >= 14 { &rest[..1.min(rest.len())] } else { rest };
@@ -1242,10 +1243,10 @@ impl<'h> Evaluator<'h> {
                                 let s = wb.sheet(a.sheet);
                                 let hidden = skip_hidden && s.is_some_and(|s| s.is_row_hidden(c.row));
                                 let nested = skip_nested
-                                    && s.and_then(|s| s.cell(c)).and_then(|cell| cell.formula.as_ref()).is_some_and(|f| {
-                                        let u = f.text.to_ascii_uppercase();
-                                        u.contains("SUBTOTAL(") || u.contains("AGGREGATE(")
-                                    });
+                                    && s.and_then(|s| s.cell(c))
+                                        .and_then(|cell| cell.formula.as_ref())
+                                        .and_then(|f| f.expr_arc())
+                                        .is_some_and(|e| e.functions().iter().any(|name| matches!(*name, "SUBTOTAL" | "AGGREGATE")));
                                 (hidden, nested)
                             };
                             if hidden || nested {

@@ -12,6 +12,7 @@
   the column it groups by is not totalled. It inserts all of its rows or none, and the list ends with its last row that holds
   something. A total is a formula in a column formatted as text too. A list where a total would come between a formula and
   the results it fills cells with is refused, naming the formula's cell.
+- SUBTOTAL skips nested subtotals even in a table total row. Quoted text that looks like a call no longer hides a value.
 - Rows and columns are not inserted where a comment, a link, a chart, a picture or a shape would leave the sheet.
 - `data.hideDetail` and `data.showDetail` act on the groups that the lines named are in, and refuse lines that are in none.
 - A key of `data.sort` takes no other members than its own: `desc` or `direction` is refused by name, with the way to sort
