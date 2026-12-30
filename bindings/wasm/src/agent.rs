@@ -211,10 +211,25 @@ pub(crate) fn keeps_named_assets(wb: &kition_sheet_engine::model::Workbook) -> R
 
 /// Parameters an agent's call may not give: the manifest's `agent.editorOnly` keys
 /// `"<command>#<parameter>"`, and [`WITHHELD_PARAMS`] (a member inside an object parameter, which
-/// the declaration cannot name).
+/// the declaration cannot name). `"<command>#*"` names no parameter: it is a [`written_form`].
 fn withheld_params() -> Vec<(&'static str, &'static str, &'static str)> {
     let declared = editor_only().iter().filter_map(|(key, instead)| key.split_once('#').map(|(id, param)| (id, param, instead.as_str())));
-    declared.chain(WITHHELD_PARAMS.iter().copied()).collect()
+    declared.filter(|(_, param, _)| *param != "*").chain(WITHHELD_PARAMS.iter().copied()).collect()
+}
+
+/// The written form an agent is told when it gives `command` a parameter it does not take: the
+/// manifest's `agent.editorOnly` `"<command>#*"`, if it has one.
+fn written_form(command: &str) -> Option<&'static str> {
+    let key = kition_kit::schema::form_key(command);
+    editor_only().iter().find(|(id, _)| *id == key).map(|(_, form)| form.as_str())
+}
+
+/// Refuses an agent's parameter that `command`, whose parameters `schema` states, does not take, in
+/// the words of Kition's tools: with the parameters it may give, and the command's [`written_form`].
+pub(crate) fn refuse_unknown(command: &str, schema: &Value, params: &Value) -> Result<(), String> {
+    let Some(form) = written_form(command) else { return kition_kit::schema::refuse_unknown(command, schema, params) };
+    let withheld: Vec<&str> = withheld_params().into_iter().filter(|(id, ..)| *id == command).map(|(_, param, _)| param).collect();
+    kition_kit::schema::refuse_unoffered(command, schema, params, &withheld, Some(form))
 }
 
 /// What an agent uses instead of `command`, when the editor keeps `command` for itself.

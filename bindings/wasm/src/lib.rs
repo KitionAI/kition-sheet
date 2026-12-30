@@ -712,7 +712,12 @@ impl SheetDocument {
         }
         static SCHEMAS: std::sync::OnceLock<std::collections::HashMap<String, Json>> = std::sync::OnceLock::new();
         let schemas = SCHEMAS.get_or_init(|| self.commands().into_iter().filter_map(|command| Some((command.id, command.schema?))).collect());
-        schemas.get(command).map_or(Ok(()), |schema| kition_kit::schema::refuse_unknown(command, schema, params))
+        let Some(schema) = schemas.get(command) else { return Ok(()) };
+        if self.in_listed_form(command, params) {
+            agent::refuse_unknown(command, schema, params)
+        } else {
+            kition_kit::schema::refuse_unknown(command, schema, params)
+        }
     }
 
     /// Refuses an agent's parameter whose value is not of the form its schema declares (a list
