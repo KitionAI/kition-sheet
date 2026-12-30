@@ -5,6 +5,9 @@
 - A paste that skips blanks, or gives formats alone, and brings merged cells that do not overlap each other is refused where
   they would newly hide a value or a formula that the paste leaves in its cell. The message names the merged cells and that
   cell.
+- Where a protected sheet does not let columns be formatted, pasting column widths alone is refused and nothing changes, and
+  a table pasted from the system clipboard leaves the column widths as they are. A column that takes a pasted width keeps
+  its own format.
 
 ## 0.2.2026123020
 

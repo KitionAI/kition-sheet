@@ -113,3 +113,40 @@ fn html_without_a_table_and_our_own_copy_paste_as_before() {
     let sh = wb.sheet(wb.active_sheet).unwrap();
     assert!(sh.cell(at("D3")).and_then(|c| c.formula.as_ref()).is_some(), "the formula came along");
 }
+
+#[test]
+fn the_columns_of_a_protected_sheet_take_no_pasted_width() {
+    let column = |s: &Session, col: u32| s.doc().unwrap().wb.active().unwrap().cols.get(&col).copied().unwrap_or_default();
+    let mut s = session();
+    s.execute("column.setWidth", json!({"cols": "A", "width": 150})).unwrap();
+    s.execute("cell.lock", json!({"range": "A:A", "locked": false})).unwrap();
+    s.execute("edit.copy", json!({"range": "A1"})).unwrap();
+    s.execute("sheet.protect", json!({})).unwrap();
+    let before = column(&s, 2);
+    let paste = json!({"at": "C1", "what": "columnWidths"});
+    let error = s.execute("edit.pasteSpecial", paste.clone()).unwrap_err().to_string();
+    assert!(error.contains("on a protected sheet"), "{error}");
+    assert_eq!(column(&s, 2), before);
+    // Where columns may be formatted they take the width, and no more: the cells stay locked.
+    s.execute("sheet.unprotect", json!({})).unwrap();
+    s.execute("sheet.protect", json!({"formatColumns": true})).unwrap();
+    s.execute("edit.pasteSpecial", paste).unwrap();
+    assert_eq!((column(&s, 0).size, column(&s, 2).size), (Some(200.0), Some(200.0)));
+    assert!(s.execute("cell.set", json!({"cell": "C9", "input": "1"})).is_err(), "C9 is locked");
+    s.execute("cell.set", json!({"cell": "A9", "input": "1"})).unwrap();
+}
+
+#[test]
+fn a_table_pasted_on_a_protected_sheet_gives_its_cells_and_leaves_the_columns() {
+    for allowed in [false, true] {
+        let mut s = session();
+        s.execute("cell.lock", json!({"range": "B2:D6", "locked": false})).unwrap();
+        s.execute("column.hide", json!({"cols": "D"})).unwrap();
+        s.execute("sheet.protect", json!({"formatColumns": allowed})).unwrap();
+        s.execute("edit.paste", json!({"at": "B2", "text": TEXT, "html": HTML})).unwrap();
+        let sh = s.doc().unwrap().wb.active().unwrap();
+        assert_eq!((sh.value(at("B4")), sh.value(at("D6"))), (Value::text("Operations"), Value::Number(12.0)));
+        let widths = [sh.col_width(1), sh.col_width(3)];
+        assert_eq!(widths, if allowed { [153.0, 288.0] } else { [sh.default_col_width, 0.0] }, "columns may be formatted: {allowed}");
+    }
+}

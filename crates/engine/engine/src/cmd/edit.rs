@@ -1432,7 +1432,10 @@ fn paste_table(s: &mut Session, p: &Json, table: &crate::html_table::HtmlTable) 
             }
         }
         let sh = cx.sheet_mut(sheet)?;
-        for (i, width) in table.widths.iter().enumerate() {
+        // The cells are what is pasted. Where a protected sheet keeps its columns as they are, the
+        // widths the table came with stay out.
+        let widths = if keeps_columns(sh) { &[][..] } else { &table.widths[..] };
+        for (i, width) in widths.iter().enumerate() {
             if let (Some(width), Some(col)) = (width, at.col.checked_add(i as u32).filter(|c| *c < MAX_COLS)) {
                 let line = sh.cols.entry(col).or_default();
                 line.size = Some(width.clamp(1.0, 1800.0).round());
@@ -1443,6 +1446,11 @@ fn paste_table(s: &mut Session, p: &Json, table: &crate::html_table::HtmlTable) 
         Ok(())
     })?;
     Ok(json!({"rows": table.rows, "cols": table.cols, "merges": table.cells.iter().filter(|c| c.rows > 1 || c.cols > 1).count()}))
+}
+
+/// The sheet is protected and its columns may not be formatted.
+fn keeps_columns(sheet: &kition_sheet_model::Sheet) -> bool {
+    sheet.protection.as_ref().is_some_and(|protection| !protection.format_columns)
 }
 
 /// A pasted HTML cell's formatting over the workbook's default style.
@@ -1588,6 +1596,9 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool, came: &[RangeRef]) ->
     let src = clip.range;
     let (h, w) = if transpose { (src.width(), src.height()) } else { (src.height(), src.width()) };
     let with_merges = take_along && matches!(what, What::All | What::Formats) && !transpose;
+    if what == What::ColumnWidths && s.doc()?.wb.sheet(dest_sheet).is_some_and(keeps_columns) {
+        return Err(EngineError::Other(super::PROTECTED.into()));
+    }
     // Tile the copy over a larger destination that is a multiple of its size.
     let same_doc = s.doc()?.uid == clip.doc_uid;
     let cut = clip.cut && same_doc && (what == What::All || link && !matches!(what, What::Comments | What::ColumnWidths));
@@ -1841,8 +1852,12 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool, came: &[RangeRef]) ->
                                 }
                             }
                             What::ColumnWidths => {
+                                // A hidden column is one without a width. The format and the
+                                // outline level of the column that takes it stay its own.
                                 if let Some(info) = src_sheet.cols.get(&sc.col).copied() {
-                                    cx.sheet_mut(dest_sheet)?.cols.insert(dest.col, info);
+                                    let column = cx.sheet_mut(dest_sheet)?.cols.entry(dest.col).or_default();
+                                    column.size = info.size;
+                                    column.hidden = info.hidden;
                                 }
                             }
                             // Moved, a cell takes its note or thread and its link with it (they
