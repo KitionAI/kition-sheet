@@ -1,7 +1,6 @@
 # Changelog
 
 ## Unreleased
-
 - The suggested fix for a hidden value or overlapping merged cells names the affected sheet, so a heading at the same address on another sheet stays merged.
 
 ## 0.2.2026122913
