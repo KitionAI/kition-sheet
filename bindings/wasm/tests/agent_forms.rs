@@ -47,3 +47,27 @@ fn an_agent_that_draws_a_table_is_told_the_command_that_makes_one() {
     }
     assert_eq!(doc.inspect().unwrap(), before, "a refused step changed the workbook");
 }
+
+/// An agent's sort by a column's number is told the letter to give, and one without keys still sorts by
+/// the first column, or by the first row when it sorts columns; again, it says nothing changed.
+#[test]
+fn an_agents_sort_names_its_column_by_letter_or_leaves_the_keys_out() {
+    let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
+    doc.execute("range.setValues", json!({ "range": "B2:C4", "values": [["b", 1], ["a", 3], ["c", 2]] })).unwrap();
+    let agent = Origin::agent("agent:test");
+    let before = doc.inspect().unwrap();
+    for column in [json!(0), json!(1), json!(2)] {
+        let params = json!({ "range": "B2:C4", "header": false, "keys": [{ "column": column, "order": "desc" }] });
+        let error = doc.execute_as("data.sort", params, &agent).unwrap_err();
+        assert!(error.contains("`keys[0].column`") && error.contains("letter") && error.contains("got a number"), "{error}");
+    }
+    assert_eq!(doc.inspect().unwrap(), before, "a refused step changed the workbook");
+    let mut first = |orientation: &str| {
+        let params = json!({ "range": "B2:C4", "header": false, "orientation": orientation });
+        let answer = doc.execute_as("data.sort", params, &agent).unwrap();
+        (answer, ["B2", "C2", "B3"].map(|cell| doc.execute("cell.get", json!({ "cell": cell })).unwrap()["input"].clone()))
+    };
+    assert_eq!(first("rows"), (json!({ "sorted": "B2:C4" }), [json!("a"), json!("3"), json!("b")]));
+    assert_eq!(first("rows").0, json!({ "sorted": "B2:C4", "changed": false }));
+    assert_eq!(first("columns"), (json!({ "sorted": "B2:C4" }), [json!("3"), json!("a"), json!("1")]));
+}

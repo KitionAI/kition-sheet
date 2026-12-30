@@ -24,7 +24,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Sort…",
             ["Data", "Sort & Filter"],
             None,
-            "{range?, header?: bool, keys: [{column: \"B\", order: asc|desc, by?: values|cellColor|fontColor, customList?: [..]}], orientation?: rows|columns, matchCase?}",
+            "{range?, header?: bool, keys: [{column: \"B\", row?: 2 (instead of column, with orientation columns), order: asc|desc, by?: values|cellColor|fontColor, customList?: [..]}], orientation?: rows|columns, matchCase?} → {sorted: range, changed?: false when the cells were in this order already}",
             has_doc,
             sort
         ),
@@ -121,7 +121,7 @@ pub fn specs() -> Vec<CommandSpec> {
 fn col_param(v: Option<&Json>, base: u32) -> Option<u32> {
     match v? {
         Json::String(s) => kition_sheet_core::letters_to_col(s.trim_start_matches('$')),
-        Json::Number(n) => n.as_u64().map(|o| base + o as u32),
+        Json::Number(n) => n.as_u64().and_then(|o| u32::try_from(o).ok()).and_then(|o| base.checked_add(o)),
         _ => None,
     }
 }
@@ -175,10 +175,42 @@ fn guess_header(wb: &Workbook, sh: &Sheet, r: RangeRef) -> bool {
 
 #[derive(Clone)]
 struct SortKey {
-    col: u32,
+    /// The column whose cells the rows are sorted by, or the row whose cells the columns are.
+    line: u32,
     desc: bool,
     by: String,
     list: Option<Vec<String>>,
+}
+
+/// `data.sort`'s `keys` for an agent's call that gives none: the range's first column, or its first
+/// row when sorting columns, ascending. A person's call without keys asks for the dialog.
+pub const FIRST_KEY: &str = "first";
+
+/// One of `data.sort`'s keys: a column by its letter, or a row by its number when the columns are
+/// sorted. It may be outside the range.
+fn key_param(k: &Json, by_cols: bool) -> Result<SortKey> {
+    let given = |name: &str| k.get(name).filter(|v| !v.is_null());
+    let line = match (given("column"), given("row")) {
+        (Some(Json::String(column)), None) if !by_cols => kition_sheet_core::letters_to_col(column.trim_start_matches('$')),
+        (None, Some(row)) if by_cols => {
+            row.as_u64().and_then(|row| u32::try_from(row).ok()).and_then(|row| row.checked_sub(1)).filter(|row| *row < kition_sheet_core::MAX_ROWS)
+        }
+        _ => None,
+    };
+    let line = line.ok_or_else(|| {
+        let form = if by_cols {
+            r#"with `orientation: "columns"` a sort key names a row by its number from 1 to 1048576, such as {"row": 2, "order": "desc"}"#
+        } else {
+            r#"a sort key names a column by its letter, such as {"column": "B", "order": "desc"} (to sort columns by a row, give `orientation: "columns"`)"#
+        };
+        bad("data.sort", format!("{form}, got {k}"))
+    })?;
+    Ok(SortKey {
+        line,
+        desc: word_param("data.sort", k, "order", &[("asc", false), ("desc", true)], false)?,
+        by: word_param("data.sort", k, "by", &[("values", "values"), ("cellColor", "cellColor"), ("fontColor", "fontColor")], "values")?.to_string(),
+        list: k.get("customList").and_then(Json::as_array).map(|l| l.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()),
+    })
 }
 
 fn quick_sort(s: &mut Session, p: &Json, asc: bool) -> Result<Json> {
@@ -195,7 +227,7 @@ fn quick_sort(s: &mut Session, p: &Json, asc: bool) -> Result<Json> {
     let d = s.doc()?;
     let sh = d.wb.active().ok_or(EngineError::NoDocument)?;
     let body = sort_body(&d.wb, sh, r, None, false);
-    do_sort(s, body, vec![SortKey { col, desc: !asc, by: "values".into(), list: None }], false, false)
+    do_sort(s, body, vec![SortKey { line: col, desc: !asc, by: "values".into(), list: None }], false, false)
 }
 
 fn sort(s: &mut Session, p: &Json) -> Result<Json> {
@@ -205,44 +237,17 @@ fn sort(s: &mut Session, p: &Json) -> Result<Json> {
     let header = bool_param(p, "header").unwrap_or_else(|| guess_header(&d.wb, sh, r));
     let by_cols = word_param("data.sort", p, "orientation", &[("rows", false), ("columns", true)], false)?;
     let case = bool_param(p, "matchCase").unwrap_or(false);
-    if by_cols {
-        for key in p.get("keys").and_then(Json::as_array).into_iter().flatten() {
-            if let Some(row) = key.get("row").and_then(Json::as_u64)
-                && !(1..=u64::from(kition_sheet_core::MAX_ROWS)).contains(&row)
-            {
-                return Err(bad("data.sort", "a sort key row must be between 1 and 1048576"));
-            }
+    let keys: Vec<SortKey> = match p.get("keys") {
+        None | Some(Json::Null) => Vec::new(),
+        Some(Json::Array(keys)) => keys.iter().map(|k| key_param(k, by_cols)).collect::<Result<_>>()?,
+        Some(word) if *word == FIRST_KEY => {
+            let line = if by_cols { r.start.row } else { r.start.col };
+            vec![SortKey { line, desc: false, by: "values".into(), list: None }]
         }
-    }
-    let keys: Vec<SortKey> = p
-        .get("keys")
-        .and_then(Json::as_array)
-        .map(|a| {
-            a.iter()
-                .map(|k| {
-                    let col = if by_cols {
-                        k.get("row")
-                            .and_then(Json::as_u64)
-                            .and_then(|row| u32::try_from(row).ok())
-                            .and_then(|row| row.checked_sub(1))
-                            .or_else(|| col_param(k.get("column"), r.start.row))
-                    } else {
-                        col_param(k.get("column"), r.start.col)
-                    };
-                    let col = col.ok_or_else(|| {
-                        bad("data.sort", format!("a sort key names its column, such as {{\"column\": \"B\", \"order\": \"desc\"}} (or its row when sorting columns), got {k}"))
-                    })?;
-                    Ok(SortKey {
-                        col,
-                        desc: word_param("data.sort", k, "order", &[("asc", false), ("desc", true)], false)?,
-                        by: word_param("data.sort", k, "by", &[("values", "values"), ("cellColor", "cellColor"), ("fontColor", "fontColor")], "values")?.to_string(),
-                        list: k.get("customList").and_then(Json::as_array).map(|l| l.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()),
-                    })
-                })
-                .collect::<Result<_>>()
-        })
-        .transpose()?
-        .unwrap_or_default();
+        Some(other) => {
+            return Err(bad("data.sort", format!(r#"`keys` is a list of sort keys, such as [{{"column": "B", "order": "desc"}}], got {other}"#)));
+        }
+    };
     if keys.is_empty() {
         s.ui_requests.push(crate::UiRequest::Dialog("sort".into(), json!({"range": r.a1(), "header": header})));
         return ok();
@@ -266,29 +271,67 @@ pub fn sort_body(wb: &Workbook, sh: &Sheet, r: RangeRef, header: Option<bool>, b
     }
 }
 
+/// Refuses a sort by values that has none to go by: cells with nothing in them at all, and a key
+/// with nothing in it in the lines to sort. The data is on another sheet or in another column then,
+/// so the refusal says which cells were looked at. A colour is no value: a sort by colours goes on.
+fn has_values(sh: &Sheet, body: RangeRef, keys: &[SortKey], by_cols: bool) -> Result<()> {
+    let filled = |r: RangeRef| sh.cells.iter_range(r).any(|(_, cell)| cell.formula.is_some() || !cell.value.is_empty());
+    let by_values: Vec<&SortKey> = keys.iter().filter(|k| k.by == "values").collect();
+    // What a sort takes along with the cells is something to sort as well.
+    let mut carried = sh.comments.keys().chain(sh.hyperlinks.keys()).chain(sh.cell_pictures.keys()).copied();
+    let mut anchors = sh.images.iter().map(|o| o.anchor).chain(sh.charts.iter().map(|o| o.anchor)).chain(sh.shapes.iter().map(|o| o.anchor));
+    if by_values.len() == keys.len() && !filled(body) && !carried.any(|at| body.contains(at)) && !anchors.any(|anchor| body.contains(anchor.cell)) {
+        let place = format!("{}!{}", crate::formula::printer::quote_sheet(&sh.name), body.a1());
+        return Err(bad(
+            "",
+            format!("there is nothing to sort: {place} is empty. Give the cells of the data with their sheet, such as \"Data!A1:C9\""),
+        ));
+    }
+    let cells = |k: &SortKey| {
+        if by_cols {
+            RangeRef::new(CellRef::new(k.line, body.start.col), CellRef::new(k.line, body.end.col))
+        } else {
+            RangeRef::new(CellRef::new(body.start.row, k.line), CellRef::new(body.end.row, k.line))
+        }
+    };
+    let Some(empty) = by_values.into_iter().find(|k| !filled(cells(k))) else { return Ok(()) };
+    let letters = kition_sheet_core::col_to_letters;
+    let (key, lines) = if by_cols {
+        (format!("row {}", empty.line + 1), format!("columns {} to {}", letters(body.start.col), letters(body.end.col)))
+    } else {
+        (format!("column {}", letters(empty.line)), format!("rows {} to {}", body.start.row + 1, body.end.row + 1))
+    };
+    let line = if by_cols { "row" } else { "column" };
+    Err(bad(
+        "",
+        format!("{key} is empty in {lines} of sheet `{}`, so there is nothing to sort by: a sort key is a {line} with values there", sh.name),
+    ))
+}
+
+/// Sorts `body` by `keys`, one edit; an order that is there already is none, and says so.
 fn do_sort(s: &mut Session, body: RangeRef, keys: Vec<SortKey>, by_cols: bool, case: bool) -> Result<Json> {
     if body.count() > 20_000_000 {
         return Err(bad("data.sort", "range too large"));
     }
-    let sheet = s.doc()?.wb.active_sheet;
-    edit(s, |cx| {
-        let Some(sh) = cx.wb.sheet(sheet) else { return Ok(Json::Null) };
-        if sh.merges.iter().any(|m| m.intersects(&body) && !m.is_single()) {
-            return Err(EngineError::Other("To do this, all the merged cells need to be the same size.".into()));
-        }
+    let wb = &s.doc()?.wb;
+    let sheet = wb.active_sheet;
+    let sh = wb.active().ok_or(EngineError::NoDocument)?;
+    if sh.merges.iter().any(|m| m.intersects(&body) && !m.is_single()) {
+        return Err(EngineError::Other("To do this, all the merged cells need to be the same size.".into()));
+    }
+    has_values(sh, body, &keys, by_cols)?;
+    let line = |i: u32, k: u32| if by_cols { CellRef::new(k, body.start.col + i) } else { CellRef::new(body.start.row + i, k) };
+    let order = {
         let n = if by_cols { body.width() } else { body.height() };
-        let line = |i: u32, k: u32| if by_cols { CellRef::new(k, body.start.col + i) } else { CellRef::new(body.start.row + i, k) };
-        let theme = cx.wb.theme.clone();
-        let styles = &cx.wb.styles;
         let key_val = |i: u32, k: &SortKey| -> (Value, u32) {
-            let c = line(i, k.col);
+            let c = line(i, k.line);
             let v = sh.value(c);
             let color = match k.by.as_str() {
                 "cellColor" => {
-                    styles.get(sh.style_id(c)).fill.fg.resolve(&theme).map(|[r, g, b]| u32::from_be_bytes([0, r, g, b])).unwrap_or(u32::MAX)
+                    wb.styles.get(sh.style_id(c)).fill.fg.resolve(&wb.theme).map(|[r, g, b]| u32::from_be_bytes([0, r, g, b])).unwrap_or(u32::MAX)
                 }
                 "fontColor" => {
-                    styles.get(sh.style_id(c)).font.color.resolve(&theme).map(|[r, g, b]| u32::from_be_bytes([0, r, g, b])).unwrap_or(u32::MAX)
+                    wb.styles.get(sh.style_id(c)).font.color.resolve(&wb.theme).map(|[r, g, b]| u32::from_be_bytes([0, r, g, b])).unwrap_or(u32::MAX)
                 }
                 _ => 0,
             };
@@ -310,17 +353,22 @@ fn do_sort(s: &mut Session, body: RangeRef, keys: Vec<SortKey>, by_cols: bool, c
                 } else {
                     sort_compare(va, vb)
                 };
-                // Blanks always sort last, whatever the order.
-                let o = if k.desc && !(va.is_empty() || vb.is_empty()) { o.reverse() } else { o };
+                // Blanks always sort last, whatever the order; by a colour, a cell without a value is no blank.
+                let blank = k.by == "values" && (va.is_empty() || vb.is_empty());
+                let o = if k.desc && !blank { o.reverse() } else { o };
                 if o != Ordering::Equal {
                     return o;
                 }
             }
             Ordering::Equal
         });
-        if order.iter().enumerate().all(|(i, &o)| i as u32 == o) {
-            return Ok(Json::Null);
-        }
+        order
+    };
+    if order.iter().enumerate().all(|(i, &o)| i as u32 == o) {
+        return Ok(json!({"sorted": body.a1(), "changed": false}));
+    }
+    edit(s, |cx| {
+        let Some(sh) = cx.wb.sheet(sheet) else { return Ok(Json::Null) };
         // Move whole lines (cells with formulas adjusted for relative references). As Excel, a
         // reference that names a sheet, the sorted one too, stays as written.
         let lanes: Vec<u32> = if by_cols { (body.start.row..=body.end.row).collect() } else { (body.start.col..=body.end.col).collect() };

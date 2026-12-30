@@ -4,6 +4,9 @@
 
 - A workbook can be read as soon as its editor is there. Its text is drawn with the fonts of the system, as wide
   as it will be, until the kit's own fonts are downloaded. It stayed blank for up to three seconds.
+- `data.sort` says what it did. A key names a column by its letter (`{"column": "B"}`), or a row by its number when columns
+  are sorted; a key with no value in the rows to sort, and a sort of empty cells, are refused, naming them. Cells that are
+  in the order asked for stay as they are: the answer has `changed: false`, and there is no step to undo.
 - `drawing.insert` given a table names the way to make one: `range.setValues`, then `table.insert`.
 
 ## 0.2.2026122913

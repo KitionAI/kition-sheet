@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-sort-says-what-it-did
+feature: sheet.data.sort-filter
+intent: >-
+  data.sort sorts by the lines its keys name or says why it cannot: a column is given by its
+  letter, a row by its number, and a key by values with nothing in it in the rows to sort is
+  refused, as is a sort where the cells named are empty. A zero, a formula and a colour are
+  something to sort by. Cells in this order already are left alone: the answer says changed:
+  false, and there is no version and no undo step. An agent that leaves the keys out sorts by
+  the first column, or the first row.
+layer: gate
+dimension: data-safety
+source: { kind: synthetic, from: crates/engine/engine/tests/sort_answers.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: sort_answers, filter: a_key_is_a_column_by_its_letter_or_a_row_by_its_number }
+  - cargo-test: { package: kition-sheet-engine, test: sort_answers, filter: a_sort_where_nothing_is_says_which_cells_are_empty }
+  - cargo-test: { package: kition-sheet-engine, test: sort_answers, filter: a_zero_a_formula_and_a_colour_are_something_to_sort_by }
+  - cargo-test: { package: kition-sheet-engine, test: sort_answers, filter: an_order_that_is_there_already_is_no_edit }
+  - cargo-test: { package: kition-sheet-kit, test: agent_forms, filter: an_agents_sort_names_its_column_by_letter_or_leaves_the_keys_out }
+expected:
+  - { actual: out:cargo-test, compare: exit, value: 0 }
+since: "2026-12-29"
+timeout_s: 180

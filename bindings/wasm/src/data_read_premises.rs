@@ -1,16 +1,7 @@
 //! Sources read by data handlers outside their write rectangles.
 use crate::SheetDocument;
-use kition_sheet_engine::core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef};
+use kition_sheet_engine::core::{CellRef, MAX_ROWS, RangeRef, letters_to_col};
 use serde_json::Value;
-
-fn column(value: &Value, base: u32, limit: u32) -> Option<u32> {
-    let index = match value {
-        Value::String(text) => kition_sheet_engine::core::letters_to_col(text.trim_start_matches('$')),
-        Value::Number(number) => number.as_u64().and_then(|offset| u32::try_from(offset).ok()).and_then(|offset| base.checked_add(offset)),
-        _ => None,
-    }?;
-    (index < limit).then_some(index)
-}
 
 impl SheetDocument {
     pub(crate) fn independent_sort_key_sources(&self, params: &Value, sheet_index: usize, range: RangeRef) -> Result<Vec<RangeRef>, String> {
@@ -49,23 +40,15 @@ impl SheetDocument {
             if by_columns && key.get("row").and_then(Value::as_u64).is_some_and(|row| !(1..=u64::from(MAX_ROWS)).contains(&row)) {
                 return Err("a sort key row must be between 1 and 1048576".into());
             }
-            if !(by_columns && key.get("row").and_then(Value::as_u64).is_some())
-                && let Some(offset) = key.get("column").and_then(Value::as_u64)
-            {
-                let (base, limit) = if by_columns { (range.start.row, MAX_ROWS) } else { (range.start.col, MAX_COLS) };
-                if u32::try_from(offset).ok().and_then(|offset| base.checked_add(offset)).is_none_or(|index| index >= limit) {
-                    return Err("a sort key offset exceeds the sheet".into());
-                }
-            }
+            // A key in another form names no line: the sort refuses it.
             let index = if by_columns {
                 key.get("row")
                     .and_then(Value::as_u64)
                     .and_then(|row| u32::try_from(row).ok())
                     .and_then(|row| row.checked_sub(1))
                     .filter(|row| *row < MAX_ROWS)
-                    .or_else(|| key.get("column").and_then(|value| column(value, range.start.row, MAX_ROWS)))
             } else {
-                key.get("column").and_then(|value| column(value, range.start.col, MAX_COLS))
+                key.get("column").and_then(Value::as_str).and_then(|column| letters_to_col(column.trim_start_matches('$')))
             };
             if let Some(index) = index {
                 let source = if by_columns {

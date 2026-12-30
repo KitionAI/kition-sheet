@@ -146,7 +146,7 @@ pub(crate) fn complete(command: &str, mut params: Value) -> Value {
         && let Some(params) = params.as_object_mut()
         && !params.contains_key("keys")
     {
-        params.insert("keys".into(), json!([{ "column": 0, "order": "asc" }]));
+        params.insert("keys".into(), json!(kition_sheet_engine::cmd::data::FIRST_KEY));
     }
     params
 }

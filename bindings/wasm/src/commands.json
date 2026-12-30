@@ -1251,17 +1251,17 @@
   }
  },
  "data.sort": {
-  "description": "Sorts a range by several keys, each a column with an order, by values or by cell or font colour, optionally by rows instead of columns.",
+  "description": "Sorts a range by several keys, each a column with an order, by values or by cell or font colour; with orientation columns it sorts the columns, each key a row. Answers the range it sorted, with changed: false when the cells were in this order already. Sorting by values, a key with nothing in it in the rows to sort is refused.",
   "params": {
    "keys": {
-    "description": "[{column: \"B\", order: asc|desc, by?: values|cellColor|fontColor, customList?: [..]}]; default for an agent: the range's first column (its first row when sorting columns), ascending",
+    "description": "[{column: \"B\", order: asc|desc, by?: values|cellColor|fontColor, customList?: [..]}], or with orientation columns [{row: 2, order: asc|desc, …}]; a key may be outside the range; default for an agent: the range's first column (its first row when sorting columns), ascending",
     "type": "array",
     "items": {
      "type": "object",
      "additionalProperties": true,
      "properties": {
-      "column": { "oneOf": [{ "type": "string" }, { "type": "integer" }] },
-      "row": { "type": "integer" },
+      "column": { "type": "string", "description": "the column by its letter, such as \"B\"" },
+      "row": { "type": "integer", "description": "with orientation columns, instead of column: the row by its number, from 1" },
       "order": { "type": "string", "enum": ["asc", "desc"] },
       "by": { "type": "string", "enum": ["values", "cellColor", "fontColor"] },
       "customList": { "type": "array", "items": { "type": "string" } }

@@ -136,7 +136,7 @@ of them answers `no command X; did you mean Y?`, naming the command to use:
 | zoom | `view.zoom {sheet, zoom}` |
 | page setup (orientation, paper, margins, print area, titles, scale, breaks, header and footer) | `page.pageSetup {sheet, …}` |
 | theme colours and fonts | `theme.set` |
-| sort | `data.sort {range, keys: [{column, order: "asc"}]}` |
+| sort | `data.sort {range, keys: [{column: "B", order: "asc"}]}`; with `orientation: "columns"` a key is a row, `{row: 2, order: "asc"}`; `changed: false` in its answer: the cells were in this order already |
 | remove duplicates | `data.removeDuplicates {range, columns}` |
 | pivot layout, totals, subtotals, style | `pivot.layout {pivot, …}` |
 | list functions | `formula.functions {category, search}` |
