@@ -1738,6 +1738,8 @@ export const PHRASES: Record<string, Record<string, string>> = {
     "A checkbox cell can't hold a link.": '复选框单元格不能插入链接。',
     "A table's header row can't hold pictures.": '标题行不能包含图片。',
     "This value doesn't match the data validation restrictions defined for this cell.": '此值与此单元格定义的数据验证限制不匹配。',
+    'There is no room for a total row below the table.': '表格下方没有空间添加汇总行。',
+    'Make room below the table before adding a total row.': '请先在表格下方留出空行，再添加汇总行。',
     "A table can't overlap another table.": '表格不能与另一个表格重叠。',
     'A table needs a row besides its header.': '表格除标题行外至少需要一行数据。',
     'A workbook must contain at least one visible worksheet.': '工作簿中至少应含有一张可见的工作表。',

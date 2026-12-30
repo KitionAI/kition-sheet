@@ -277,6 +277,10 @@ fn typing_or_pasting_beside_a_table_makes_it_larger() {
     // TS-C64: a block pasted inside the table and running past it does not.
     run(&mut s, "edit.paste", json!({"at": "B12", "text": "x\ny\nz\n"}));
     assert_eq!(table(&s).unwrap().range.a1(), "A1:D12", "TS-C64");
+    // The paste left y below the table. Make room before enabling totals.
+    assert!(s.execute("table.totalRow", json!({"totalRow": true})).is_err());
+    assert_eq!(value(&mut s, "B13"), json!("y"));
+    run(&mut s, "row.insert", json!({"rows":"13"}));
     // A total row stops growth under the table.
     run(&mut s, "table.totalRow", json!({"totalRow": true}));
     run(&mut s, "cell.set", json!({"cell": "A16", "input": "under"}));

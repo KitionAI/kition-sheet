@@ -778,6 +778,22 @@ fn table_flag(s: &mut Session, p: &Json, which: &str) -> Result<Json> {
         _ => "lastColumn",
     };
     let on = bool_param(p, param);
+    if which == "totals" && on != Some(false) {
+        let sh = s.doc()?.wb.sheet(si).ok_or(EngineError::NoDocument)?;
+        if let Some(t) = sh.tables.get(ti).filter(|t| !t.totals_row) {
+            // Enabling totals writes or clears every column, including those without a function.
+            let end = t.range.end.offset(1, 0).ok_or_else(|| EngineError::Other("There is no room for a total row below the table.".into()))?;
+            let next = RangeRef::new(CellRef::new(end.row, t.range.start.col), end);
+            if sh.tables.iter().any(|other| other.range.intersects(&next))
+                || sh.merges.iter().any(|m| m.intersects(&next))
+                || next.iter().any(|c| {
+                    sh.value_ref(c).is_some() || sh.cell_pictures.contains_key(&c) || sh.hyperlinks.contains_key(&c) || sh.comments.contains_key(&c)
+                })
+            {
+                return Err(EngineError::Other("Make room below the table before adding a total row.".into()));
+            }
+        }
+    }
     edit(s, |cx| {
         let sh = cx.sheet_mut(si)?;
         let Some(t) = sh.tables.get_mut(ti) else { return Ok(Json::Null) };

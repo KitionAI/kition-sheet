@@ -599,6 +599,14 @@ async fn structural_table_controls_hold_their_table_and_written_cells() {
     ] {
         for change in ["unrelated", "destination", "definition"] {
             let f = Fixture::new();
+            // The fixture has twelve records. Make room for totals before taking the basis,
+            // so the destination case tests a later write into that empty row.
+            let totals = matches!(command, "table.totalRow" | "table.totalFunction");
+            if totals {
+                // Keep the destination cell present so the later write changes its input.
+                f.colleague(&[("row.insert", json!({"rows":"Data!5:5"})), ("format.bold", json!({"range":"Data!B5","bold":true}))]);
+                assert_eq!(f.cell("B5"), Value::Null);
+            }
             f.colleague(&[("table.insert", json!({"range":"Data!A1:B4","name":"Sales","header":true}))]);
             if command == "table.totalFunction" {
                 f.colleague(&[("table.totalRow", json!({"table":"Sales","totalRow":true}))]);
@@ -647,10 +655,29 @@ async fn structural_table_controls_hold_their_table_and_written_cells() {
                 }
                 assert_eq!(f.bytes(), before);
             }
+            if totals {
+                assert_eq!(f.cell("A6"), json!("row5"));
+                assert_eq!(f.cell("B6"), json!(5.0));
+            }
             f.shutdown().await;
         }
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_total_row_refuses_the_record_already_below_the_table() {
+    let f = Fixture::new();
+    f.colleague(&[("table.insert", json!({"range":"Data!A1:B4","name":"Sales","header":true}))]);
+    let basis = f.basis().await;
+    let before = f.bytes();
+    let params = json!({"table":f.table("Sales"),"totalRow":true});
+    let error = f.run(basis, "table.totalRow", params).await.expect_err("occupied total row");
+    assert!(error.to_string().contains("Make room below the table"), "{error}");
+    assert_eq!(f.bytes(), before);
+    assert_eq!(f.cell("A5"), json!("row5"));
+    assert_eq!(f.cell("B5"), json!(5.0));
+    f.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
