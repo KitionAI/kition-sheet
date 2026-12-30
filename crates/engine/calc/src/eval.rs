@@ -1238,16 +1238,12 @@ impl<'h> Evaluator<'h> {
                     for a in areas {
                         let range = self.trim(&a);
                         for c in range.iter() {
-                            if name == "SUBTOTAL"
-                                && !skip_hidden
-                                && self.host.workbook().sheet(a.sheet).is_some_and(|sh| sh.filtered_rows.contains(&c.row) && sh.is_row_hidden(c.row))
-                            {
-                                continue;
-                            }
                             let (hidden, nested) = {
                                 let wb = self.host.workbook();
                                 let s = wb.sheet(a.sheet);
-                                let hidden = skip_hidden && s.is_some_and(|s| s.is_row_hidden(c.row));
+                                // SUBTOTAL leaves out what a filter hid with every function number.
+                                let hidden =
+                                    s.is_some_and(|s| skip_hidden && s.is_row_hidden(c.row) || name == "SUBTOTAL" && s.is_row_filtered(c.row));
                                 let nested = skip_nested
                                     && s.and_then(|s| s.cell(c))
                                         .and_then(|cell| cell.formula.as_ref())

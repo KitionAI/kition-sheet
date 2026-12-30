@@ -605,6 +605,7 @@ pub(crate) fn edit<R>(s: &mut Session, f: impl FnOnce(&mut Ctx) -> Result<R>) ->
             crate::tables::auto_expand(cx, &before);
         }
         crate::tables::sync_headers(cx);
+        data::settle_filtered(cx, &before);
         // Connectors follow shapes that any edit moved (a drag, rows inserted or resized above
         // them), in the same change: on the sheets this edit changed that have connectors.
         for i in 0..cx.wb.sheets.len() {

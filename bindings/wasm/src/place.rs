@@ -20,6 +20,8 @@ struct TableReferenceHost<'a>(&'a kition_sheet_engine::model::Workbook);
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 struct SourceFacts {
     visibility: bool,
+    /// The rows a filter hid, which SUBTOTAL leaves out with every function number.
+    filtered: bool,
     width: bool,
     sheet_name: bool,
     format: bool,
@@ -27,7 +29,7 @@ struct SourceFacts {
 
 impl Default for SourceFacts {
     fn default() -> Self {
-        Self { visibility: false, width: false, sheet_name: false, format: true }
+        Self { visibility: false, filtered: false, width: false, sheet_name: false, format: true }
     }
 }
 
@@ -1492,6 +1494,8 @@ impl SheetDocument {
                                 "SUBTOTAL" => {
                                     facts.format = true;
                                     facts.visibility |= !matches!(args.first(), Some(Expr::Number(code)) if *code <= 100.0);
+                                    // Above 100 the hidden rows are left out, and a filtered row is one of them.
+                                    facts.filtered |= !matches!(args.first(), Some(Expr::Number(code)) if *code > 100.0);
                                 }
                                 "AGGREGATE" => {
                                     facts.visibility |= match args.get(1) {
@@ -1580,6 +1584,9 @@ impl SheetDocument {
                                             let mut fields = if facts.format { vec!["info.style"] } else { Vec::new() };
                                             if field == "rows" && facts.visibility {
                                                 fields.push("info.hidden");
+                                            }
+                                            if field == "rows" && facts.filtered {
+                                                fields.push("info.filtered");
                                             }
                                             if field == "columns" && facts.width {
                                                 fields.extend(["info.width", "info.hidden"]);

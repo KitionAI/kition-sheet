@@ -1393,14 +1393,17 @@ fn row_height(s: &mut Session, p: &Json) -> Result<Json> {
     let lines = line_targets(s, p, true)?;
     edit(s, |cx| {
         let sh = cx.sheet_mut(si)?;
+        let mut turned = false;
         for (a, b) in lines {
             for r in a..=b.min(a.saturating_add(1_048_575)) {
                 let e = sh.rows.entry(r).or_default();
+                turned |= e.hidden != (h == 0.0);
                 e.size = Some(h);
                 e.hidden = h == 0.0;
                 e.custom = true;
             }
         }
+        cx.structural |= turned; // SUBTOTAL depends on hidden rows
         Ok(Json::Null)
     })
 }

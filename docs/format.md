@@ -585,7 +585,7 @@ tool id `row:` + `key`.
 | --- | --- | --- | --- |
 | `gone` | boolean |  | optional, position |
 | `index` | integer |  | optional, read-only, position |
-| `info` | json | [`LineInfo`](#lineinfo); members `height` | optional, "row settings" |
+| `info` | json | [`LineInfo`](#lineinfo); members `height`, `filtered` | optional, "row settings" |
 | `key` | string |  | optional, read-only |
 
 `Row.info` members:
@@ -593,6 +593,7 @@ tool id `row:` + `key`.
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `height` | number (≥ 0, ≤ 409.5) | points |  | The row's height; left out: the sheet's default. |
+| `filtered` | boolean |  |  | A filter hid the row, not a person: SUBTOTAL leaves it out with every function number. |
 
 ### `Shape`
 
@@ -805,7 +806,7 @@ tool id `sheet:` + `sheetId`.
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `index` | integer (≥ 0) |  | required | The line's index. |
-| `info` | [`LineInfo`](#lineinfo) object: `height` with `height` |  | required |  |
+| `info` | [`LineInfo`](#lineinfo) object: `height`, `filtered` with `height`, `filtered` |  | required |  |
 
 `Sheet.props.farColumns[]` members:
 

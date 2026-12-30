@@ -4,7 +4,7 @@ use std::cmp::Ordering;
 use std::sync::Arc;
 
 pub use kition_sheet_calc::filter::{FilterScope, filter_scopes, table_filter_range};
-use kition_sheet_calc::filter::{date_at, date_ok, filtered_rows, told_apart};
+use kition_sheet_calc::filter::{date_at, date_ok, filtered_rows, told_apart, unmark_shown};
 use kition_sheet_core::date::DateTime;
 use kition_sheet_core::{CellRef, RangeRef, Value, sort_compare};
 use kition_sheet_formula::{Expr, RefKind, SheetSel};
@@ -505,7 +505,8 @@ fn do_sort(s: &mut Session, body: RangeRef, keys: Vec<SortKey>, by_cols: bool, c
             let row = body.start.row + i as u32;
             match h {
                 Some(info) => {
-                    shm.rows.insert(row, LineInfo { hidden: shm.rows.get(&row).is_some_and(|x| x.hidden), ..info });
+                    let here = shm.rows.get(&row).copied().unwrap_or_default();
+                    shm.rows.insert(row, LineInfo { hidden: here.hidden, filtered: here.filtered, ..info });
                 }
                 None => {
                     if let Some(e) = shm.rows.get_mut(&row) {
@@ -576,6 +577,15 @@ fn sorted_anchor(a: Anchor, by_cols: bool, b0: u32, dst_of: &[u32]) -> Anchor {
 
 // ---------------------------------------------------------------- filter
 
+/// Takes the mark of a filtered row from the rows that an edit of `before` shows ([`unmark_shown`]).
+pub(crate) fn settle_filtered(cx: &mut Ctx, before: &Workbook) {
+    for (i, sheet) in cx.wb.sheets.iter_mut().enumerate() {
+        if !before.sheets.get(i).is_some_and(|old| Arc::ptr_eq(old, sheet)) {
+            cx.structural |= unmark_shown(sheet);
+        }
+    }
+}
+
 fn toggle_filter(s: &mut Session, p: &Json) -> Result<Json> {
     let sheet = s.doc()?.wb.active_sheet;
     let has = s.doc()?.wb.sheet(sheet).is_some_and(|sh| sh.autofilter.is_some());
@@ -600,7 +610,6 @@ fn toggle_filter(s: &mut Session, p: &Json) -> Result<Json> {
                 for (&row, info) in &mut sh.rows {
                     if filter.range.start.row < row && row <= filter.range.end.row {
                         info.hidden = false;
-                        sh.filtered_rows.remove(&row);
                     }
                 }
             }
@@ -801,11 +810,10 @@ fn apply_scope(wb: &mut Workbook, sheet: usize, scope: &FilterScope) {
     let Some(shm) = wb.sheet_mut(sheet) else { return };
     for (row, h) in hide {
         if h {
-            shm.rows.entry(row).or_default().hidden = true;
-            shm.filtered_rows.insert(row);
+            let line = shm.rows.entry(row).or_default();
+            (line.hidden, line.filtered) = (true, true);
         } else if let Some(e) = shm.rows.get_mut(&row) {
-            e.hidden = false;
-            shm.filtered_rows.remove(&row);
+            (e.hidden, e.filtered) = (false, false);
         }
     }
 }
@@ -861,7 +869,6 @@ pub(crate) fn show_unfiltered(wb: &mut Workbook, sheet: usize, before: &Workbook
     }
     if let Some(sh) = wb.sheet_mut(sheet) {
         for row in show {
-            sh.filtered_rows.remove(&row);
             if let Some(info) = sh.rows.get_mut(&row) {
                 info.hidden = false;
             }

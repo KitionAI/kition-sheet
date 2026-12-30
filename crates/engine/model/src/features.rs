@@ -1672,6 +1672,10 @@ pub struct LineInfo {
     #[serde(default, skip_serializing_if = "Option::is_none", with = "crate::forms::opt_px_pt")]
     pub size: Option<f32>,
     pub hidden: bool,
+    /// A filter hid the row, not a person: SUBTOTAL leaves it out with every function number. Only
+    /// where it is hidden.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub filtered: bool,
     /// Outline level, 0 to 7 (written `outlineLevel`).
     #[serde(rename = "outlineLevel")]
     pub outline: u8,

@@ -139,6 +139,11 @@ fn rename_first_sheet(wb: &mut Workbook, name: &str) {
 /// (by content or extension), the engine's JSON, or CSV/TSV text.
 pub fn decode(name: &str, bytes: &[u8]) -> Result<Workbook> {
     use kition_sheet_xlsx::Format;
+    // These formats hold no more than the criteria and the hidden rows.
+    let marked = |mut wb: Workbook| {
+        kition_sheet_calc::filter::mark_filtered(&mut wb);
+        wb
+    };
     let ext = ext_of(name);
     // Kition Sheet's own file: the workbook its content holds (pictures read as empty until the
     // editor hands their bytes over).
@@ -152,13 +157,13 @@ pub fn decode(name: &str, bytes: &[u8]) -> Result<Workbook> {
         _ => {}
     }
     if sniffed == Format::Ods || (ext == "ods" && sniffed != Format::Xlsx && sniffed != Format::Xlsb) {
-        return kition_sheet_xlsx::read_ods(bytes).map(|(wb, _)| wb).map_err(kit_err);
+        return kition_sheet_xlsx::read_ods(bytes).map(|(wb, _)| marked(wb)).map_err(kit_err);
     }
     if sniffed == Format::Xlsb || (ext == "xlsb" && sniffed != Format::Xlsx) {
-        return kition_sheet_xlsx::read_xlsb(bytes).map(|(wb, _)| wb).map_err(kit_err);
+        return kition_sheet_xlsx::read_xlsb(bytes).map(|(wb, _)| marked(wb)).map_err(kit_err);
     }
     if sniffed == Format::Xlsx || matches!(ext.as_str(), "xlsx" | "xlsm" | "xltx" | "xltm") {
-        return kition_sheet_xlsx::read_xlsx(bytes).map(|(wb, _)| wb).map_err(kit_err);
+        return kition_sheet_xlsx::read_xlsx(bytes).map(|(wb, _)| marked(wb)).map_err(kit_err);
     }
     match ext.as_str() {
         "json" | "scjson" => {
@@ -167,6 +172,7 @@ pub fn decode(name: &str, bytes: &[u8]) -> Result<Workbook> {
             if wb.sheets.is_empty() {
                 wb = Workbook::new();
             }
+            wb.sheets.iter_mut().for_each(|sheet| _ = kition_sheet_calc::filter::unmark_shown(sheet));
             Ok(wb)
         }
         "tsv" | "tab" | "txt" => {

@@ -1,9 +1,11 @@
 //! Filter membership shared by the editor and SUBTOTAL.
 
 use std::cmp::Ordering;
+use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use kition_sheet_core::{CellRef, RangeRef, Value, date::DateTime};
-use kition_sheet_model::{FilterCriterion, Sheet, Table, Workbook};
+use kition_sheet_model::{FilterCriterion, LineInfo, Sheet, Table, Workbook};
 
 /// A filter on the sheet: its own AutoFilter, or a table's header buttons. `range` runs from the
 /// header row down to the last row filtered (a table's totals row excluded).
@@ -220,4 +222,90 @@ pub fn filtered_rows(wb: &Workbook, sh: &Sheet, r: RangeRef, criteria: &[(u32, F
         hide.push((row, !visible));
     }
     hide
+}
+
+/// The sheet's filters that have criteria, each with its range.
+fn filters_on(sh: &Sheet) -> impl Iterator<Item = (RangeRef, &Vec<(u32, FilterCriterion)>)> {
+    let own = sh.autofilter.iter().map(|af| (af.range, &af.criteria));
+    own.chain(sh.tables.iter().filter_map(|t| Some((table_filter_range(t)?, &t.criteria)))).filter(|(_, criteria)| !criteria.is_empty())
+}
+
+/// Takes the mark of a filtered row ([`LineInfo::filtered`]) from the rows of `sh` in view, which it says
+/// nothing of. Returns whether there were any.
+///
+/// [`LineInfo::filtered`]: kition_sheet_model::LineInfo::filtered
+pub fn unmark_shown(sh: &mut Arc<Sheet>) -> bool {
+    let left = |line: &LineInfo| line.filtered && !line.hidden;
+    let any = sh.rows.values().any(left);
+    if any {
+        Arc::make_mut(sh).rows.values_mut().filter(|line| left(line)).for_each(|line| line.filtered = false);
+    }
+    any
+}
+
+/// Marks the rows that the filters of a workbook hide ([`LineInfo::filtered`]), for one just read from a
+/// file that holds the criteria and the hidden rows and not what hid them: a hidden row that fails was
+/// filtered.
+///
+/// [`LineInfo::filtered`]: kition_sheet_model::LineInfo::filtered
+pub fn mark_filtered(wb: &mut Workbook) {
+    let hides = |sh: &Sheet| sh.rows.values().any(|line| line.hidden) && filters_on(sh).next().is_some();
+    if !wb.sheets.iter().any(|sh| hides(sh)) {
+        return;
+    }
+    let calculate = wb.sheets.iter().any(|sh| hides(sh) && lacks_results(sh));
+    let totals = |sh: &Arc<Sheet>| sh.cells.iter().any(|(_, cell)| cell.formula.as_ref().is_some_and(|f| f.text.contains("SUBTOTAL")));
+    let again = calculate && wb.sheets.iter().any(totals);
+    let mut marked: BTreeSet<(usize, u32)> = BTreeSet::new();
+    // A result may be a SUBTOTAL of rows a filter hid: calculated again with the marks found, until they are
+    // the same ones. A formula that turns its own row over never gets there.
+    for _ in 0..100 {
+        let calculated = calculate.then(|| with_results(wb));
+        let mut found = BTreeSet::new();
+        for (i, sh) in wb.sheets.iter().enumerate().filter(|(_, sh)| hides(sh)) {
+            let book = calculated.as_ref().unwrap_or(wb);
+            let Some(read) = book.sheet(i) else { continue };
+            let fails = filters_on(sh).flat_map(|(range, criteria)| filtered_rows(book, read, range, criteria));
+            found.extend(fails.filter(|(row, fails)| *fails && sh.is_row_hidden(*row)).map(|(row, _)| (i, row)));
+        }
+        for (i, row) in found.symmetric_difference(&marked) {
+            if let Some(line) = wb.sheet_mut(*i).and_then(|sheet| sheet.rows.get_mut(row)) {
+                line.filtered = found.contains(&(*i, *row));
+            }
+        }
+        if !again || found == marked {
+            break;
+        }
+        marked = found;
+    }
+}
+
+/// The columns that the filters of `sh` read, each with the rows below the header.
+fn criteria_cells(sh: &Sheet) -> impl Iterator<Item = CellRef> + '_ {
+    filters_on(sh).flat_map(|(range, criteria)| {
+        let columns = criteria.iter().map(move |(off, _)| range.start.col + off);
+        columns.flat_map(move |col| (range.start.row + 1..=range.end.row).map(move |row| CellRef::new(row, col)))
+    })
+}
+
+/// Whether a filter of `sh` reads a cell whose result the file lacks: that of a formula, or one that a
+/// formula above or to the left may fill (a reader leaves those out).
+fn lacks_results(sh: &Sheet) -> bool {
+    let formulas = || sh.cells.iter().filter(|(_, cell)| cell.formula.is_some()).map(|(at, _)| at);
+    let first = formulas().map(|at| at.row).min().zip(formulas().map(|at| at.col).min());
+    first.is_some_and(|(row, col)| criteria_cells(sh).any(|at| row <= at.row && col <= at.col && sh.value(at).is_empty()))
+}
+
+/// `wb` calculated, for its filters to read: what the file does hold of their cells is as it was.
+fn with_results(wb: &Workbook) -> Workbook {
+    let mut book = wb.clone();
+    crate::Calc::new().recalc_all(&mut book);
+    for (i, sh) in wb.sheets.iter().enumerate() {
+        for (at, held) in criteria_cells(sh).filter_map(|at| Some((at, sh.cell(at).filter(|cell| !cell.value.is_empty())?))) {
+            if let Some(cell) = book.sheet_mut(i).and_then(|sheet| sheet.cells.get_mut(at)).filter(|cell| cell.value != held.value) {
+                cell.value = held.value.clone();
+            }
+        }
+    }
+    book
 }

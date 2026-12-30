@@ -174,6 +174,8 @@ pub(crate) fn read_line_info<D: Decode + ?Sized>(d: &D, axis: Axis, v: &Json) ->
         }
     }
     let mut info: LineInfo = from_json(v)?;
+    // A row in view was hidden by nothing.
+    info.filtered &= info.hidden;
     info.style = style;
     Some(info)
 }

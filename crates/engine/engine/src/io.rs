@@ -2,6 +2,7 @@
 
 use std::fmt::Write as _;
 
+use kition_sheet_calc::filter::{mark_filtered, unmark_shown};
 use kition_sheet_core::{CellRef, RangeRef};
 use kition_sheet_model::{Sheet, Workbook};
 use kition_sheet_xlsx::Names;
@@ -84,6 +85,7 @@ pub fn open_named(name: &str, bytes: &[u8]) -> Result<(Workbook, ReadReport, Opt
             ))
         })?;
         crate::cmd::fit_opened_rows(&mut wb);
+        mark_filtered(&mut wb);
         return Ok((wb, report, None));
     }
     // Content wins over the extension: an ODS or XLSB package is imported as what it is,
@@ -95,13 +97,15 @@ pub fn open_named(name: &str, bytes: &[u8]) -> Result<(Workbook, ReadReport, Opt
     };
     if let Some(import) = import {
         let read = if import == FileKind::Ods { kition_sheet_xlsx::read_ods } else { kition_sheet_xlsx::read_xlsb };
-        let (wb, report) = read(bytes).map_err(|e| EngineError::Other(format!("We can't import '{name}': {e}")))?;
+        let (mut wb, report) = read(bytes).map_err(|e| EngineError::Other(format!("We can't import '{name}': {e}")))?;
+        mark_filtered(&mut wb);
         return Ok((wb, report, None));
     }
     if sniffed == kition_sheet_xlsx::Format::Xlsx || kind == Some(FileKind::Xlsx) {
         let (mut wb, report, names) =
             kition_sheet_xlsx::read_xlsx_named(bytes).map_err(|e| EngineError::Other(format!("'{name}' is damaged and can't be opened: {e}")))?;
         crate::cmd::fit_opened_rows(&mut wb);
+        mark_filtered(&mut wb);
         return Ok((wb, report, Some(names)));
     }
     // Many systems export "Excel" files that are web pages or text named .xls: a page's first
@@ -126,6 +130,7 @@ pub fn open_named(name: &str, bytes: &[u8]) -> Result<(Workbook, ReadReport, Opt
             if wb.sheets.is_empty() {
                 wb = Workbook::new();
             }
+            wb.sheets.iter_mut().for_each(|sheet| _ = unmark_shown(sheet));
             Ok((wb, ReadReport::default(), None))
         }
         Some(FileKind::Tsv) => {
