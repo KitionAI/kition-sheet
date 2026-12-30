@@ -14,6 +14,10 @@ fn filtered_rows_and_manually_hidden_rows_have_different_rules() {
         assert_eq!(totals(&mut s), [350.0; 3]);
         s.execute("data.filterBy", json!({"column":"A","values":["Paid"]})).unwrap();
         assert_eq!(totals(&mut s), [150.0, 150.0, 350.0], "{cmd}");
+        let sheet = s.doc().unwrap().wb.active().unwrap();
+        assert!(sheet.filtered_rows.contains(&2));
+        let stored = serde_json::to_value(sheet).unwrap();
+        assert!(stored.get("filteredRows").is_none() && stored.get("filtered_rows").is_none());
         s.execute("row.hide", json!({"rows":"2"})).unwrap();
         assert_eq!(totals(&mut s), [150.0, 50.0, 350.0]);
         let bytes = save_bytes(&s.doc().unwrap().wb, "sales.xlsx").unwrap();
