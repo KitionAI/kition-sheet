@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-connector-sizes-held
+feature: sheet.agent.independent-reading
+intent: >-
+  drawing.transform of a shape on a sheet with connectors, and of a picture, holds the heights and widths of the
+  rows and columns as far as the cells that the moved object and the connectors with the shapes at their ends
+  start in, before and after the move: another writer's change of one of them stops the call. In a workbook of
+  up to 100,000 cells, where the rows, columns and everything else that the call checks are no more than 100,000
+  together, the size of a row below, or a column to the right of, all that these objects and their connection
+  points reach is not held, also with a height set in row 100,001.
+layer: gate
+dimension: data-safety
+source: { kind: synthetic, from: bindings/headless/tests/independent_geometry.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet, test: independent_geometry, filter: a_shape_beside_a_connector_holds_the_rows_and_columns_they_are_in }
+  - cargo-test: { package: kition-sheet-kit, test: declarations_independent, filter: a_shape_beside_connectors_holds_the_sizes_it_and_they_are_placed_by }
+  - cargo-test: { package: kition-sheet-kit, test: declarations_independent, filter: a_row_set_far_below_the_shapes_and_their_connectors_is_not_held }
+expected:
+  - { actual: out:cargo-test, compare: exit, value: 0 }
+since: "2026-12-30"
+timeout_s: 600

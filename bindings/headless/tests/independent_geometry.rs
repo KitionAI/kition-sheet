@@ -5,6 +5,8 @@
 mod independent_common;
 
 use independent_common::Fixture;
+use kition_kit::KitDocument;
+use kition_sheet_kit::SheetDocument;
 use serde_json::json;
 
 #[tokio::test]
@@ -57,4 +59,47 @@ async fn drawing_coordinates_hold_axis_sizes_without_holding_another_sheets_cell
     fixture.assert_withheld("arrange.align", json!({"ids":["drawing:1","drawing:2"],"horizontal":"left"}), Some("drawing.transform")).await;
     fixture.assert_withheld("arrange.group", json!({"ids":["drawing:1","drawing:2"]}), Some("drawing.group")).await;
     fixture.shutdown().await;
+}
+
+/// Runs `call` after another writer's `change` of the file that `setup` makes: `lands` is the place it then
+/// has to give the drawing, none when the change is of a size the place is measured over, and the call stops.
+async fn after_a_change(
+    setup: &[(&str, serde_json::Value)],
+    call: (&str, serde_json::Value),
+    change: (&str, serde_json::Value),
+    lands: Option<[f64; 2]>,
+) {
+    let fixture = Fixture::new();
+    fixture.colleague(&[("row.setHeight", json!({"rows":"1:12","height":15})), ("column.setWidth", json!({"cols":"A:H","width":48}))]);
+    fixture.colleague(setup);
+    let basis = fixture.basis().await;
+    fixture.colleague(std::slice::from_ref(&change));
+    let bytes = fixture.bytes();
+    let result = fixture.run(basis, call.0, call.1.clone()).await;
+    match lands {
+        None => {
+            assert_eq!(result.as_ref().err().map(|error| &error["error"]["code"]), Some(&json!("conflict")), "{call:?} after {change:?}: {result:?}");
+            assert_eq!(fixture.bytes(), bytes, "{call:?} after {change:?}");
+        }
+        Some(place) => {
+            assert_eq!(result.as_ref().ok().map(|output| &output["saved"]), Some(&json!(true)), "{call:?} after {change:?}: {result:?}");
+            let mut saved = SheetDocument::open("Book.xlsx", &fixture.bytes()).unwrap();
+            let read = saved.execute("drawing.describe", json!({"ids":["1"]})).unwrap();
+            let frame = &read["objects"][0]["frame"];
+            for (field, expected) in ["x", "y"].iter().zip(place) {
+                assert!((frame[*field].as_f64().unwrap() - expected).abs() < 0.1, "{call:?} after {change:?}: {frame}");
+            }
+        }
+    }
+    fixture.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_shape_beside_a_connector_holds_the_rows_and_columns_they_are_in() {
+    let shape = |x: u32, y: u32| ("drawing.insert", json!({"kind":"shape","frame":{"x":x,"y":y,"width":40,"height":10}}));
+    let connected = [shape(10, 5), shape(150, 50), ("drawing.connect", json!({"from":"drawing:1","to":"drawing:2"}))];
+    let call = ("drawing.transform", json!({"ids":["drawing:1"],"dx":5}));
+    after_a_change(&connected, call.clone(), ("row.setHeight", json!({"rows":"3:3","height":60})), None).await;
+    after_a_change(&connected, call.clone(), ("row.setHeight", json!({"rows":"40:40","height":60})), Some([15.0, 5.0])).await;
+    after_a_change(&connected, call, ("column.setWidth", json!({"cols":"H:H","width":96})), Some([15.0, 5.0])).await;
 }

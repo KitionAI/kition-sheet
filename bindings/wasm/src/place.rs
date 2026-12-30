@@ -3,11 +3,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use kition_kit::{Covered, CoveredAsk, CoveredAt, Covers, DerivedValues, Premise, Under, Within};
-use kition_office_core::ink::InkStroke;
+use kition_office_core::{Xfrm, ink::InkStroke, model::DrawingObject};
 use kition_sheet_engine::core::RangeRef;
 use kition_sheet_engine::formula::{Expr, ast::SheetSel};
 use kition_sheet_engine::{
-    cmd::{ink, lengths},
+    cmd::{drawing, ink, lengths},
     model::{ShapeKind, Sheet},
 };
 use serde_json::{Value, json};
@@ -88,44 +88,69 @@ fn number(value: &Value) -> Option<u32> {
 
 fn transform_extent(wb: &kition_sheet_engine::model::Workbook, si: usize, ids: &[u32], params: &Value) -> Option<(u32, u32)> {
     use kition_office_core::ops::DrawingOp;
-    use kition_sheet_engine::cmd::{chart_spec, drawing};
+    use kition_sheet_engine::cmd::chart_spec;
     let sheet = wb.sheet(si)?;
-    if sheet.shapes.iter().any(|shape| shape.connection.is_some()) {
-        return None;
-    }
     let op = DrawingOp::parse("drawing.transform", params).ok()?;
     let mut extent = (0, 0);
+    let mut moved = BTreeMap::new();
     for id in ids {
         let members: Vec<_> = sheet.shapes.iter().filter(|shape| shape.groups.contains(id)).collect();
         let before = if let Some(shape) = sheet.shapes.iter().find(|shape| shape.id == *id) {
             drawing::to_drawing(sheet, shape)
         } else if let Some(chart) = sheet.charts.iter().find(|chart| chart.id == *id) {
             chart_spec::to_drawing(wb, si, sheet, chart)
+        } else if let Some(image) = sheet.images.iter().find(|image| image.id == *id) {
+            drawing::picture_object(sheet, image)
         } else {
             drawing::group_object(sheet, *id)?
         };
         let after = lengths::applied(&op, &before).ok()?;
         let mut points = vec![(before.frame.x, before.frame.y), (after.frame.x, after.frame.y)];
-        let (b, a) = (before.frame, after.frame);
+        moved.insert(*id, after.frame);
         for member in members {
-            let frame = drawing::to_drawing(sheet, member).frame;
-            points.extend([
-                (frame.x, frame.y),
-                (a.x + (frame.x - b.x) * a.width / b.width.max(1e-6), a.y + (frame.y - b.y) * a.height / b.height.max(1e-6)),
-            ]);
+            let was = drawing::to_drawing(sheet, member).frame;
+            let now = drawing::carried(&was, &before.frame, &after.frame);
+            points.extend([(was.x, was.y), (now.x, now.y)]);
+            moved.insert(member.id, now);
         }
         for (x, y) in points {
             let cell = lengths::cell_at(sheet, x, y);
             extent = (extent.0.max(cell.row), extent.1.max(cell.col));
         }
     }
-    Some(extent)
+    let connectors = connector_extent(sheet, &moved);
+    Some((extent.0.max(connectors.0), extent.1.max(connectors.1)))
+}
+
+/// How far down and to the right the cells go that the connectors of `sheet` are routed by when the shapes
+/// `moved` go to these frames: those that each connector and the shapes at its ends are in, before and
+/// after.
+fn connector_extent(sheet: &Sheet, moved: &BTreeMap<u32, Xfrm>) -> (u32, u32) {
+    let mut extent = (0, 0);
+    if sheet.shapes.iter().all(|shape| shape.connection.is_none()) {
+        return extent;
+    }
+    let before: Vec<_> = sheet.shapes.iter().map(|shape| drawing::to_drawing(sheet, shape)).collect();
+    let mut after = before.clone();
+    for (shape, object) in sheet.shapes.iter().zip(&mut after) {
+        object.frame = moved.get(&shape.id).copied().unwrap_or(object.frame);
+    }
+    for objects in [&before, &after] {
+        let frame_of = |id: &str| objects.iter().find(|object| object.id == id).map(|object| object.frame);
+        for connector in objects {
+            let DrawingObject { frame, connection: Some(connection), .. } = connector else { continue };
+            let ends = [&connection.start, &connection.end].into_iter().flatten().filter_map(|end| frame_of(&end.id));
+            let goes = kition_office_core::connect::reroute(connector, connection, objects);
+            for place in ends.chain(goes).chain([*frame]) {
+                let cell = lengths::cell_at(sheet, place.x, place.y);
+                extent = (extent.0.max(cell.row), extent.1.max(cell.col));
+            }
+        }
+    }
+    extent
 }
 
 fn alignment_extent(sheet: &Sheet, ids: &[u32], command: &str, params: &Value) -> Option<(u32, u32)> {
-    if sheet.shapes.iter().any(|shape| shape.connection.is_some()) {
-        return None;
-    }
     let anchors: Vec<_> = match params.get("kind").and_then(Value::as_str).unwrap_or("shape") {
         "chart" => sheet.charts.iter().map(|object| (object.id, &object.anchor)).collect(),
         "image" => sheet.images.iter().map(|object| (object.id, &object.anchor)).collect(),
@@ -134,16 +159,19 @@ fn alignment_extent(sheet: &Sheet, ids: &[u32], command: &str, params: &Value) -
     let geometry: Vec<_> = anchors
         .into_iter()
         .filter(|(id, _)| ids.contains(id))
-        .map(|(_, anchor)| (anchor, sheet.col_left(anchor.cell.col) + f64::from(anchor.dx), sheet.row_top(anchor.cell.row) + f64::from(anchor.dy)))
+        .map(|(id, anchor)| {
+            (id, anchor, sheet.col_left(anchor.cell.col) + f64::from(anchor.dx), sheet.row_top(anchor.cell.row) + f64::from(anchor.dy))
+        })
         .collect();
-    let left = geometry.iter().map(|(_, x, _)| *x).fold(f64::INFINITY, f64::min);
-    let right = geometry.iter().map(|(anchor, x, _)| x + f64::from(anchor.width)).fold(f64::NEG_INFINITY, f64::max);
-    let top = geometry.iter().map(|(_, _, y)| *y).fold(f64::INFINITY, f64::min);
-    let bottom = geometry.iter().map(|(anchor, _, y)| y + f64::from(anchor.height)).fold(f64::NEG_INFINITY, f64::max);
+    let left = geometry.iter().map(|(_, _, x, _)| *x).fold(f64::INFINITY, f64::min);
+    let right = geometry.iter().map(|(_, anchor, x, _)| x + f64::from(anchor.width)).fold(f64::NEG_INFINITY, f64::max);
+    let top = geometry.iter().map(|(_, _, _, y)| *y).fold(f64::INFINITY, f64::min);
+    let bottom = geometry.iter().map(|(_, anchor, _, y)| y + f64::from(anchor.height)).fold(f64::NEG_INFINITY, f64::max);
     let (horizontal, vertical) =
         if command == "arrange.group" { (Some("left"), None) } else { kition_sheet_engine::cmd::extra::alignment(command, params).ok()? };
     let mut extent = (0, 0);
-    for (anchor, x, y) in geometry {
+    let mut moved = BTreeMap::new();
+    for (id, anchor, x, y) in geometry {
         // The handler converts only the result's top-left coordinate back to an anchor.
         let (x, y) = kition_sheet_engine::cmd::extra::aligned(
             (x, y),
@@ -154,8 +182,13 @@ fn alignment_extent(sheet: &Sheet, ids: &[u32], command: &str, params: &Value) -
         );
         extent.0 = extent.0.max(anchor.cell.row).max(sheet.row_at(y));
         extent.1 = extent.1.max(anchor.cell.col).max(sheet.col_at(x));
+        // Connectors are glued to shapes alone.
+        if let Some(shape) = sheet.shapes.iter().find(|shape| shape.id == id) {
+            moved.insert(id, Xfrm { x, y, ..drawing::to_drawing(sheet, shape).frame });
+        }
     }
-    Some(extent)
+    let connectors = connector_extent(sheet, &moved);
+    Some((extent.0.max(connectors.0), extent.1.max(connectors.1)))
 }
 
 fn property_fields(command: &str, params: &Value) -> Option<Vec<String>> {
@@ -1134,12 +1167,7 @@ impl SheetDocument {
                 _ => None,
             };
             let axes = state.kdm().and_then(|kdm| kdm.model().ids().sheets.get(si));
-            let precise_geometry = extent.zip(axes).filter(|((row, col), axes)| {
-                *row < 100_000
-                    && *col < 100_000
-                    && (matches!(command, "arrange.align" | "arrange.group")
-                        || axes.rows.get(*row as usize).is_some() && axes.cols.get(*col as usize).is_some())
-            });
+            let precise_geometry = extent.zip(axes).filter(|((row, col), _)| *row < 100_000 && *col < 100_000);
             if let Some(((row, col), axes)) = precise_geometry {
                 for (field, end, lines) in [("rows", row, &axes.rows), ("columns", col, &axes.cols)] {
                     window(&mut under, &sid, field, 0, end as usize + 1);
@@ -1147,6 +1175,10 @@ impl SheetDocument {
                         let target = format!("{}:{line}", if field == "rows" { "row" } else { "column" });
                         let size = if field == "rows" { "info.height" } else { "info.width" };
                         under.premises.push(premise(target, [size, "info.hidden"]).positions(["index"]));
+                    }
+                    // Past the last line that has an id, the list tells of one that gets its own.
+                    if command == "drawing.transform" && lines.get(end as usize).is_none() {
+                        sheet_fields.push(field.into());
                     }
                 }
             }

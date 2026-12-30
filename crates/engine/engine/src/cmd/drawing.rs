@@ -540,16 +540,9 @@ fn apply(s: &mut Session, cmd: &str, p: &Json) -> Result<Json> {
                 return Err(fail(cmd, DrawingError::unsupported("kind", "a group's members are formatted one by one")));
             }
             lengths::check_frame(&a).map_err(|e| fail(cmd, e))?;
-            let (sx, sy) = (a.width / b.width.max(1e-6), a.height / b.height.max(1e-6));
             for sh in group_shapes(sheet, *id) {
                 let mb = to_drawing(sheet, sh);
-                let mut ma = mb.clone();
-                ma.frame.x = a.x + (mb.frame.x - b.x) * sx;
-                ma.frame.y = a.y + (mb.frame.y - b.y) * sy;
-                // At least a pixel; a level or an upright line has no height or no width, and stays so.
-                ma.frame.width = (mb.frame.width * sx).max(mb.frame.width.min(1.0));
-                ma.frame.height = (mb.frame.height * sy).max(mb.frame.height.min(1.0));
-                lengths::settle(&mut ma.frame, &mb.frame);
+                let ma = DrawingObject { frame: carried(&mb.frame, &b, &a), ..mb.clone() };
                 let mut shape = sh.clone();
                 write_back(sheet, &mut shape, &mb, &ma).map_err(|e| fail(cmd, e))?;
                 changes.push(shape);
@@ -626,6 +619,21 @@ fn apply(s: &mut Session, cmd: &str, p: &Json) -> Result<Json> {
     let d = s.doc()?;
     let frames: Vec<Json> = ids.iter().filter_map(|id| object_of(&d.wb, *id)).map(|object| json!(lengths::frame_in_points(&object.frame))).collect();
     Ok(json!({ "frames": frames }))
+}
+
+/// Where a member at `was` goes with its group, whose frame `from` becomes `to`.
+pub fn carried(was: &Xfrm, from: &Xfrm, to: &Xfrm) -> Xfrm {
+    let (sx, sy) = (to.width / from.width.max(1e-6), to.height / from.height.max(1e-6));
+    let mut now = Xfrm {
+        x: to.x + (was.x - from.x) * sx,
+        y: to.y + (was.y - from.y) * sy,
+        // At least a pixel; a level or an upright line has no height or no width, and stays so.
+        width: (was.width * sx).max(was.width.min(1.0)),
+        height: (was.height * sy).max(was.height.min(1.0)),
+        ..*was
+    };
+    lengths::settle(&mut now, was);
+    now
 }
 
 /// `drawing.connect` (`KitDrawing 1.4`, DR25), one undo step: a connector line glued to two

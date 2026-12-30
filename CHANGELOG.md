@@ -11,6 +11,10 @@
 - With automatic calculation, `SUBTOTAL` with 101 to 111 has its result at once when `data.ungroup`, `row.setHeight` or
   `row.autofitHeight` hides or shows rows. A row of height 0 that is still marked as hidden when its group is taken away
   stays so.
+- By `drawing.transform`, an agent can move a picture, or a shape on a sheet with connectors, while another person resizes
+  a row below, or a column to the right of, all that the drawings there reach before and after the move. This holds where
+  the cells of the sheet go as far as the drawings, the workbook has up to 100,000 cells, and the rows, columns and
+  everything else that the call checks are no more than 100,000 together.
 
 ## 0.2.2026123020
 

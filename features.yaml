@@ -94,6 +94,7 @@ features:
       - regressions/issue-table-necessity
       - regressions/issue-table-import-sheet
       - regressions/issue-undo-row-after-reread
+      - regressions/issue-connector-sizes-held
     since: "2026-11-17"
   - id: sheet.agent.clear-metadata
     title: Clear selected sparse metadata outside cell extents
