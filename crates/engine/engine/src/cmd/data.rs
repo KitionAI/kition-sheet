@@ -395,6 +395,33 @@ fn do_sort(s: &mut Session, body: RangeRef, keys: Vec<SortKey>, by_cols: bool, c
     }
     edit(s, |cx| {
         let Some(sh) = cx.wb.sheet(sheet) else { return Ok(Json::Null) };
+        // Floating objects anchored inside the sorted body travel with their lines, unless they
+        // are pinned absolutely ("Don't move or size with cells", `editAs="absolute"`). Reordering
+        // is the inverse of `order`: `dst_of[src] = dst`.
+        let dst_of: Vec<u32> = {
+            let mut v = vec![0u32; order.len()];
+            for (dst_i, &src_i) in order.iter().enumerate() {
+                if let Some(slot) = v.get_mut(src_i as usize) {
+                    *slot = dst_i as u32;
+                }
+            }
+            v
+        };
+        // An array moves as a rectangle. Its lines must keep their order and spacing,
+        // and a sort cutting through it must leave every intersecting line in place.
+        let index = |at: CellRef| if by_cols { at.col - body.start.col } else { at.row - body.start.row };
+        for array in sh.cells.iter().filter_map(|(_, cell)| cell.formula.as_ref()?.array) {
+            let Some(part) = array.intersection(&body) else { continue };
+            let mut delta = None;
+            for src in index(part.start)..=index(part.end) {
+                let Some(&dst) = dst_of.get(src as usize) else { continue };
+                let shift = i64::from(dst) - i64::from(src);
+                if (array != part && shift != 0) || delta.is_some_and(|first| first != shift) {
+                    return Err(EngineError::Other("You can't change part of an array.".into()));
+                }
+                delta = Some(shift);
+            }
+        }
         // Move whole lines (cells with formulas adjusted for relative references). As Excel, a
         // reference that names a sheet, the sorted one too, stays as written.
         let lanes: Vec<u32> = if by_cols { (body.start.row..=body.end.row).collect() } else { (body.start.col..=body.end.col).collect() };
@@ -410,16 +437,22 @@ fn do_sort(s: &mut Session, body: RangeRef, keys: Vec<SortKey>, by_cols: bool, c
                 let mut cell = sh.cell(src).cloned();
                 if let Some(c) = cell.as_mut()
                     && let Some(f) = &c.formula
-                    && let Some(e) = f.expr()
                 {
                     let (dr, dc) = (dst.row as i64 - src.row as i64, dst.col as i64 - src.col as i64);
-                    let shifted = e.map(&mut |x| match x {
-                        kition_sheet_formula::Expr::Ref(r) if r.sheet == kition_sheet_formula::SheetSel::Current => {
-                            kition_sheet_formula::adjust::shift_relative(kition_sheet_formula::Expr::Ref(r), dr, dc)
-                        }
-                        other => other,
-                    });
-                    c.formula = Some(Arc::new(Formula::from_expr(shifted)));
+                    let moved = f.expr().map_or_else(
+                        || Formula::clone(f),
+                        |e| {
+                            let shifted = e.map(&mut |x| match x {
+                                kition_sheet_formula::Expr::Ref(r) if r.sheet == kition_sheet_formula::SheetSel::Current => {
+                                    kition_sheet_formula::adjust::shift_relative(kition_sheet_formula::Expr::Ref(r), dr, dc)
+                                }
+                                other => other,
+                            });
+                            Formula::from_expr(shifted)
+                        },
+                    );
+                    let array = f.array.map(|a| RangeRef::new(dst, a.end.offset_clamped(dr, dc)));
+                    c.formula = Some(Arc::new(Formula { array, ..moved }));
                 }
                 if let Some(picture) = sh.cell_pictures.get(&src) {
                     pictures.push((dst, picture.clone()));
@@ -440,18 +473,6 @@ fn do_sort(s: &mut Session, body: RangeRef, keys: Vec<SortKey>, by_cols: bool, c
         // Row heights travel with rows.
         let heights: Vec<Option<LineInfo>> =
             if by_cols { vec![] } else { order.iter().map(|&i| sh.rows.get(&(body.start.row + i)).copied()).collect() };
-        // Floating objects anchored inside the sorted body travel with their lines, unless they
-        // are pinned absolutely ("Don't move or size with cells", `editAs="absolute"`). Reordering
-        // is the inverse of `order`: `dst_of[src] = dst`.
-        let dst_of: Vec<u32> = {
-            let mut v = vec![0u32; order.len()];
-            for (dst_i, &src_i) in order.iter().enumerate() {
-                if let Some(slot) = v.get_mut(src_i as usize) {
-                    *slot = dst_i as u32;
-                }
-            }
-            v
-        };
         let objs: Vec<Anchor> =
             sh.images.iter().map(|o| o.anchor).chain(sh.charts.iter().map(|o| o.anchor)).chain(sh.shapes.iter().map(|o| o.anchor)).collect();
         let shm = cx.sheet_mut(sheet)?;

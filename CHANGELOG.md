@@ -8,6 +8,7 @@
   are sorted; a key with no value in the rows to sort, and a sort of empty cells, are refused, naming them. Cells that are
   in the order asked for stay as they are: the answer has `changed: false`, and there is no step to undo. Shapes, charts and
   pictures go with the row or the column they are on, and keep their size; so do the formats of cells without a value.
+- Sorting keeps an array formula together with its cells and refuses a sort that would split or reorder them.
 - `data.subtotal` checks `groupBy` and `columns` before it inserts a row: they are columns of the range by their letters, and
   the column it groups by is not totalled. It inserts all of its rows or none, and the list ends with its last row that holds
   something. A total is a formula in a column formatted as text too. A list where a total would come between a formula and
