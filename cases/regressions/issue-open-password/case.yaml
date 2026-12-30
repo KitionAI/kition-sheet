@@ -1,0 +1,18 @@
+format: 1
+id: regressions/issue-open-password
+feature: sheet.editor.workbook-files
+intent: >-
+  An Excel workbook protected with a password did not open with that password, and nothing said
+  beforehand that it wants one. It now says so, tells a wrong password from a damaged file, and opens
+  with the right one. The workbook keeps the password over edits, saves and a file another program
+  saved, and is written in no format that anybody could read. No answer or message holds a password.
+layer: gate
+dimension: [security, function]
+source: { kind: issue, from: Test of the web tools with files of other programs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-kit, test: open_password }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2026-12-30"
+timeout_s: 900

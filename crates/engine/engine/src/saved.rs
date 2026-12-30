@@ -12,6 +12,7 @@
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 
+use kition_office_core::encryption::Password;
 use kition_sheet_model::Workbook;
 
 use crate::DocState;
@@ -21,7 +22,10 @@ use crate::DocState;
 struct Given {
     wb: Arc<Workbook>,
     file: Arc<Vec<u8>>,
-    /// The file read since keeps something else than those bytes, which Sheet does not show.
+    /// The password they were encrypted with.
+    password: Option<Password>,
+    /// The file read since keeps something else than those bytes, which Sheet does not show, or opens
+    /// with another password.
     other: bool,
     /// The bytes have the pictures and kept parts themselves, so not those the workbook waited for: a
     /// `.ksheet` names them.
@@ -83,10 +87,12 @@ impl DocState {
         !Arc::ptr_eq(&self.wb, &self.saved) || self.saves.in_question
     }
 
-    /// A save gave the host `bytes`, the file of the workbook as it is now.
+    /// A save gave the host `bytes`, the file of the workbook as it is now (before it was encrypted, when
+    /// it opens only with a password).
     pub fn gave(&self, bytes: &[u8]) {
         let carries = !kdm_model::ksheet::is_ksheet(bytes);
-        let given = Given { wb: self.wb.clone(), file: Arc::new(bytes.to_vec()), other: false, carries };
+        let (wb, password) = (self.wb.clone(), self.password.clone());
+        let given = Given { wb, file: Arc::new(bytes.to_vec()), password, other: false, carries };
         let earlier = self.saves.given.replace(Some(given)).or_else(|| self.saves.given_before.take());
         if let Some(earlier) = earlier {
             let kind = if earlier.is_in(&self.saved) { &self.saves.repeated } else { &self.saves.superseded };
@@ -119,16 +125,20 @@ impl DocState {
     }
 
     /// The workbook is what its file, read again, holds; with more than that where `file`, what the file
-    /// holds then, is given; `bytes` are those of an Excel file. The answer to a save under way is still
-    /// about the bytes it gave: until it comes, they may yet be written over what was read, and so may
-    /// those of a save before it.
-    pub(crate) fn read_again(&mut self, file: Option<Arc<Workbook>>, bytes: Option<&Arc<Vec<u8>>>) {
+    /// holds then, is given; `bytes` are those of an Excel file, and `password` is the one it opens with.
+    /// The answer to a save under way is still about the bytes it gave: until it comes, they may yet be
+    /// written over what was read, and so may those of a save before it.
+    pub(crate) fn read_again(&mut self, file: Option<Arc<Workbook>>, bytes: Option<&Arc<Vec<u8>>>, password: Option<Password>) {
+        // The next save is what the file is now: under its password, or under none any more.
+        let as_before = self.password == password;
+        self.password = password;
         let (mut given, superseded, repeated) = (self.saves.answered(), self.saves.superseded.get(), self.saves.repeated.get());
         let more = file.is_some();
         let file = file.unwrap_or_else(|| self.wb.clone());
-        let another = repeated && !(kdm_model::same_content(&file, &self.saved) && alike(self.opened.bytes().as_ref(), bytes));
+        let another = repeated && !(as_before && kdm_model::same_content(&file, &self.saved) && alike(self.opened.bytes().as_ref(), bytes));
         if let Some(given) = &mut given {
-            given.other = kdm_model::same_content(&given.wb, &file) && !alike(Some(&given.file), bytes);
+            let same_file = given.password == self.password && alike(Some(&given.file), bytes);
+            given.other = kdm_model::same_content(&given.wb, &file) && !same_file;
         }
         self.saved = file;
         self.saves = Saves::default();

@@ -62,6 +62,12 @@ pub enum EngineError {
     NoDocument,
     #[error("{0}")]
     Other(String),
+    /// The file opens only with a password, and none was given.
+    #[error("'{0}' is password-protected. It opens only with its password.")]
+    PasswordRequired(String),
+    /// The password given does not open the file.
+    #[error("the password does not open '{0}'")]
+    WrongPassword(String),
     /// What was entered is past one of the limits a cell, a formula or a rule has.
     #[error("{0}")]
     Limit(String),
@@ -133,6 +139,9 @@ pub struct DocState {
     /// What the file the workbook was opened from held that the workbook does not, and what it keeps
     /// of it without showing it.
     pub read: kition_sheet_xlsx::ReadReport,
+    /// The password the file the workbook was opened from opens with, which its saves are encrypted
+    /// with ([`io::locked`]); `None` for a file anybody opens.
+    pub password: Option<kition_office_core::encryption::Password>,
     /// The Excel file the workbook was opened from, for a save over it ([`opened`]).
     pub opened: opened::Opened,
     /// The workbook the file holds, while the document is that ([`DocState::is_dirty`]).
@@ -160,6 +169,13 @@ impl DocState {
     /// The document the file `name` (`bytes`) opens as: what nobody changes in an Excel file is saved
     /// as it has it ([`opened`]). Not for a `.ksheet`, which opens as its KDM state.
     pub fn of_file(name: &str, bytes: &[u8], title: String) -> Result<DocState> {
+        DocState::of_file_with(name, bytes, title, None)
+    }
+    /// [`DocState::of_file`] for a file that may open only with a password, which is `password`: the
+    /// document keeps it for its saves. One that the file does not need is ignored.
+    pub fn of_file_with(name: &str, bytes: &[u8], title: String, password: Option<&str>) -> Result<DocState> {
+        let package = io::unlocked(name, bytes, password)?;
+        let bytes = package.as_deref().unwrap_or(bytes);
         let (wb, read, names) = io::open_named(name, bytes)?;
         let as_read = Arc::new(wb.clone());
         let mut st = DocState::new(wb, None, title);
@@ -167,6 +183,7 @@ impl DocState {
             st.opened = opened::Opened::read(bytes, names, as_read).numbered_as(&st.wb);
         }
         st.read = read;
+        st.password = password.filter(|_| package.is_some()).map(kition_office_core::encryption::Password::new);
         // A `.csv` or `.tsv` takes no comment (owner 2026-12-18).
         st.plain_text = io::plain_text(name, bytes);
         st.comments_unread = st.plain_text.is_none() && !io::reads_comments(name, bytes);
@@ -202,6 +219,7 @@ impl DocState {
             comments_unread: false,
             ksheet: None,
             read: Default::default(),
+            password: None,
             opened: Default::default(),
             revision: 1,
             uid: NEXT_UID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),

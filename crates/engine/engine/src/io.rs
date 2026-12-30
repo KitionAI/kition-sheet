@@ -2,6 +2,7 @@
 
 use std::fmt::Write as _;
 
+use kition_office_core::encryption::{self, EncryptionError};
 use kition_sheet_core::{CellRef, RangeRef};
 use kition_sheet_model::{Sheet, Workbook};
 use kition_sheet_xlsx::Names;
@@ -51,6 +52,45 @@ pub fn open_reported(name: &str, bytes: &[u8]) -> Result<(Workbook, ReadReport)>
     open_named(name, bytes).map(|(wb, report, _)| (wb, report))
 }
 
+/// The workbook file inside one that opens only with a password, which is `password`; `None` for a file
+/// anybody opens.
+pub fn unlocked(name: &str, bytes: &[u8], password: Option<&str>) -> Result<Option<Vec<u8>>> {
+    if !is_encrypted(bytes) {
+        return Ok(None);
+    }
+    encryption::decrypt(bytes, password).map(Some).map_err(|error| match error {
+        EncryptionError::PasswordRequired => EngineError::PasswordRequired(name.into()),
+        EncryptionError::WrongPassword => EngineError::WrongPassword(name.into()),
+        damaged => EngineError::Other(format!("'{name}' is password-protected and can't be read: {damaged}.")),
+    })
+}
+
+/// Whether the file opens only with a password (an Excel file encrypted as Office does it).
+pub fn is_encrypted(bytes: &[u8]) -> bool {
+    kition_sheet_xlsx::sniff(bytes) == kition_sheet_xlsx::Format::Encrypted
+}
+
+/// `bytes`, the workbook `d` as the file `name`, as that file holds them: encrypted when the workbook
+/// opens only with a password. A file of a format that has no place for one is refused, as everybody
+/// could read it.
+pub fn locked(d: &crate::DocState, name: &str, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    let Some(password) = &d.password else { return Ok(bytes) };
+    keeps_password(d, name)?;
+    encryption::encrypt(&bytes, password.as_str()).map_err(|error| EngineError::Other(format!("'{name}' was not saved: {error}.")))
+}
+
+/// Refuses the file `name` of a workbook that opens only with a password when its format has no place for
+/// one ([`locked`]).
+pub fn keeps_password(d: &crate::DocState, name: &str) -> Result<()> {
+    if d.password.is_none() || excel_format(name).is_some() {
+        return Ok(());
+    }
+    let extension = std::path::Path::new(name).extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
+    Err(EngineError::Other(format!(
+        "This workbook opens only with its password, and a .{extension} file has no place for one. Save it as an Excel workbook (.xlsx)."
+    )))
+}
+
 /// [`open_reported`], with what an Excel file calls its parts, for a save over it ([`crate::opened`]).
 pub fn open_named(name: &str, bytes: &[u8]) -> Result<(Workbook, ReadReport, Option<Names>)> {
     let kind = FileKind::from_path(name);
@@ -68,9 +108,7 @@ pub fn open_named(name: &str, bytes: &[u8]) -> Result<(Workbook, ReadReport, Opt
     }
     let sniffed = kition_sheet_xlsx::sniff(bytes);
     if sniffed == kition_sheet_xlsx::Format::Encrypted {
-        return Err(EngineError::Other(format!(
-            "'{name}' is password-protected. Kition Sheet can't open encrypted workbooks yet; remove the password in the app that set it and try again."
-        )));
+        return Err(EngineError::PasswordRequired(name.into()));
     }
     if sniffed == kition_sheet_xlsx::Format::LegacyBinary {
         return Err(EngineError::Other(format!(
