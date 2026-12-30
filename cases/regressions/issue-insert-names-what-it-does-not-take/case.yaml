@@ -1,0 +1,17 @@
+format: 1
+id: regressions/issue-insert-names-what-it-does-not-take
+feature: sheet.drawing.objects
+intent: >-
+  drawing.insert refuses, naming it, what an object of the kind given cannot hold: a chart's data
+  without `kind: "chart"`, and the text or the look of a shape on a chart or a picture. Nothing is
+  drawn.
+layer: gate
+dimension: function
+source: { kind: synthetic, from: crates/engine/engine/tests/refused_forms.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: refused_forms, filter: what_a_kind_does_not_hold_is_refused_and_nothing_is_drawn }
+expected:
+  - { actual: out:cargo-test, compare: exit, value: 0 }
+since: "2026-12-29"
+timeout_s: 300

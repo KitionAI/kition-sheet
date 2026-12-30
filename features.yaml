@@ -1418,7 +1418,7 @@ features:
     paths: [crates/engine/engine/src/cmd/drawing.rs, bindings/wasm/src/objects.rs, crates/engine/engine/src/cmd/extra.rs, crates/engine/engine/src/cmd/ink.rs]
     target: "Excel"
     gap: "Few of these commands have a case that shows them working in the editor. A group of shapes that have others between them in the stack is saved in .xlsx in one place, so the order changes on reopening."
-    cases: [regressions/issue-objects-keep-their-size, regressions/issue-objects-grabbed-where-drawn, regressions/issue-objects-grabbed-at-every-zoom, regressions/issue-glued-line-one-undo-step, regressions/issue-placement-of-an-inserted-chart, sheet.drawing.objects/save-reopen, regressions/issue-table-is-cells]
+    cases: [regressions/issue-objects-keep-their-size, regressions/issue-objects-grabbed-where-drawn, regressions/issue-objects-grabbed-at-every-zoom, regressions/issue-glued-line-one-undo-step, regressions/issue-placement-of-an-inserted-chart, sheet.drawing.objects/save-reopen, regressions/issue-table-is-cells, regressions/issue-insert-names-what-it-does-not-take]
     since: "2026-11-17"
   - id: sheet.insert.smart-graphic
     title: "Smart graphics in opened workbooks: kept on save, drawn in the editor (with empty nodes' prompts) and printed"

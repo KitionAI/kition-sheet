@@ -332,6 +332,23 @@ fn values_stay_in_the_range_named() {
     }
 }
 
+/// What an object of the kind cannot hold is refused and named, and nothing is drawn: a chart's data
+/// asks for `kind: "chart"`, and a chart and a picture take no text and no look of a shape.
+#[test]
+fn what_a_kind_does_not_hold_is_refused_and_nothing_is_drawn() {
+    let mut s = session();
+    let frame = json!({"x": 20, "y": 20, "width": 200, "height": 100});
+    let chart = json!({"kind": "pie", "title": "Share", "categories": ["A", "B"], "series": [{"name": "S", "values": [1, 2]}]});
+    let words = json!({"paragraphs": [{"runs": [{"text": "Sales"}]}]});
+    let white = json!({"color": {"rgb": "#FFFFFF"}});
+    refused(&mut s, "drawing.insert", json!({"chart": chart, "frame": frame}), "`chart` is for `kind: \"chart\"`");
+    refused(&mut s, "drawing.insert", json!({"kind": "shape", "chart": chart, "frame": frame}), "`chart` is for `kind: \"chart\"`");
+    refused(&mut s, "drawing.insert", json!({"kind": "chart", "chart": chart, "text": words, "frame": frame}), "`chart.title`");
+    refused(&mut s, "drawing.insert", json!({"kind": "chart", "chart": chart, "fill": white, "frame": frame}), "a chart takes no `fill`");
+    refused(&mut s, "drawing.insert", json!({"kind": "picture", "picture": {"path": "a.png"}, "text": words}), "`picture.description`");
+    assert_eq!(s.execute("drawing.describe", json!({})).unwrap()["objects"], json!([]));
+}
+
 /// A table on a sheet is made of cells, not a drawing object: `drawing.insert` takes none, with or
 /// without a frame and whatever its `table` holds, and names the command that makes one.
 #[test]

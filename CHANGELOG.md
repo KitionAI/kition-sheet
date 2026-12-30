@@ -15,6 +15,8 @@
 - A key of `data.sort` takes no other members than its own: `desc` or `direction` is refused by name, with the way to sort
   downwards, `"order": "desc"`. `data.subtotal` with `header: false` totals the first row too, and is refused, naming the
   sheet and the cells, where there is no data to total.
+- `drawing.insert` names what an object of its `kind` does not take: `chart` without `kind: "chart"`, and the text or the look
+  of a shape on a chart or a picture. Nothing is drawn then.
 - `drawing.insert` given a table, or the cells of one, names the way to make it: `range.setValues`, then `table.insert`.
 - The command descriptions say where a new sheet is worked on: by the later steps of the same call, and by the next call
   with `target: {"id": "sheet:2"}`. That of `format.set` writes an alignment as the `align` that a style has.
