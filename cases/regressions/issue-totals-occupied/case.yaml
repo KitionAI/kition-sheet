@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-totals-occupied
+feature: sheet.tables.design
+intent: >-
+  A total row needs room below the table. Refuse an occupied destination before replacing its contents or extending the table.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/totals_occupied.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: totals_occupied
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-30"
