@@ -20,29 +20,17 @@ impl SheetDocument {
             return Ok(None);
         }
         let detail = matches!(command, "data.hideDetail" | "data.showDetail");
-        let level = (first..=last).filter_map(|index| map.get(&index).map(|info| info.outline)).max().unwrap_or(0);
-        let (mut lo, mut hi) = (first, last);
-        if detail && level > 0 {
-            while lo > 0 && map.get(&(lo - 1)).is_some_and(|info| info.outline >= level) {
-                lo -= 1;
-                if hi.saturating_sub(lo) >= 100_000 {
-                    return Ok(None);
-                }
-            }
-            while hi.checked_add(1).and_then(|next| map.get(&next)).is_some_and(|info| info.outline >= level) {
-                hi = hi.saturating_add(1);
-                if hi.saturating_sub(lo) >= 100_000 {
-                    return Ok(None);
-                }
-            }
+        let group = detail.then(|| kition_sheet_engine::cmd::data::detail_lines(map, first, last)).flatten();
+        let (lo, hi) = group.unwrap_or((first, last));
+        if hi.saturating_sub(lo) >= 100_000 {
+            return Ok(None);
         }
         let sid = ids::sheet_tool_id(sheet);
         let mut under = Under::default();
         under.objects.push(json!(sid));
         under.premises.push(premise(sid.clone(), ["props.protection"]));
-        let boundary = detail && level > 0;
-        let start = if boundary { lo.saturating_sub(1) } else { first };
-        let end = if boundary { hi.saturating_add(1) } else { last };
+        let start = if group.is_some() { lo.saturating_sub(1) } else { first };
+        let end = if group.is_some() { hi.saturating_add(1) } else { last };
         window(&mut under, &sid, if rows { "rows" } else { "columns" }, start as usize, end as usize + 1);
         for index in start..=end {
             let Some(raw) = lines.get(index as usize) else {
@@ -50,7 +38,7 @@ impl SheetDocument {
                 continue;
             };
             let hidden = if detail {
-                level > 0 && index >= lo && index <= hi
+                group.is_some() && index >= lo && index <= hi
             } else {
                 command == "data.ungroup" && map.get(&index).is_none_or(|info| info.outline <= 1)
             };

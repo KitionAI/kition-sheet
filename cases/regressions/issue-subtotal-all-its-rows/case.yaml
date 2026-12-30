@@ -1,0 +1,19 @@
+format: 1
+id: regressions/issue-subtotal-all-its-rows
+feature: sheet.data.tools
+intent: >-
+  data.subtotal inserts all of its total rows or none. Where the sheet has no room for them it is
+  refused, naming the sheet and the rows it takes, and whatever refuses it, the workbook stays as it
+  is. A total is a formula with a result, also in a column whose cells are formatted as text, and the
+  name of a group is text however it starts.
+layer: gate
+dimension: data-safety
+source: { kind: synthetic, from: crates/engine/engine/tests/outline_answers.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: outline_answers, filter: a_subtotal_inserts_all_its_rows_or_none }
+  - cargo-test: { package: kition-sheet-engine, test: outline_answers, filter: a_total_is_a_formula_whatever_the_column_holds }
+expected:
+  - { actual: out:cargo-test, compare: exit, value: 0 }
+since: "2026-12-29"
+timeout_s: 180

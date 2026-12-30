@@ -8,8 +8,10 @@
   are sorted; a key with no value in the rows to sort, and a sort of empty cells, are refused, naming them. Cells that are
   in the order asked for stay as they are: the answer has `changed: false`, and there is no step to undo. Shapes, charts and
   pictures go with the row or the column they are on, and keep their size.
-- `data.subtotal` checks `groupBy` and `columns` before it inserts a row: they are columns of the range, and the column it
-  groups by is not totalled. `data.hideDetail` and `data.showDetail` refuse lines that are in no group.
+- `data.subtotal` checks `groupBy` and `columns` before it inserts a row: they are columns of the range by their letters, and
+  the column it groups by is not totalled. It inserts all of its rows or none, and the list ends with its last row that holds
+  something. A total is a formula in a column formatted as text too.
+- `data.hideDetail` and `data.showDetail` act on the groups that the lines named are in, and refuse lines that are in none.
 - A key of `data.sort` takes no other members than its own: `desc` or `direction` is refused by name, with the way to sort
   downwards, `"order": "desc"`. `data.subtotal` with `header: false` totals the first row too, and is refused, naming the
   sheet and the cells, where there is no data to total.

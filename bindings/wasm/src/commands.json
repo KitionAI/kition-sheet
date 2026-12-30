@@ -1304,7 +1304,7 @@
   }
  },
  "data.subtotal": {
-  "description": "Inserts subtotal rows into a sorted list at each change in the groupBy column, summarising the given columns with a function. The groupBy column and the columns to total are columns of the range, by their letters, and the groupBy column is not totalled. The first row of the range is its header; with header: false it is data too.",
+  "description": "Inserts subtotal rows into a sorted list at each change in the groupBy column, summarising the given columns with a function. The groupBy column and the columns to total are columns of the range, by their letters, and the groupBy column is not totalled. The first row of the range is its header; with header: false it is data too. The list ends with its last row that holds something.",
   "params": {
    "function": {
     "type": "string"

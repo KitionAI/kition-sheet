@@ -37,6 +37,24 @@ fn a_subtotal_checks_every_column_before_it_inserts_a_row() {
     {
         refused(&mut s, "data.subtotal", json!({"range": "B1:D4", "groupBy": "B", "columns": columns}), &["`columns`", "B1:D4", "such as [\"D\"]"]);
     }
+    // A column is named by its letter, also one whose number is in the range.
+    for group in [json!(0), json!(1), json!(2)] {
+        refused(
+            &mut s,
+            "data.subtotal",
+            json!({"range": "B1:D4", "groupBy": group, "columns": ["C"]}),
+            &["`groupBy`", "by its letter, such as \"B\""],
+        );
+    }
+    for columns in [json!([1]), json!([2]), json!(["C", 2])] {
+        refused(
+            &mut s,
+            "data.subtotal",
+            json!({"range": "B1:D4", "groupBy": "B", "columns": columns}),
+            &["`columns`", "by their letters, such as [\"D\"]"],
+        );
+    }
+    refused(&mut s, "data.subtotal", json!({"range": "B1:D4", "groupBy": 0, "columns": [1]}), &["`groupBy`"]);
     // Its total would take the place of the group's name.
     refused(&mut s, "data.subtotal", json!({"range": "B1:D4", "groupBy": "C", "columns": ["D", "C"]}), &["`columns`", "column C", "`groupBy`"]);
     refused(&mut s, "data.subtotal", json!({"range": "B1:D4", "groupBy": "D"}), &["`columns`", "column D", "`groupBy`"]);
@@ -115,4 +133,97 @@ fn lines_in_no_group_have_no_detail() {
     s.execute("row.hide", json!({"rows": "6"})).unwrap();
     s.execute("data.showDetail", json!({"rows": "2:6"})).unwrap();
     assert_eq!(hidden(&s), [6]);
+}
+
+#[test]
+fn a_subtotal_inserts_all_its_rows_or_none() {
+    let mut s = Session::new();
+    s.new_workbook();
+    s.execute("range.setValues", json!({"range": "A1:B1", "values": [["North", 7]]})).unwrap();
+    s.execute("cell.set", json!({"cell": "Z1048575", "input": "near the end"})).unwrap();
+    let totals = json!({"range": "A1:B1", "header": false});
+    // The group's total and the grand total take a row each, and there is one.
+    refused(&mut s, "data.subtotal", totals.clone(), &["2 more rows", "`Sheet1`", "room for 1", "row 1048575"]);
+    // One row higher, both have a place.
+    s.execute("row.delete", json!({"rows": "1048574"})).unwrap();
+    assert_eq!(s.execute("data.subtotal", totals).unwrap(), json!({"groups": 1}));
+    assert_eq!([input(&mut s, "A3"), input(&mut s, "Z1048576")], [json!("Grand Total"), json!("near the end")]);
+
+    // Whatever else refuses it: on a protected sheet rows go in, and no text in them.
+    let mut s = book();
+    s.execute("sheet.protect", json!({"insertRows": true})).unwrap();
+    refused(&mut s, "data.subtotal", json!({"range": "B1:D4"}), &["protected sheet"]);
+}
+
+#[test]
+fn a_total_is_a_formula_whatever_the_column_holds() {
+    let mut s = book();
+    s.execute("format.set", json!({"range": "D1:D4", "style": {"numberFormat": "@"}})).unwrap();
+    s.execute("cell.set", json!({"cell": "B4", "input": "'-South"})).unwrap();
+    assert_eq!(s.execute("data.subtotal", json!({"range": "B1:D4", "groupBy": "B", "columns": ["C", "D"]})).unwrap(), json!({"groups": 2}));
+    let cell = |s: &mut Session, at: &str| {
+        let read = s.execute("cell.get", json!({"cell": at})).unwrap();
+        (read["formula"].clone(), read["value"].clone())
+    };
+    for (at, formula, value) in [
+        ("C4", "=SUBTOTAL(9,C2:C3)", 3.0),
+        ("D4", "=SUBTOTAL(9,D2:D3)", 30.0),
+        ("D6", "=SUBTOTAL(9,D5)", 30.0),
+        ("C7", "=SUBTOTAL(9,C2:C6)", 6.0),
+        ("D7", "=SUBTOTAL(9,D2:D6)", 60.0),
+    ] {
+        assert_eq!(cell(&mut s, at), (json!(formula), json!(value)), "{at}");
+    }
+    // The rows of data keep their format, and a name is text however it starts.
+    let format = s.execute("cell.get", json!({"cell": "D5"})).unwrap()["style"]["numberFormat"].clone();
+    assert_eq!(format, json!("@"));
+    assert_eq!(cell(&mut s, "B6"), (Json::Null, json!("-South Total")));
+}
+
+#[test]
+fn empty_rows_under_the_list_are_no_part_of_it() {
+    let mut s = book();
+    s.execute("format.set", json!({"range": "B5:D9", "style": {"font": {"italic": true}}})).unwrap();
+    assert_eq!(s.execute("data.subtotal", json!({"range": "B1:D100", "groupBy": "B", "columns": ["D"]})).unwrap(), json!({"groups": 2}));
+    let names = (2..=9).map(|row| input(&mut s, &format!("B{row}"))).collect::<Vec<_>>();
+    assert_eq!(names, ["North", "North", "North Total", "South", "South Total", "Grand Total", "", ""].map(|name| json!(name)));
+    assert_eq!(input(&mut s, "D7"), json!("=SUBTOTAL(9,D2:D6)"));
+    // One between rows of data is.
+    let mut s = book();
+    s.execute("row.insert", json!({"rows": "4"})).unwrap();
+    assert_eq!(s.execute("data.subtotal", json!({"range": "B1:D9", "groupBy": "B", "columns": ["D"]})).unwrap(), json!({"groups": 3}));
+}
+
+#[test]
+fn detail_is_that_of_the_groups_named() {
+    let mut s = Session::new();
+    s.new_workbook();
+    let hidden = |s: &Session, rows: bool| {
+        let doc = s.doc().unwrap();
+        let sheet = doc.wb.active().unwrap();
+        let hides = |line: u32| if rows { sheet.rows.get(&line) } else { sheet.cols.get(&line) }.is_some_and(|info| info.hidden);
+        (0..9).filter(|line| hides(*line)).map(|line| line + 1).collect::<Vec<_>>()
+    };
+    for (axis, groups, named) in [
+        ("rows", ["2:3", "5:6"], [("2:4", vec![2, 3]), ("3:4", vec![2, 3]), ("4:5", vec![5, 6]), ("1:4", vec![2, 3]), ("3:5", vec![2, 3, 5, 6])]),
+        ("cols", ["B:C", "E:F"], [("B:D", vec![2, 3]), ("C:D", vec![2, 3]), ("D:E", vec![5, 6]), ("A:D", vec![2, 3]), ("C:E", vec![2, 3, 5, 6])]),
+    ] {
+        let rows = axis == "rows";
+        for group in groups {
+            s.execute("data.group", json!({axis: group})).unwrap();
+        }
+        for (lines, group) in named {
+            s.execute("data.hideDetail", json!({axis: lines})).unwrap();
+            assert_eq!(hidden(&s, rows), group, "{axis} {lines}");
+            // All of it hidden, only the group named is shown again.
+            for each in groups {
+                s.execute("data.hideDetail", json!({axis: each})).unwrap();
+            }
+            s.execute("data.showDetail", json!({axis: lines})).unwrap();
+            assert_eq!(hidden(&s, rows), [2, 3, 5, 6].into_iter().filter(|line| !group.contains(line)).collect::<Vec<_>>(), "{axis} {lines}");
+            for each in groups {
+                s.execute("data.showDetail", json!({axis: each})).unwrap();
+            }
+        }
+    }
 }

@@ -776,7 +776,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `data.showDetail` (writes): Expands a collapsed group of rows or columns in the outline; lines in no group are refused.
   - `cols` json, one of several alternative parameters
   - `rows` string, a row span such as 2:5 or Data!2:5; default: the selection's rows
-- `data.subtotal` (writes): Inserts subtotal rows into a sorted list at each change in the groupBy column, summarising the given columns with a function. The groupBy column and the columns to total are columns of the range, by their letters, and the groupBy column is not totalled. The first row of the range is its header; with header: false it is data too.
+- `data.subtotal` (writes): Inserts subtotal rows into a sorted list at each change in the groupBy column, summarising the given columns with a function. The groupBy column and the columns to total are columns of the range, by their letters, and the groupBy column is not totalled. The first row of the range is its header; with header: false it is data too. The list ends with its last row that holds something.
   - `columns` string[]
   - `function` string
   - `groupBy` string, like A

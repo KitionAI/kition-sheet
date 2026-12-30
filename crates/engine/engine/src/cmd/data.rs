@@ -1941,28 +1941,33 @@ fn group(s: &mut Session, p: &Json, on: bool) -> Result<Json> {
     })
 }
 
+/// The lines Hide Detail and Show Detail of lines `a..=b` reach: those named, and on from the first and
+/// from the last of them to the end of the group that one is in, a group as deep as the deepest line
+/// named. `None` when no line named is in a group.
+pub fn detail_lines(lines: &std::collections::BTreeMap<u32, LineInfo>, a: u32, b: u32) -> Option<(u32, u32)> {
+    let depth = |line: u32| lines.get(&line).map_or(0, |info| info.outline);
+    let level = (a..=b).map(depth).max().filter(|level| *level > 0)?;
+    let (mut lo, mut hi) = (a, b);
+    while lo > 0 && depth(lo) >= level && depth(lo - 1) >= level {
+        lo -= 1;
+    }
+    while depth(hi) >= level && depth(hi + 1) >= level {
+        hi += 1;
+    }
+    Some((lo, hi))
+}
+
 fn detail(s: &mut Session, p: &Json, hide: bool) -> Result<Json> {
     let (rows, a, b) = outline_lines(s, p)?;
     let sh = s.doc()?.wb.active().ok_or(EngineError::NoDocument)?;
-    let map = if rows { &sh.rows } else { &sh.cols };
-    let level = (a..=b).filter_map(|i| map.get(&i).map(|e| e.outline)).max().unwrap_or(0);
-    if level == 0 {
+    let Some((lo, hi)) = detail_lines(if rows { &sh.rows } else { &sh.cols }, a, b) else {
         let lines = if rows { format!("rows {}:{}", a + 1, b + 1) } else { format!("columns {}", RangeRef::cols(a, b).a1()) };
         return Err(bad("", format!("{lines} of sheet `{}` are in no group: name lines of a group, or make one with data.group", sh.name)));
-    }
+    };
     edit(s, |cx| {
         let si = cx.sheet_index();
         let sh = cx.sheet_mut(si)?;
         let map = if rows { &mut sh.rows } else { &mut sh.cols };
-        // Expand to the whole group around the selection.
-        let mut lo = a;
-        while lo > 0 && map.get(&(lo - 1)).is_some_and(|e| e.outline >= level) {
-            lo -= 1;
-        }
-        let mut hi = b;
-        while map.get(&(hi + 1)).is_some_and(|e| e.outline >= level) {
-            hi += 1;
-        }
         // Lines beside the group that were named with it stay as they are.
         for i in lo..=hi {
             if let Some(e) = map.get_mut(&i).filter(|e| e.outline > 0) {
@@ -1979,7 +1984,10 @@ fn detail(s: &mut Session, p: &Json, hide: bool) -> Result<Json> {
 /// group's own column, where the total row's name goes.
 fn subtotal_columns(p: &Json, r: RangeRef) -> Result<(u32, Vec<u32>)> {
     let letters = kition_sheet_core::col_to_letters;
-    let column = |v: &Json| col_param(Some(v), r.start.col).filter(|col| (r.start.col..=r.end.col).contains(col));
+    let column = |v: &Json| {
+        let named = v.as_str().and_then(|column| kition_sheet_core::letters_to_col(column.trim_start_matches('$')));
+        named.filter(|col| (r.start.col..=r.end.col).contains(col))
+    };
     let group = match p.get("groupBy") {
         None | Some(Json::Null) => r.start.col,
         Some(given) => column(given).ok_or_else(|| {
@@ -2021,9 +2029,11 @@ fn subtotal(s: &mut Session, p: &Json) -> Result<Json> {
         return Err(nothing_to("subtotal", sh, r, "is a header with no rows under it"));
     }
     let rows = RangeRef::new(CellRef::new(first.min(r.end.row), r.start.col), r.end);
-    if !has_data(sh, rows) {
+    // The list ends with its last row that holds something: the rows below, to the end of the range, are
+    // no part of it.
+    let Some(end) = filled(sh, rows).map(|at| at.row).max() else {
         return Err(nothing_to("subtotal", sh, rows, "is empty"));
-    }
+    };
     let (group_col, cols) = subtotal_columns(p, r)?;
     let func = word_param(
         "data.subtotal",
@@ -2051,10 +2061,10 @@ fn subtotal(s: &mut Session, p: &Json) -> Result<Json> {
     // Group boundaries.
     let mut groups: Vec<(u32, u32, String)> = Vec::new();
     let mut start = first;
-    for row in first..=r.end.row + 1 {
+    for row in first..=end + 1 {
         let cur = sh.value(CellRef::new(row, group_col)).display();
         let prev = sh.value(CellRef::new(start, group_col)).display();
-        if row > r.end.row || cur != prev {
+        if row > end || cur != prev {
             groups.push((start, row - 1, prev));
             start = row;
         }
@@ -2064,33 +2074,64 @@ fn subtotal(s: &mut Session, p: &Json) -> Result<Json> {
     for (_, _, name) in &groups {
         crate::limits::check_cell_text(&format!("{name} {label}"))?;
     }
-    // Insert a total row after each group, bottom-up so indices stay valid.
-    let mut inserted = 0;
-    for (g0, g1, name) in groups.iter().rev() {
-        s.execute("row.insert", json!({"rows": format!("{}:{}", g1 + 2, g1 + 2), "sheet": sheet}))?;
-        let row = g1 + 1;
-        let lbl = CellRef::new(row, group_col).a1();
-        s.execute("cell.set", json!({"cell": lbl, "input": format!("{name} {label}"), "sheet": sheet}))?;
-        for c in &cols {
-            let range = RangeRef::new(CellRef::new(*g0, *c), CellRef::new(*g1, *c)).a1();
-            s.execute("cell.set", json!({"cell": CellRef::new(row, *c).a1(), "input": format!("=SUBTOTAL({code},{range})"), "sheet": sheet}))?;
+    // Every total takes a row of its own, all of them or none.
+    let added = groups.len() as u64 + 1;
+    let last_used = sh.used_range().map_or(end, |used| used.end.row.max(end));
+    let room = u64::from(kition_sheet_core::MAX_ROWS - 1 - last_used);
+    if added > room {
+        return Err(bad(
+            "",
+            format!(
+                "the totals take {added} more rows, and sheet `{}` has room for {room} under its last row in use, row {}: nothing was inserted",
+                sh.name,
+                last_used + 1
+            ),
+        ));
+    }
+    let formula = |from: u32, to: u32, col: u32| format!("=SUBTOTAL({code},{})", RangeRef::new(CellRef::new(from, col), CellRef::new(to, col)).a1());
+    let inserted = groups.len() as u32;
+    super::all_or_none(s, |s| {
+        // Bottom-up, so indices stay valid.
+        for (g0, g1, name) in groups.iter().rev() {
+            let row = g1 + 1;
+            total_row(s, sheet, row, (group_col, format!("{name} {label}")), &cols, |col| formula(*g0, *g1, col))?;
+            let whole = RangeRef::new(CellRef::new(row, r.start.col), CellRef::new(row, r.end.col)).a1();
+            super::format::apply_style(s, &json!({"range": whole, "sheet": sheet}), |st| st.font.bold = true)?;
+            group(s, &json!({"rows": format!("{}:{}", g0 + 1, g1 + 1), "sheet": sheet}), true)?;
         }
-        s.execute(
-            "format.bold",
-            json!({"range": RangeRef::new(CellRef::new(row, r.start.col), CellRef::new(row, r.end.col)).a1(), "bold": true, "sheet": sheet}),
-        )?;
-        s.execute("data.group", json!({"rows": format!("{}:{}", g0 + 1, g1 + 1), "sheet": sheet}))?;
-        inserted += 1;
-    }
-    let last = r.end.row + inserted + 1;
-    let lbl = CellRef::new(last, group_col).a1();
-    s.execute("row.insert", json!({"rows": format!("{}:{}", last + 1, last + 1), "sheet": sheet}))?;
-    s.execute("cell.set", json!({"cell": lbl, "input": format!("Grand {label}"), "sheet": sheet}))?;
-    for c in &cols {
-        let range = RangeRef::new(CellRef::new(first, *c), CellRef::new(last - 1, *c)).a1();
-        s.execute("cell.set", json!({"cell": CellRef::new(last, *c).a1(), "input": format!("=SUBTOTAL({code},{range})"), "sheet": sheet}))?;
-    }
+        let last = end + inserted + 1;
+        total_row(s, sheet, last, (group_col, format!("Grand {label}")), &cols, |col| formula(first, last - 1, col))
+    })?;
     Ok(json!({"groups": inserted}))
+}
+
+/// Inserts row `row` and writes a subtotal's totals in it: their name in its column, as the text it is, and
+/// in each of `cols` the formula `total` answers. The row takes the formats of the one above it, and an
+/// entry in a cell formatted as text is text: a total gets a number format there, so it is a formula.
+fn total_row(s: &mut Session, sheet: usize, row: u32, name: (u32, String), cols: &[u32], total: impl Fn(u32) -> String) -> Result<()> {
+    let line = json!({"rows": format!("{0}:{0}", row + 1), "sheet": sheet});
+    super::sheet::insert_lines(s, &line, kition_sheet_formula::adjust::Axis::Rows)?;
+    // Right under a table, the row becomes the table's, as an entry there does.
+    s.expand_tables = true;
+    edit(s, |cx| {
+        let style = |cx: &Ctx, at: CellRef| cx.wb.sheet(sheet).map(|sh| sh.style_id(at)).unwrap_or_default();
+        let at = CellRef::new(row, name.0);
+        let mut entries = vec![(at, Cell { value: Value::text(name.1), style: style(cx, at), ..Cell::default() })];
+        for &col in cols {
+            let at = CellRef::new(row, col);
+            let own = style(cx, at);
+            if cx.wb.styles.get(own).num_fmt.as_str() == "@" {
+                let general = cx.wb.styles.derive(own, |st| st.num_fmt = NumFmt::default());
+                cx.sheet_mut(sheet)?.set_style(at, general);
+            }
+            entries.extend(super::edit::input_to_cell(&total(col), sheet, at, &mut cx.wb)?.map(|cell| (at, cell)));
+        }
+        for (at, cell) in entries {
+            cx.sheet_mut(sheet)?.set_cell(at, cell);
+            cx.touch(sheet, at);
+        }
+        Ok(())
+    })
 }
 
 #[cfg(test)]

@@ -2,14 +2,16 @@ format: 1
 id: regressions/issue-detail-without-group
 feature: sheet.data.tools
 intent: >-
-  data.hideDetail and data.showDetail act on the lines of a group. Lines in no group are
-  refused, naming them and data.group, and nothing is hidden or shown.
+  data.hideDetail and data.showDetail act on the groups that the lines named are in, each to its
+  end, and on no other. Lines in no group are refused, naming them and data.group, and nothing is
+  hidden or shown.
 layer: gate
 dimension: function
 source: { kind: synthetic, from: crates/engine/engine/tests/outline_answers.rs, license: owned }
 input: []
 steps:
   - cargo-test: { package: kition-sheet-engine, test: outline_answers, filter: lines_in_no_group_have_no_detail }
+  - cargo-test: { package: kition-sheet-engine, test: outline_answers, filter: detail_is_that_of_the_groups_named }
 expected:
   - { actual: out:cargo-test, compare: exit, value: 0 }
 since: "2026-12-29"
