@@ -40,3 +40,11 @@ test('English stays as the engine says it, and an unknown message is left alone'
   const zh = strings('zh-CN')
   assert.equal(localizeError(zh.phrase, zh.t, 'Something new happened.'), 'Something new happened.')
 })
+
+test('a refused move names the merge and the covered destination in both languages', () => {
+  const message = 'The merged cells A1:B1 would hide the value at B1. Unmerge them first or choose another destination.'
+  const en = strings('en-US')
+  assert.equal(localizeError(en.phrase, en.t, message), message)
+  const zh = strings('zh-CN')
+  assert.equal(localizeError(zh.phrase, zh.t, 'step 0 (`edit.moveCells`) failed: ' + message), '合并区域 A1:B1 会遮住 B1 的内容。请先取消合并，或换一个位置。')
+})

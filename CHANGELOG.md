@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Moving, copying or pasting cells stops before a merged destination can hide a value or formula. A refused move leaves the source intact.
 - The suggested fix for a hidden value or overlapping merged cells names the affected sheet, so a heading at the same address on another sheet stays merged.
 
 - A workbook can be read as soon as its editor is there. Its text is drawn with the fonts of the system, as wide
