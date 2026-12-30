@@ -1,0 +1,17 @@
+format: 1
+id: regressions/issue-new-sheet-next-call
+feature: sheet.agent.act
+intent: >-
+  What the descriptions write is what the commands take: a sheet that sheet.insert adds is where
+  the later steps of its call land, and the next call names it with the target the description
+  writes; an alignment is the align member of the style that format.set merges.
+layer: gate
+dimension: ai
+source: { kind: synthetic, from: bindings/headless/tests/one_way.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet, test: one_way, filter: a_new_sheet_and_an_alignment_are_named_as_the_descriptions_write_them }
+expected:
+  - { actual: out:cargo-test, compare: exit, value: 0 }
+since: "2026-12-29"
+timeout_s: 300

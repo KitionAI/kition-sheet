@@ -359,6 +359,39 @@ async fn a_merge_answers_what_it_cleared_and_refuses_part_of_a_merge() {
     ws.close().await;
 }
 
+/// `sheet.insert` says where the new sheet is worked on: the later steps of its call land on it, and the
+/// next call names it by the id answered. `format.set` writes an alignment as the `align` it takes.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_sheet_and_an_alignment_are_named_as_the_descriptions_write_them() {
+    let ws = Workspace::new();
+    let path = "Book.xlsx";
+    std::fs::write(ws.path(path), workbook()).unwrap();
+    let listed = ws.ok("sheet_commands", json!({ "path": path, "query": "sheet.insert" })).await;
+    let insert = listed["commands"].as_array().unwrap().iter().find(|listed| listed["id"] == "sheet.insert").unwrap();
+    let says = insert["description"].as_str().unwrap();
+    let id = written_for(says, "target").unwrap_or_else(|| panic!("the next call's target is written: {says}"));
+
+    let write = |text: &str| json!({ "command": "range.setValues", "params": { "range": "A1", "values": [[text]] } });
+    let steps = json!([{ "command": "sheet.insert", "params": { "name": "Later" } }, write("same call")]);
+    let ran = ws.ok("sheet_run", json!({ "path": path, "steps": steps })).await;
+    let made = &ran["completed"][0]["result"]["id"];
+    assert_eq!(id.as_object().unwrap().keys().collect::<Vec<_>>(), ["id"], "{says}");
+    let read = async |cell: &str| ws.step(path, "cell.get", json!({ "cell": cell })).await["value"].clone();
+    assert_eq!(read("Later!A1").await, json!("same call"));
+    let other = read("Data!A1").await;
+    ws.ok("sheet_run", json!({ "path": path, "target": { "id": made }, "steps": [write("next call")] })).await;
+    assert_eq!((read("Later!A1").await, read("Data!A1").await), (json!("next call"), other));
+
+    let style = ws.listed(path, "format.set").await["properties"]["style"]["description"].as_str().unwrap().to_owned();
+    let align = written_for(&style, "align").unwrap_or_else(|| panic!("an alignment is written: {style}"));
+    ws.step(path, "format.set", json!({ "range": "Data!A1", "style": { "align": align } })).await;
+    let set = ws.step(path, "cell.get", json!({ "cell": "Data!A1" })).await["style"]["align"].clone();
+    for (member, value) in align.as_object().unwrap() {
+        assert_eq!(&set[member], value, "{member}: {set}");
+    }
+    ws.close().await;
+}
+
 /// `sheet_export` writes the sheet its `options` name by the id `sheet_inspect` lists, the one form,
 /// as the guide shows it: an imported CSV is on the workbook's second sheet.
 #[tokio::test(flavor = "multi_thread")]

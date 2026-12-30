@@ -10,6 +10,8 @@
 - `data.subtotal` checks `groupBy` and `columns` before it inserts a row: they are columns of the range, and the column it
   groups by is not totalled. `data.hideDetail` and `data.showDetail` refuse lines that are in no group.
 - `drawing.insert` given a table names the way to make one: `range.setValues`, then `table.insert`.
+- The command descriptions say where a new sheet is worked on: by the later steps of the same call, and by the next call
+  with `target: {"id": "sheet:2"}`. That of `format.set` writes an alignment as the `align` that a style has.
 
 ## 0.2.2026122913
 

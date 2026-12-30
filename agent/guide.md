@@ -123,7 +123,7 @@ of them answers `no command X; did you mean Y?`, naming the command to use:
 | To | Use |
 |---|---|
 | write values and formulas | `range.setValues {range, values}`; a rich text is `{"runs": [{text, font}]}`, an array formula `{"formula": "=…", "array": "C1:C3"}`, as `cell.get` reads them; a text with no font in its runs is the plain string, an empty cell `null` |
-| format cells (font, fill, borders, alignment, number format, protection) | `format.set {range, style}` with the members `cell.get` reads |
+| format cells (font, fill, borders, alignment, number format, protection) | `format.set {range, style}` with the members `cell.get` reads: alignment is `style.align`, such as `{"align": {"horizontal": "center"}}` |
 | merge cells | `cell.merge {range}` (its answer lists the cells it `cleared` and the merges it `unmerged`), `cell.unmerge {range}` |
 | move or copy a block on its sheet with everything on it | `edit.moveCells {from, to}`, `edit.moveCells {from, to, copy: true}` |
 | paste only values, formulas or formats, or turn rows into columns | `range.setValues {range, values}` with what `sheet.read` answers, `format.set {range, style}` with the style `cell.get` reads |
@@ -259,7 +259,8 @@ selected: name them.
   need `target` or `at.part` when the workbook has more than one sheet.
 - A command given its sheet or range acts there and leaves the active sheet and the selection as
   they were, also when it fails. A sheet you insert (`sheet.insert`) is where the next steps of the
-  same run land when they name no sheet, so "insert a sheet, then fill it" works in one run.
+  same run land when they name no sheet, so "insert a sheet, then fill it" works in one run. A later
+  call names it by the id `sheet.insert` answered: `"target": {"id": "sheet:2"}`.
 - The file saves the person's active sheet and cell, never where the run worked.
 
 ## Previews of a named range
