@@ -1,0 +1,19 @@
+format: 1
+id: regressions/issue-subtotal-beside-the-list
+feature: sheet.data.tools
+intent: >-
+  data.subtotal changes the list and leaves what is beside it alone: a table next to the list keeps
+  its columns, and the formulas around it stay formulas. Where a total would come between a formula
+  and the results it fills cells of the list with, it is refused before a row is inserted, naming the
+  formula's cell. A formula beside the list goes on filling the cells under it.
+layer: gate
+dimension: data-safety
+source: { kind: synthetic, from: crates/engine/engine/tests/outline_answers.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: outline_answers, filter: a_total_leaves_the_table_beside_it_as_it_is }
+  - cargo-test: { package: kition-sheet-engine, test: outline_answers, filter: a_total_does_not_come_between_a_formula_and_its_results }
+expected:
+  - { actual: out:cargo-test, compare: exit, value: 0 }
+since: "2026-12-29"
+timeout_s: 180

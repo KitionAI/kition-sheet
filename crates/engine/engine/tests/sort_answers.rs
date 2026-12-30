@@ -231,6 +231,14 @@ fn an_object_pinned_to_its_place_is_nothing_to_sort() {
     let by_b = json!({"range": "A1:A2", "header": false, "keys": [{"column": "B"}]});
     let mut s = with_shape(json!([[null, 2], [null, 1]]), "absolute", 40.0, 20.0);
     refused(&mut s, "data.sort", by_b.clone(), &["nothing to sort", "Sheet1!A1:A2 is empty"]);
+    // Whatever the sort goes by.
+    s.execute("format.set", json!({"range": "B1", "style": {"fill": {"color": {"rgb": "#0000FF"}}}})).unwrap();
+    s.execute("format.set", json!({"range": "B2", "style": {"fill": {"color": {"rgb": "#FF0000"}}, "font": {"color": {"rgb": "#FF0000"}}}})).unwrap();
+    for by in ["cellColor", "fontColor"] {
+        for keys in [json!([{"column": "B", "by": by, "order": "desc"}]), json!([{"column": "B"}, {"column": "B", "by": by}])] {
+            refused(&mut s, "data.sort", json!({"range": "A1:A2", "header": false, "keys": keys}), &["nothing to sort", "Sheet1!A1:A2 is empty"]);
+        }
+    }
     // One that follows its cells goes with them.
     let mut s = with_shape(json!([[null, 2], [null, 1]]), "moveOnly", 40.0, 20.0);
     assert_eq!(s.execute("data.sort", by_b).unwrap(), json!({"sorted": "A1:A2"}));
@@ -270,4 +278,27 @@ fn keys_are_a_list_or_the_dialogs_to_ask_for() {
     s.execute("data.sort", json!({"range": "Data!A13:B17", "header": true})).unwrap();
     assert!(matches!(s.take_ui_requests().as_slice(), [kition_sheet_engine::UiRequest::Dialog(name, _)] if name == "sort"));
     unchanged(&s, &before, "asking for the dialog");
+}
+
+#[test]
+fn a_format_goes_with_its_line_without_a_value() {
+    let mut s = Session::new();
+    s.new_workbook();
+    s.execute("range.setValues", json!({"range": "B1:B2", "values": [[2], [1]]})).unwrap();
+    let by_b = json!({"range": "A1:A2", "header": false, "keys": [{"column": "B"}]});
+    refused(&mut s, "data.sort", by_b.clone(), &["Sheet1!A1:A2 is empty"]);
+    let fill = |rgb: &str| json!({"fill": {"color": {"rgb": rgb}}});
+    s.execute("format.set", json!({"range": "A1", "style": fill("#FF0000")})).unwrap();
+    s.execute("format.set", json!({"range": "A2", "style": fill("#0000FF")})).unwrap();
+    assert_eq!(s.execute("data.sort", by_b.clone()).unwrap(), json!({"sorted": "A1:A2"}));
+    let read = |s: &mut Session, cell: &str| s.execute("cell.get", json!({"cell": cell})).unwrap()["style"]["fill"]["color"]["rgb"].clone();
+    assert_eq!([read(&mut s, "A1"), read(&mut s, "A2")], [json!("#0000FF"), json!("#FF0000")]);
+    // By a key with nothing in it, there is still no order.
+    refused(&mut s, "data.sort", json!({"range": "A1:A2", "header": false, "keys": [{"column": "C"}]}), &["column C is empty"]);
+    // The height a person gave a row goes with the row as well.
+    s.execute("edit.clearFormats", json!({"range": "A1:A2"})).unwrap();
+    s.execute("row.setHeight", json!({"rows": "1:1", "height": 60})).unwrap();
+    assert_eq!(s.execute("data.sort", by_b).unwrap(), json!({"sorted": "A1:A2"}));
+    let sheet = s.doc().unwrap().wb.active().unwrap().clone();
+    assert!(sheet.row_height(1) > sheet.row_height(0));
 }

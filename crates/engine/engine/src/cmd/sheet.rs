@@ -647,6 +647,25 @@ fn cancel_copy_mode(s: &mut Session) {
     }
 }
 
+/// The last line of `axis` that something is on which lines inserted at `at` move along: of `used` (the
+/// sheet's [`used_range`](Sheet::used_range)), and of what goes with its cell: a comment, a link, a
+/// sparkline, and an object or a form control that follows the cells.
+pub(super) fn last_moved(sh: &Sheet, axis: Axis, at: u32, used: Option<RangeRef>) -> Option<u32> {
+    let line = |c: CellRef| if axis == Axis::Rows { c.row } else { c.col };
+    let cells = sh.comments.keys().chain(sh.hyperlinks.keys()).copied().chain(sh.sparklines.iter().map(|sp| sp.cell));
+    let charts = sh.charts.iter().map(|o| &o.anchor);
+    let anchors =
+        charts.chain(sh.images.iter().map(|o| &o.anchor)).chain(sh.shapes.iter().map(|o| &o.anchor)).chain(sh.diagrams.iter().map(|o| &o.anchor));
+    let objects = anchors.filter_map(|a| {
+        let (col, row, ..) = anchor_corner(sh, a);
+        let moves = a.mode == AnchorMode::MoveAndSize || a.mode == AnchorMode::MoveOnly && line(a.cell) >= at;
+        moves.then_some(CellRef::new(row, col))
+    });
+    let controls = sh.form_controls.iter().filter(|control| kition_sheet_xlsx::control_mode(control) != AnchorMode::Absolute);
+    let last = used.map(|used| used.end).into_iter().chain(cells).chain(objects).chain(controls.map(|control| control.to.0));
+    last.map(line).filter(|last| *last >= at).max()
+}
+
 pub(super) fn insert_lines(s: &mut Session, p: &Json, axis: Axis) -> Result<Json> {
     let blocks = line_blocks(s, p, axis, true)?;
     let sheet = target_sheet(s, p)?;
@@ -655,11 +674,10 @@ pub(super) fn insert_lines(s: &mut Session, p: &Json, axis: Axis) -> Result<Json
     for &(at, count) in &blocks {
         check_lines_protection(s, p, axis, at, count, true)?;
         // Refuse to push data off the sheet.
-        if let Some(u) = used {
-            let last = if axis == Axis::Rows { u.end.row } else { u.end.col };
-            if last >= at && last as u64 + count as u64 >= limit as u64 {
-                return Err(EngineError::Other("To prevent possible loss of data, Excel cannot shift nonblank cells off of the worksheet.".into()));
-            }
+        if let Some(last) = s.doc()?.wb.sheet(sheet).and_then(|sh| last_moved(sh, axis, at, used))
+            && last as u64 + count as u64 >= limit as u64
+        {
+            return Err(EngineError::Other("To prevent possible loss of data, Excel cannot shift nonblank cells off of the worksheet.".into()));
         }
         if at as u64 + count as u64 > limit as u64 {
             return Err(bad(if axis == Axis::Rows { "rows" } else { "cols" }, "the sheet has no room for that many lines"));

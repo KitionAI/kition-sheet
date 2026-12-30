@@ -149,6 +149,27 @@ fn a_subtotal_inserts_all_its_rows_or_none() {
     assert_eq!(s.execute("data.subtotal", totals).unwrap(), json!({"groups": 1}));
     assert_eq!([input(&mut s, "A3"), input(&mut s, "Z1048576")], [json!("Grand Total"), json!("near the end")]);
 
+    // What goes with the rows and is no cell's value takes its place too.
+    for (command, at) in [
+        ("comment.addNote", json!({"cell": "Z1048574", "body": "near the end"})),
+        ("link.insert", json!({"cell": "Z1048574", "target": "https://example.com/"})),
+        ("shape.insert", json!({"kind": "rectangle", "at": "Z1048574"})),
+    ] {
+        let mut s = Session::new();
+        s.new_workbook();
+        s.execute("range.setValues", json!({"range": "A1:B2", "values": [["North", 7], ["South", 8]]})).unwrap();
+        s.execute(command, at).unwrap();
+        refused(&mut s, "data.subtotal", json!({"range": "A1:B2", "header": false}), &["3 more rows", "`Sheet1`", "nothing was inserted"]);
+        refused(&mut s, "row.insert", json!({"rows": "1:3"}), &["off of the worksheet"]);
+        if command != "comment.addNote" {
+            continue;
+        }
+        refused(&mut s, "data.subtotal", json!({"range": "A1:B2", "header": false}), &["room for 2", "row 1048574"]);
+        s.execute("row.insert", json!({"rows": "1:2"})).unwrap();
+        let noted: Vec<String> = s.doc().unwrap().wb.active().unwrap().comments.keys().map(|at| at.a1()).collect();
+        assert_eq!(noted, ["Z1048576"]);
+    }
+
     // Whatever else refuses it: on a protected sheet rows go in, and no text in them.
     let mut s = book();
     s.execute("sheet.protect", json!({"insertRows": true})).unwrap();
@@ -173,6 +194,18 @@ fn a_total_is_a_formula_whatever_the_column_holds() {
         ("D7", "=SUBTOTAL(9,D2:D6)", 60.0),
     ] {
         assert_eq!(cell(&mut s, at), (json!(formula), json!(value)), "{at}");
+    }
+    // Where the whole column, or the whole row above, is text and no cell says so itself.
+    for (lines, first) in [("B:B", 2), ("2:2", 2)] {
+        let mut s = Session::new();
+        s.new_workbook();
+        s.execute("range.setValues", json!({"range": "A1:B2", "values": [["Region", "Sales"], ["North", 7]]})).unwrap();
+        s.execute("format.numberFormat", json!({"range": lines, "code": "@"})).unwrap();
+        s.execute("data.subtotal", json!({"range": "A1:B2"})).unwrap();
+        for (at, last) in [("B3", 2), ("B4", 3)] {
+            let one = if first == last { format!("=SUBTOTAL(9,B{first})") } else { format!("=SUBTOTAL(9,B{first}:B{last})") };
+            assert_eq!(cell(&mut s, at), (json!(one), json!(7.0)), "{lines} {at}");
+        }
     }
     // The rows of data keep their format, and a name is text however it starts.
     let format = s.execute("cell.get", json!({"cell": "D5"})).unwrap()["style"]["numberFormat"].clone();
@@ -226,4 +259,56 @@ fn detail_is_that_of_the_groups_named() {
             }
         }
     }
+}
+
+#[test]
+fn a_total_leaves_the_table_beside_it_as_it_is() {
+    let table = |s: &Session| {
+        let doc = s.doc().unwrap();
+        let table = &doc.wb.active().unwrap().tables[0];
+        (table.range.a1(), table.columns.len())
+    };
+    let mut s = Session::new();
+    s.new_workbook();
+    let rows = json!([["Name", "Count"], ["a", 1], ["b", 2], ["c", 3], ["d", 4]]);
+    s.execute("range.setValues", json!({"range": "A1:B5", "values": rows})).unwrap();
+    s.execute("table.insert", json!({"range": "A1:B5"})).unwrap();
+    s.execute("range.setValues", json!({"range": "C2:E3", "values": [["Region", "Note", "Sales"], ["North", "x", 7]]})).unwrap();
+    s.execute("range.setValues", json!({"range": "D1", "values": [["=1+2"]]})).unwrap();
+    s.execute("data.subtotal", json!({"range": "C2:E3", "groupBy": "C", "columns": ["E"]})).unwrap();
+    // The two rows went through the table; its columns are its own, and the formula beside its header one.
+    assert_eq!(table(&s), ("A1:B7".to_owned(), 2));
+    let read = s.execute("cell.get", json!({"cell": "D1"})).unwrap();
+    assert_eq!((read["formula"].clone(), read["value"].clone()), (json!("=1+2"), json!(3.0)));
+    assert_eq!(["C1", "E1", "C4", "E4"].map(|at| input(&mut s, at)), ["", "", "North Total", "=SUBTOTAL(9,E3)"].map(|text| json!(text)));
+    // The totals of a list that is a table are the table's.
+    let mut s = book();
+    s.execute("table.insert", json!({"range": "B1:D4"})).unwrap();
+    s.execute("data.subtotal", json!({"range": "B1:D4", "groupBy": "B", "columns": ["D"]})).unwrap();
+    assert_eq!(table(&s), ("B1:D7".to_owned(), 3));
+}
+
+#[test]
+fn a_total_does_not_come_between_a_formula_and_its_results() {
+    let mut s = Session::new();
+    s.new_workbook();
+    s.execute("range.setValues", json!({"range": "B1:B2", "values": [[7], [8]]})).unwrap();
+    s.execute("cell.set", json!({"cell": "A1", "input": "=SEQUENCE(2)"})).unwrap();
+    let totals = json!({"range": "A1:B2", "header": false, "groupBy": "A", "columns": ["B"]});
+    refused(&mut s, "data.subtotal", totals, &["data.subtotal", "the formula in A1 of sheet `Sheet1`", "A1:A2", "nothing was inserted"]);
+    // In a column that is totalled, or neither, and past the end of the list.
+    for (at, rows, held) in [("D2", 3, "D2:D4"), ("C2", 3, "C2:C4"), ("C4", 2, "C4:C5")] {
+        let mut s = book();
+        s.execute("edit.clearContents", json!({"range": "C2:D4"})).unwrap();
+        s.execute("cell.set", json!({"cell": at, "input": format!("=SEQUENCE({rows})")})).unwrap();
+        refused(&mut s, "data.subtotal", json!({"range": "B1:D4"}), &[&format!("the formula in {at}"), held]);
+    }
+    // One beside the list goes on filling the cells under it, and one in a row of the list its own row.
+    let mut s = book();
+    s.execute("cell.set", json!({"cell": "F1", "input": "=SEQUENCE(4)"})).unwrap();
+    s.execute("edit.clearContents", json!({"range": "C2:D2"})).unwrap();
+    s.execute("cell.set", json!({"cell": "C2", "input": "=SEQUENCE(1,2)"})).unwrap();
+    assert_eq!(s.execute("data.subtotal", json!({"range": "B1:D4"})).unwrap(), json!({"groups": 2}));
+    let read = s.execute("cell.get", json!({"cell": "F1"})).unwrap();
+    assert_eq!((read["value"].clone(), read["spill"].clone()), (json!(1.0), json!("F1:F4")));
 }

@@ -7,10 +7,12 @@
 - `data.sort` says what it did. A key names a column by its letter (`{"column": "B"}`), or a row by its number when columns
   are sorted; a key with no value in the rows to sort, and a sort of empty cells, are refused, naming them. Cells that are
   in the order asked for stay as they are: the answer has `changed: false`, and there is no step to undo. Shapes, charts and
-  pictures go with the row or the column they are on, and keep their size.
+  pictures go with the row or the column they are on, and keep their size; so do the formats of cells without a value.
 - `data.subtotal` checks `groupBy` and `columns` before it inserts a row: they are columns of the range by their letters, and
   the column it groups by is not totalled. It inserts all of its rows or none, and the list ends with its last row that holds
-  something. A total is a formula in a column formatted as text too.
+  something. A total is a formula in a column formatted as text too. A list where a total would come between a formula and
+  the results it fills cells with is refused, naming the formula's cell.
+- Rows and columns are not inserted where a comment, a link, a chart, a picture or a shape would leave the sheet.
 - `data.hideDetail` and `data.showDetail` act on the groups that the lines named are in, and refuse lines that are in none.
 - A key of `data.sort` takes no other members than its own: `desc` or `direction` is refused by name, with the way to sort
   downwards, `"order": "desc"`. `data.subtotal` with `header: false` totals the first row too, and is refused, naming the

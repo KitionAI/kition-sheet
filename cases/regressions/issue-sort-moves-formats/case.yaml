@@ -1,0 +1,18 @@
+format: 1
+id: regressions/issue-sort-moves-formats
+feature: sheet.data.sort-filter
+intent: >-
+  Cells that hold a format and no value are something to sort: the format goes with its row, by a
+  key beside the range too. Where nothing would move, the sort is refused, whether it goes by values
+  or by a colour; an object pinned to its place does not move.
+layer: gate
+dimension: data-safety
+source: { kind: synthetic, from: crates/engine/engine/tests/sort_answers.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: sort_answers, filter: a_format_goes_with_its_line_without_a_value }
+  - cargo-test: { package: kition-sheet-engine, test: sort_answers, filter: an_object_pinned_to_its_place_is_nothing_to_sort }
+expected:
+  - { actual: out:cargo-test, compare: exit, value: 0 }
+since: "2026-12-29"
+timeout_s: 180

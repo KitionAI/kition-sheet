@@ -280,17 +280,12 @@ fn nothing_to(act: &str, sh: &Sheet, r: RangeRef, why: &str) -> EngineError {
     bad("", format!("there is nothing to {act}: {place} {why}. Give the cells of the data with their sheet, such as \"Data!A1:C9\""))
 }
 
-/// The cells of the range that hold a value or a formula of their own: a zero is one, a format alone
-/// is not.
-fn entered(sh: &Sheet, r: RangeRef) -> impl Iterator<Item = CellRef> + '_ {
-    sh.cells.iter_range(r).filter(|(_, cell)| cell.formula.is_some() || !cell.value.is_empty()).map(|(at, _)| at)
-}
-
-/// The cells of the range where something is read ([`Sheet::value`]): those of [`entered`], and those a
-/// formula in another cell fills with its results.
+/// The cells of the range where something is read ([`Sheet::value`]): those with a value or a formula of
+/// their own, a zero too and a format alone not, and those a formula in another cell fills with its results.
 fn filled(sh: &Sheet, r: RangeRef) -> impl Iterator<Item = CellRef> + '_ {
+    let own = sh.cells.iter_range(r).filter(|(_, cell)| cell.formula.is_some() || !cell.value.is_empty()).map(|(at, _)| at);
     let results = sh.spill.range(r.start..=r.end).filter(move |(at, value)| r.contains(**at) && !value.is_empty()).map(|(at, _)| *at);
-    entered(sh, r).chain(results)
+    own.chain(results)
 }
 
 /// Whether something is read in a cell of the range ([`filled`]).
@@ -298,20 +293,23 @@ fn has_data(sh: &Sheet, r: RangeRef) -> bool {
     filled(sh, r).next().is_some()
 }
 
-/// Refuses a sort by values that has none to go by: cells with nothing in them that it can move, and a
-/// key with nothing in it in the lines to sort. The data is on another sheet or in another column then,
-/// so the refusal says which cells were looked at. A colour is no value: a sort by colours goes on.
+/// Whether a sort of `body` has anything to move: a cell with a value, a formula or only a format, a note,
+/// a link, a picture, an object that follows its cells (`sorted_anchor`), and what a person gave the rows
+/// themselves. The results of a formula in another cell are not moved, nor is an object pinned to its place.
+fn has_to_move(sh: &Sheet, body: RangeRef, by_cols: bool) -> bool {
+    let mut carried = sh.comments.keys().chain(sh.hyperlinks.keys()).chain(sh.cell_pictures.keys());
+    let mut anchors = sh.images.iter().map(|o| o.anchor).chain(sh.charts.iter().map(|o| o.anchor)).chain(sh.shapes.iter().map(|o| o.anchor));
+    sh.cells.iter_range(body).next().is_some()
+        || carried.any(|at| body.contains(*at))
+        || anchors.any(|anchor| anchor.mode != AnchorMode::Absolute && body.contains(anchor.cell))
+        || !by_cols && sh.rows.range(body.start.row..=body.end.row).any(|(_, info)| info.custom || info.style.is_some() || info.outline > 0)
+}
+
+/// Refuses a sort with nothing to move ([`has_to_move`]), whatever it goes by, and one by values with a key
+/// that has nothing in it in the lines to sort. The data is on another sheet or in another column then,
+/// so the refusal says which cells were looked at. A colour is no value: a cell without one has a colour.
 fn has_values(sh: &Sheet, body: RangeRef, keys: &[SortKey], by_cols: bool) -> Result<()> {
-    let by_values: Vec<&SortKey> = keys.iter().filter(|k| k.by == "values").collect();
-    // What a sort takes along with the cells is something to sort as well: a note, a link, a picture,
-    // and an object that follows its cells (`sorted_anchor`).
-    let mut carried = sh.comments.keys().chain(sh.hyperlinks.keys()).chain(sh.cell_pictures.keys()).copied();
-    let anchors = sh.images.iter().map(|o| o.anchor).chain(sh.charts.iter().map(|o| o.anchor)).chain(sh.shapes.iter().map(|o| o.anchor));
-    if by_values.len() == keys.len()
-        && entered(sh, body).next().is_none()
-        && !carried.any(|at| body.contains(at))
-        && !anchors.filter(|anchor| anchor.mode != AnchorMode::Absolute).any(|anchor| body.contains(anchor.cell))
-    {
+    if !has_to_move(sh, body, by_cols) {
         let why = if has_data(sh, body) { "holds only the results of a formula in another cell, which stay where it puts them" } else { "is empty" };
         return Err(nothing_to("sort", sh, body, why));
     }
@@ -322,7 +320,7 @@ fn has_values(sh: &Sheet, body: RangeRef, keys: &[SortKey], by_cols: bool) -> Re
             RangeRef::new(CellRef::new(body.start.row, k.line), CellRef::new(body.end.row, k.line))
         }
     };
-    let Some(empty) = by_values.into_iter().find(|k| !has_data(sh, cells(k))) else { return Ok(()) };
+    let Some(empty) = keys.iter().find(|k| k.by == "values" && !has_data(sh, cells(k))) else { return Ok(()) };
     let letters = kition_sheet_core::col_to_letters;
     let (key, lines) = if by_cols {
         (format!("row {}", empty.line + 1), format!("columns {} to {}", letters(body.start.col), letters(body.end.col)))
@@ -2074,9 +2072,28 @@ fn subtotal(s: &mut Session, p: &Json) -> Result<Json> {
     for (_, _, name) in &groups {
         crate::limits::check_cell_text(&format!("{name} {label}"))?;
     }
+    // The rows the totals go in above, from the top; the grand total goes in above the last of them too.
+    let above: Vec<u32> = groups.iter().map(|(_, last, _)| last + 1).collect();
+    // A formula that fills cells of the list keeps filling the cells next to it, so a row between them would
+    // take a result from its row of data, and a total there would be in the formula's way.
+    let parted = sh.spill_ranges.iter().find(|(_, held)| {
+        let next = above.get(above.partition_point(|at| *at <= held.start.row));
+        held.start.col <= r.end.col && held.end.col >= r.start.col && next.is_some_and(|at| *at <= held.end.row)
+    });
+    if let Some((at, held)) = parted {
+        let (at, held) = (at.a1(), held.a1());
+        return Err(bad(
+            "",
+            format!(
+                "the formula in {at} of sheet `{}` fills {held} with its results, and a total row would come between them: nothing was inserted. Write the results there as values, or give a range without them",
+                sh.name
+            ),
+        ));
+    }
     // Every total takes a row of its own, all of them or none.
+    let rows_axis = kition_sheet_formula::adjust::Axis::Rows;
     let added = groups.len() as u64 + 1;
-    let last_used = sh.used_range().map_or(end, |used| used.end.row.max(end));
+    let last_used = super::sheet::last_moved(sh, rows_axis, above.first().copied().unwrap_or(end), sh.used_range()).map_or(end, |last| last.max(end));
     let room = u64::from(kition_sheet_core::MAX_ROWS - 1 - last_used);
     if added > room {
         return Err(bad(
@@ -2088,7 +2105,7 @@ fn subtotal(s: &mut Session, p: &Json) -> Result<Json> {
             ),
         ));
     }
-    let formula = |from: u32, to: u32, col: u32| format!("=SUBTOTAL({code},{})", RangeRef::new(CellRef::new(from, col), CellRef::new(to, col)).a1());
+    let formula = |from: u32, to: u32, col: u32| format!("SUBTOTAL({code},{})", RangeRef::new(CellRef::new(from, col), CellRef::new(to, col)).a1());
     let inserted = groups.len() as u32;
     super::all_or_none(s, |s| {
         // Bottom-up, so indices stay valid.
@@ -2106,25 +2123,30 @@ fn subtotal(s: &mut Session, p: &Json) -> Result<Json> {
 }
 
 /// Inserts row `row` and writes a subtotal's totals in it: their name in its column, as the text it is, and
-/// in each of `cols` the formula `total` answers. The row takes the formats of the one above it, and an
-/// entry in a cell formatted as text is text: a total gets a number format there, so it is a formula.
+/// in each of `cols` the formula `total` answers. A total is a formula whatever the cell, its row or its
+/// column is formatted as: where that is text, it gets a number format, so it stays one when entered again.
 fn total_row(s: &mut Session, sheet: usize, row: u32, name: (u32, String), cols: &[u32], total: impl Fn(u32) -> String) -> Result<()> {
     let line = json!({"rows": format!("{0}:{0}", row + 1), "sheet": sheet});
     super::sheet::insert_lines(s, &line, kition_sheet_formula::adjust::Axis::Rows)?;
-    // Right under a table, the row becomes the table's, as an entry there does.
-    s.expand_tables = true;
+    // Right under the table the list is in, the row becomes the table's, as an entry there does. A table
+    // beside the list is another's.
+    let from = cols.iter().copied().fold(name.0, u32::min);
+    s.expand_tables = s.doc()?.wb.sheet(sheet).is_some_and(|sh| sh.table_at(CellRef::new(row.saturating_sub(1), from)).is_some());
     edit(s, |cx| {
-        let style = |cx: &Ctx, at: CellRef| cx.wb.sheet(sheet).map(|sh| sh.style_id(at)).unwrap_or_default();
+        let style = |cx: &mut Ctx, at: CellRef| {
+            let style = cx.wb.sheet(sheet).map(|sh| sh.style_id(at)).unwrap_or_default();
+            cx.wb.styles.with_checkbox(style, false)
+        };
         let at = CellRef::new(row, name.0);
         let mut entries = vec![(at, Cell { value: Value::text(name.1), style: style(cx, at), ..Cell::default() })];
         for &col in cols {
             let at = CellRef::new(row, col);
-            let own = style(cx, at);
+            let mut own = style(cx, at);
             if cx.wb.styles.get(own).num_fmt.as_str() == "@" {
-                let general = cx.wb.styles.derive(own, |st| st.num_fmt = NumFmt::default());
-                cx.sheet_mut(sheet)?.set_style(at, general);
+                own = cx.wb.styles.derive(own, |st| st.num_fmt = NumFmt::default());
             }
-            entries.extend(super::edit::input_to_cell(&total(col), sheet, at, &mut cx.wb)?.map(|cell| (at, cell)));
+            let total = kition_sheet_formula::parse(&total(col)).map_err(|error| EngineError::Other(error.to_string()))?;
+            entries.push((at, Cell { style: own, ..Cell::formula(Formula::from_expr(total)) }));
         }
         for (at, cell) in entries {
             cx.sheet_mut(sheet)?.set_cell(at, cell);
