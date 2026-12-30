@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use kition_sheet_core::{Array, CellError, CellRef, MAX_COLS, MAX_ROWS, RangeRef, Value, add_numbers, compare};
-use kition_sheet_formula::{BinOp, Expr, RefKind, Reference, SheetSel, StructItem, StructRef, UnOp};
+use kition_sheet_formula::{BinOp, Expr, RefKind, Reference, SheetSel, StructItem, StructRef, UnOp, given};
 use kition_sheet_functions::{Arg, Ctx};
 use kition_sheet_model::Workbook;
 
@@ -1246,7 +1246,7 @@ impl<'h> Evaluator<'h> {
                                     && s.and_then(|s| s.cell(c))
                                         .and_then(|cell| cell.formula.as_ref())
                                         .and_then(|f| f.expr_arc())
-                                        .is_some_and(|e| e.functions().iter().any(|name| matches!(*name, "SUBTOTAL" | "AGGREGATE")));
+                                        .is_some_and(|e| is_total(&e));
                                 (hidden, nested)
                             };
                             if hidden || nested {
@@ -1535,6 +1535,13 @@ pub fn precedents(wb: &Workbook, sheet: usize, e: &Expr) -> (Vec<Area>, bool) {
         _ => {}
     });
     (out, dynamic)
+}
+
+/// Whether a formula totals cells: it calls SUBTOTAL or AGGREGATE, and not just a LAMBDA of its own
+/// that it gives that name.
+fn is_total(e: &Expr) -> bool {
+    let total = |name: &str| matches!(name, "SUBTOTAL" | "AGGREGATE");
+    e.functions().into_iter().any(total) && given::may_call(e, &total, &given::unknown)
 }
 
 fn is_special(n: &str) -> bool {

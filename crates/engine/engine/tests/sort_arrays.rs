@@ -60,3 +60,32 @@ fn sorting_columns_keeps_a_vertical_array() {
     assert_eq!(cell(&mut s, "B2")["array"], "B2:B3");
     assert_eq!(cell(&mut s, "B3")["value"], 42.0);
 }
+
+#[test]
+fn a_sort_does_not_move_an_array_into_a_table() {
+    let mut s = Session::new();
+    s.new_workbook();
+    s.execute("range.setValues", json!({"range":"A1","values":[["Order","Fee","Extra"],[3],[2],[1]]})).unwrap();
+    s.execute("range.setValues", json!({"range":"B4","values":[[{"formula":"=A4*21","array":"B4:C4"}]]})).unwrap();
+    s.execute("table.insert", json!({"range":"A1:C3","header":true,"name":"Fees"})).unwrap();
+    let error = s.execute("data.sort", json!({"range":"A2:C4","header":false,"keys":[{"column":"A"}]})).unwrap_err().to_string();
+    assert!(error.contains("aren't allowed in tables"), "{error}");
+    assert_eq!(cell(&mut s, "B4")["array"], "B4:C4");
+    assert_eq!(cell(&mut s, "C4")["value"], 21.0);
+    assert_eq!(cell(&mut s, "A2")["value"], 3.0);
+}
+
+#[test]
+fn a_sort_does_not_move_the_cell_of_an_array_into_a_table() {
+    let mut s = Session::new();
+    s.new_workbook();
+    s.execute("range.setValues", json!({"range":"A1","values":[["","Fee","Extra"],[2,3,1]]})).unwrap();
+    s.execute("table.insert", json!({"range":"B1:C3","header":true,"name":"Fees"})).unwrap();
+    s.execute("range.setValues", json!({"range":"A3","values":[[{"formula":"=21","array":"A3:B3"}]]})).unwrap();
+    assert_eq!(cell(&mut s, "B3")["value"], 21.0);
+    let params = json!({"range":"A2:C3","orientation":"columns","header":false,"keys":[{"row":2}]});
+    let error = s.execute("data.sort", params).unwrap_err().to_string();
+    assert!(error.contains("aren't allowed in tables"), "{error}");
+    assert_eq!(cell(&mut s, "A3")["array"], "A3:B3");
+    assert_eq!(["A2", "B2", "C2", "B3"].map(|at| cell(&mut s, at)["value"].as_f64()), [2.0, 3.0, 1.0, 21.0].map(Some));
+}

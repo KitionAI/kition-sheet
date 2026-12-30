@@ -103,6 +103,20 @@ pub fn of_others(e: &Expr, names: Names) -> Vec<(String, Option<usize>)> {
     out
 }
 
+/// Whether `e` calls one of the functions `one` is true for, or may: where a value of its own is called
+/// so, a call is none of the function's only if that value is a LAMBDA as far as the formula says.
+pub fn may_call(e: &Expr, one: &dyn Fn(&str) -> bool, names: Names) -> bool {
+    let mut calls = false;
+    let mut say = |name: String, of: Option<usize>, called: Option<usize>| {
+        calls |= of.is_none() && called.is_some() && one(&name);
+        name
+    };
+    let mut walk = Walk { given: Vec::new(), count: 0, names, say: &mut say, unsure: Vec::new() };
+    walk.expr(e.clone());
+    let unsure = walk.unsure;
+    calls || unsure.iter().any(|name| one(name))
+}
+
 /// The texts that `e` gives the function `function` first, where it calls that function and not a
 /// value of its own that is called so.
 pub fn texts_given_to(e: &Expr, function: &str, names: Names) -> Vec<String> {
@@ -143,7 +157,7 @@ fn uses(e: &Expr, names: Names) -> Vec<Option<usize>> {
 /// where it is given and where it is used, or `None`; and with how many arguments it is called, where it
 /// is called as a function is.
 fn named(e: Expr, names: Names, say: &mut dyn FnMut(String, Option<usize>, Option<usize>) -> String) -> Expr {
-    Walk { given: Vec::new(), count: 0, names, say }.expr(e)
+    Walk { given: Vec::new(), count: 0, names, say, unsure: Vec::new() }.expr(e)
 }
 
 /// Whether a value is a LAMBDA, as far as its formula says.
@@ -353,6 +367,8 @@ struct Walk<'a> {
     count: usize,
     names: Names<'a>,
     say: &'a mut dyn FnMut(String, Option<usize>, Option<usize>) -> String,
+    /// The names called that are given here, but not surely to a LAMBDA.
+    unsure: Vec<String>,
 }
 
 impl Walk<'_> {
@@ -368,7 +384,12 @@ impl Walk<'_> {
     /// `called` with the prefix is no function's name, whatever the value is.
     fn used(&mut self, used: String, called: Option<usize>) -> String {
         let own = |kind: &Kind| called.is_none() || kind.may_be_lambda() || name(&used).is_some();
-        let of = self.own(&used).filter(|(.., kind)| own(kind)).map(|(_, number, _)| *number);
+        let given = self.own(&used).filter(|(.., kind)| own(kind));
+        let unsure = called.is_some() && given.is_some_and(|(.., kind)| !matches!(kind, Kind::Lambda(_)));
+        let of = given.map(|(_, number, _)| *number);
+        if unsure {
+            self.unsure.push(used.clone());
+        }
         (self.say)(used, of, called)
     }
 

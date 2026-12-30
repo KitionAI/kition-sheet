@@ -332,3 +332,26 @@ fn merge_destination_lets_a_block_move_with_the_value_its_own_merge_covers() {
     assert_eq!(["A1", "B1", "D1", "A3", "C3", "D3"].map(|c| text(&s, c)), ["Name", "Quantity", "Total", "", "Heading", ""]);
     assert_eq!(sheet(&s).merges, ["A1:B1", "C3:D3"].map(|r| RangeRef::parse(r).unwrap()));
 }
+
+#[test]
+fn merge_destination_takes_formats_over_a_value_it_covered_before() {
+    let mut s = session();
+    set(&mut s, "A1", "Name");
+    run(&mut s, "cell.merge", json!({"range":"A1:B1"}));
+    set(&mut s, "B1", "Quantity");
+    run(&mut s, "format.bold", json!({"range":"C1:D1"}));
+    run(&mut s, "edit.copy", json!({"range":"C1:D1"}));
+    run(&mut s, "edit.pasteSpecial", json!({"at":"A1","what":"formats"}));
+    let wb = &s.doc().unwrap().wb;
+    assert!(wb.styles.get(sheet(&s).style_id(CellRef::parse("A1").unwrap())).font.bold);
+    assert_eq!(["A1", "B1"].map(|c| text(&s, c)), ["Name", "Quantity"]);
+    assert_eq!(sheet(&s).merges, [RangeRef::parse("A1:B1").unwrap()]);
+    // The formats of a merged area bring it along, and it would hide a value that shows now.
+    set(&mut s, "A5", "Left");
+    set(&mut s, "B5", "Right");
+    run(&mut s, "edit.copy", json!({"range":"A1:B1"}));
+    let error = s.execute("edit.pasteSpecial", json!({"at":"A5","what":"formats"})).unwrap_err().to_string();
+    assert!(error.contains("A5:B5"), "{error}");
+    assert_eq!(["A5", "B5"].map(|c| text(&s, c)), ["Left", "Right"]);
+    assert_eq!(sheet(&s).merges, [RangeRef::parse("A1:B1").unwrap()]);
+}

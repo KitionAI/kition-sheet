@@ -410,6 +410,8 @@ fn do_sort(s: &mut Session, body: RangeRef, keys: Vec<SortKey>, by_cols: bool, c
         // An array moves as a rectangle. Its lines must keep their order and spacing,
         // and a sort cutting through it must leave every intersecting line in place.
         let index = |at: CellRef| if by_cols { at.col - body.start.col } else { at.row - body.start.row };
+        // Neither a part of an array nor the cell it is entered in may come to be in a table by a sort.
+        let in_table = |r: RangeRef| sh.tables.iter().any(|t| t.range.intersects(&r));
         for array in sh.cells.iter().filter_map(|(_, cell)| cell.formula.as_ref()?.array) {
             let Some(part) = array.intersection(&body) else { continue };
             let mut delta = None;
@@ -420,6 +422,14 @@ fn do_sort(s: &mut Session, body: RangeRef, keys: Vec<SortKey>, by_cols: bool, c
                     return Err(EngineError::Other("You can't change part of an array.".into()));
                 }
                 delta = Some(shift);
+            }
+            // Nor does it go into a table, which takes none (`table.insert`).
+            let shift = delta.unwrap_or(0);
+            let (rows, cols) = if by_cols { (0, shift) } else { (shift, 0) };
+            let lands = RangeRef::new(array.start.offset_clamped(rows, cols), array.end.offset_clamped(rows, cols));
+            let enters = |was: RangeRef, now: RangeRef| !in_table(was) && in_table(now);
+            if shift != 0 && !array.is_single() && (enters(array, lands) || enters(RangeRef::cell(array.start), RangeRef::cell(lands.start))) {
+                return Err(EngineError::Other("Multi-cell array formulas aren't allowed in tables.".into()));
             }
         }
         // Move whole lines (cells with formulas adjusted for relative references). As Excel, a

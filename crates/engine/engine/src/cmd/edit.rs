@@ -1284,14 +1284,16 @@ fn select_pasted(cx: &mut Ctx<'_>, sheet: usize, area: RangeRef) {
 
 /// Check the remaining destination merges before adding any carried by a full copy and
 /// committing the edit. Only check pasted cells, as a paste can skip blanks and a text
-/// paste can have ragged rows. A formula may not have a calculated value yet. `came`: the merges
-/// a moved block has already brought there, which cover what they covered before.
-fn check_merged_paste(cx: &Ctx<'_>, index: usize, area: RangeRef, came: &[RangeRef]) -> Result<()> {
+/// paste can have ragged rows. A formula may not have a calculated value yet. `covering`: the
+/// merges that covered their values already, those a moved block brought with it or, where only
+/// formats are pasted, those there before.
+fn check_merged_paste(cx: &Ctx<'_>, index: usize, area: RangeRef, covering: &[RangeRef]) -> Result<()> {
     let sheet = cx.wb.sheet(index).ok_or(EngineError::NoDocument)?;
-    for merged in sheet.merges.iter().filter(|merged| !came.contains(merged)) {
+    let covered = |at: CellRef| covering.iter().any(|merged| merged.contains(at) && at != merged.start);
+    for merged in &sheet.merges {
         let Some(part) = merged.intersection(&area) else { continue };
         for (at, cell) in sheet.cells.iter_range(part) {
-            if at == merged.start || (cell.formula.is_none() && cell.value.is_empty()) || !cx.changed.contains(&(index, at)) {
+            if at == merged.start || (cell.formula.is_none() && cell.value.is_empty()) || !cx.changed.contains(&(index, at)) || covered(at) {
                 continue;
             }
             return Err(EngineError::Other(format!(
@@ -1543,6 +1545,10 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool, came: &[RangeRef]) ->
         return Err(EngineError::Other("Paste Link needs a destination outside the cut cells.".into()));
     }
     let cut_move = cut && !link;
+    let covering = match s.doc()?.wb.sheet(dest_sheet) {
+        Some(sheet) if what == What::Formats => sheet.merges.clone(),
+        _ => came.to_vec(),
+    };
     let src_wb = clip.wb.clone();
     let Some(src_sheet) = src_wb.sheet(clip.sheet) else { return Err(EngineError::Other("The copied sheet no longer exists.".into())) };
     let src_sheet_name = src_sheet.name.clone();
@@ -1836,7 +1842,7 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool, came: &[RangeRef]) ->
             }
         }
         if !matches!(what, What::Comments | What::Validation | What::ColumnWidths) {
-            check_merged_paste(cx, dest_sheet, area, came)?;
+            check_merged_paste(cx, dest_sheet, area, &covering)?;
         }
         if !carried.is_empty() {
             cx.sheet_mut(dest_sheet)?.merges.extend(carried);

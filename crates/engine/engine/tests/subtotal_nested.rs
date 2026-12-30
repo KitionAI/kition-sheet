@@ -39,3 +39,33 @@ fn nested_calls_and_quoted_text_are_different() {
         assert_eq!(value(&mut s, "C1"), want, "{formula}");
     }
 }
+
+#[test]
+fn a_function_a_formula_names_itself_is_no_total() {
+    let mut s = Session::new();
+    s.new_workbook();
+    s.execute(
+        "range.setValues",
+        json!({"range":"A1","values":[["=LET(subtotal,LAMBDA(qty,price,qty*price),subtotal(2,5))"],[20],["=LET(part,SUBTOTAL(9,A2),part)"]]}),
+    )
+    .unwrap();
+    assert_eq!(value(&mut s, "A1"), 10.0);
+    for (formula, want) in [("SUBTOTAL(109,A1:A3)", 30.0), ("SUBTOTAL(9,A1:A3)", 30.0), ("SUM(A1:A3)", 50.0)] {
+        s.execute("cell.set", json!({"cell":"C1","input":format!("={formula}")})).unwrap();
+        assert_eq!(value(&mut s, "C1"), want, "{formula}");
+    }
+}
+
+#[test]
+fn a_function_a_formula_may_call_is_a_total() {
+    let mut s = Session::new();
+    s.new_workbook();
+    // The name is a number the first time, so the function is called, and a LAMBDA the second.
+    s.execute("range.setValues", json!({"range":"A1","values":[[10],["=LET(part,LAMBDA(subtotal,SUBTOTAL(9,A1)),part(0)+part(LAMBDA(x,y,0)))"]]}))
+        .unwrap();
+    assert_eq!(value(&mut s, "A2"), 10.0);
+    for (formula, want) in [("SUBTOTAL(9,A1:A2)", 10.0), ("SUBTOTAL(109,A1:A2)", 10.0), ("SUM(A1:A2)", 20.0)] {
+        s.execute("cell.set", json!({"cell":"C1","input":format!("={formula}")})).unwrap();
+        assert_eq!(value(&mut s, "C1"), want, "{formula}");
+    }
+}
