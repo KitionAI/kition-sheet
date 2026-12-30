@@ -9,6 +9,9 @@
   in the order asked for stay as they are: the answer has `changed: false`, and there is no step to undo.
 - `data.subtotal` checks `groupBy` and `columns` before it inserts a row: they are columns of the range, and the column it
   groups by is not totalled. `data.hideDetail` and `data.showDetail` refuse lines that are in no group.
+- A key of `data.sort` takes no other members than its own: `desc` or `direction` is refused by name, with the way to sort
+  downwards, `"order": "desc"`. `data.subtotal` with `header: false` totals the first row too, and is refused, naming the
+  sheet and the cells, where there is no data to total.
 - `drawing.insert` given a table names the way to make one: `range.setValues`, then `table.insert`.
 - The command descriptions say where a new sheet is worked on: by the later steps of the same call, and by the next call
   with `target: {"id": "sheet:2"}`. That of `format.set` writes an alignment as the `align` that a style has.

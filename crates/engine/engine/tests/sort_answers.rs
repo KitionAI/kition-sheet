@@ -86,6 +86,24 @@ fn a_key_is_a_column_by_its_letter_or_a_row_by_its_number() {
 }
 
 #[test]
+fn a_key_has_no_other_members_than_its_own() {
+    let mut s = book();
+    let desc = r#""desc" for descending"#;
+    for (name, value) in [("desc", json!(true)), ("direction", json!("desc")), ("descending", json!(true)), ("dir", Json::Null)] {
+        let key = json!({"column": "B", name: value});
+        let rows = json!({"range": "Data!A13:B17", "header": true, "keys": [{"column": "A"}, key]});
+        refused(&mut s, "data.sort", rows, &["data.sort", &format!("no `{name}`"), desc, r#"{"column": "B", "order": "desc"}"#]);
+        let key = json!({"row": 14, name: value});
+        let columns = json!({"range": "Data!A14:B17", "header": false, "orientation": "columns", "keys": [key]});
+        refused(&mut s, "data.sort", columns, &[&format!("no `{name}`"), desc, r#"{"row": 2, "order": "desc"}"#]);
+    }
+    // Every member it has.
+    let key = json!({"column": "A", "order": "desc", "by": "values", "customList": ["b", "c", "a", "d"]});
+    s.execute("data.sort", json!({"range": "Data!A13:B17", "header": true, "keys": [key]})).unwrap();
+    assert_eq!(names(&mut s), ["d", "a", "c", "b"]);
+}
+
+#[test]
 fn a_sort_where_nothing_is_says_which_cells_are_empty() {
     let mut s = book();
     let by = |range: &str, column: &str| json!({"range": range, "header": true, "keys": [{"column": column, "order": "desc"}]});

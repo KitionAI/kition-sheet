@@ -1,6 +1,6 @@
 //! Subtotals and the outline's groups say what they did: a column that is not one of the range, or
-//! the group's own, is refused before a row is inserted, and lines in no group have no detail to
-//! hide or show.
+//! the group's own, is refused before a row is inserted, as is a range without data, and lines in no
+//! group have no detail to hide or show.
 
 use kition_sheet_engine::Session;
 use serde_json::{Value as Json, json};
@@ -48,6 +48,45 @@ fn a_subtotal_checks_every_column_before_it_inserts_a_row() {
     let mut s = book();
     assert_eq!(s.execute("data.subtotal", json!({"range": "B1:D4"})).unwrap(), json!({"groups": 2}));
     assert_eq!(["B4", "C4", "D4"].map(|cell| input(&mut s, cell)), [json!("North Total"), json!(""), json!("=SUBTOTAL(9,D2:D3)")]);
+}
+
+#[test]
+fn a_subtotal_without_a_header_counts_the_first_row() {
+    let mut s = Session::new();
+    s.new_workbook();
+    s.execute("range.setValues", json!({"range": "B2:C4", "values": [["North", 1], ["North", 2], ["South", 3]]})).unwrap();
+    refused(&mut s, "data.subtotal", json!({"range": "B2:C4", "header": "no"}), &["`header` is true or false"]);
+    assert_eq!(s.execute("data.subtotal", json!({"range": "B2:C4", "header": false})).unwrap(), json!({"groups": 2}));
+    let cells = |s: &mut Session| ["B4", "C4", "B6", "C6", "B7", "C7"].map(|cell| input(s, cell));
+    let totals = ["North Total", "=SUBTOTAL(9,C2:C3)", "South Total", "=SUBTOTAL(9,C5)", "Grand Total", "=SUBTOTAL(9,C2:C6)"];
+    assert_eq!(cells(&mut s), totals.map(|text| json!(text)));
+    // One row is data enough.
+    let mut s = Session::new();
+    s.new_workbook();
+    s.execute("range.setValues", json!({"range": "A1:B1", "values": [["North", 0]]})).unwrap();
+    assert_eq!(s.execute("data.subtotal", json!({"range": "A1:B1", "header": false})).unwrap(), json!({"groups": 1}));
+    assert_eq!(["A2", "A3", "B3"].map(|cell| input(&mut s, cell)), ["North Total", "Grand Total", "=SUBTOTAL(9,B1:B2)"].map(|text| json!(text)));
+}
+
+#[test]
+fn a_subtotal_where_no_data_is_says_which_cells_are_empty() {
+    let mut s = book();
+    s.execute("sheet.insert", json!({"name": "My notes"})).unwrap();
+    let nothing = "nothing to subtotal";
+    // The data is on the other sheet.
+    refused(
+        &mut s,
+        "data.subtotal",
+        json!({"range": "B1:D4", "groupBy": "B", "columns": ["C"]}),
+        &["data.subtotal", nothing, "'My notes'!B2:D4 is empty"],
+    );
+    refused(&mut s, "data.subtotal", json!({"range": "B1:D4", "header": false}), &[nothing, "'My notes'!B1:D4 is empty"]);
+    refused(&mut s, "data.subtotal", json!({}), &[nothing, "'My notes'!A1 is empty"]);
+    // A header alone, and one with empty rows under it, which a format does not fill.
+    refused(&mut s, "data.subtotal", json!({"range": "Sheet1!B1:D1"}), &[nothing, "Sheet1!B1:D1 is a header"]);
+    s.execute("range.setValues", json!({"range": "B1:D1", "values": [["Region", "Q1", "Q2"]]})).unwrap();
+    s.execute("format.set", json!({"range": "B2:D4", "style": {"font": {"bold": true}}})).unwrap();
+    refused(&mut s, "data.subtotal", json!({"range": "B1:D4"}), &[nothing, "'My notes'!B2:D4 is empty"]);
 }
 
 #[test]

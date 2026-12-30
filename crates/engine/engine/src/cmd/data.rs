@@ -189,6 +189,16 @@ pub const FIRST_KEY: &str = "first";
 /// One of `data.sort`'s keys: a column by its letter, or a row by its number when the columns are
 /// sorted. It may be outside the range.
 fn key_param(k: &Json, by_cols: bool) -> Result<SortKey> {
+    let example = if by_cols { r#"{"row": 2, "order": "desc"}"# } else { r#"{"column": "B", "order": "desc"}"# };
+    if let Some(other) = k.as_object().and_then(|k| k.keys().find(|name| !["column", "row", "order", "by", "customList"].contains(&name.as_str()))) {
+        let line = if by_cols { "row" } else { "column" };
+        return Err(bad(
+            "data.sort",
+            format!(
+                r#"a sort key has no `{other}`: it has `{line}`, `order` ("asc", or "desc" for descending), `by` and `customList`, such as {example}"#
+            ),
+        ));
+    }
     let given = |name: &str| k.get(name).filter(|v| !v.is_null());
     let line = match (given("column"), given("row")) {
         (Some(Json::String(column)), None) if !by_cols => kition_sheet_core::letters_to_col(column.trim_start_matches('$')),
@@ -199,9 +209,9 @@ fn key_param(k: &Json, by_cols: bool) -> Result<SortKey> {
     };
     let line = line.ok_or_else(|| {
         let form = if by_cols {
-            r#"with `orientation: "columns"` a sort key names a row by its number from 1 to 1048576, such as {"row": 2, "order": "desc"}"#
+            format!(r#"with `orientation: "columns"` a sort key names a row by its number from 1 to 1048576, such as {example}"#)
         } else {
-            r#"a sort key names a column by its letter, such as {"column": "B", "order": "desc"} (to sort columns by a row, give `orientation: "columns"`)"#
+            format!(r#"a sort key names a column by its letter, such as {example} (to sort columns by a row, give `orientation: "columns"`)"#)
         };
         bad("data.sort", format!("{form}, got {k}"))
     })?;
@@ -271,21 +281,32 @@ pub fn sort_body(wb: &Workbook, sh: &Sheet, r: RangeRef, header: Option<bool>, b
     }
 }
 
+/// The refusal of a command that found no data in the cells it was given: the data is on another
+/// sheet or in other cells, so it names those it looked at.
+fn nothing_to(act: &str, sh: &Sheet, r: RangeRef, why: &str) -> EngineError {
+    let place = format!("{}!{}", crate::formula::printer::quote_sheet(&sh.name), r.a1());
+    bad("", format!("there is nothing to {act}: {place} {why}. Give the cells of the data with their sheet, such as \"Data!A1:C9\""))
+}
+
+/// Whether a cell of the range holds a value or a formula: a zero does, a format alone does not.
+fn has_data(sh: &Sheet, r: RangeRef) -> bool {
+    sh.cells.iter_range(r).any(|(_, cell)| cell.formula.is_some() || !cell.value.is_empty())
+}
+
 /// Refuses a sort by values that has none to go by: cells with nothing in them at all, and a key
 /// with nothing in it in the lines to sort. The data is on another sheet or in another column then,
 /// so the refusal says which cells were looked at. A colour is no value: a sort by colours goes on.
 fn has_values(sh: &Sheet, body: RangeRef, keys: &[SortKey], by_cols: bool) -> Result<()> {
-    let filled = |r: RangeRef| sh.cells.iter_range(r).any(|(_, cell)| cell.formula.is_some() || !cell.value.is_empty());
     let by_values: Vec<&SortKey> = keys.iter().filter(|k| k.by == "values").collect();
     // What a sort takes along with the cells is something to sort as well.
     let mut carried = sh.comments.keys().chain(sh.hyperlinks.keys()).chain(sh.cell_pictures.keys()).copied();
     let mut anchors = sh.images.iter().map(|o| o.anchor).chain(sh.charts.iter().map(|o| o.anchor)).chain(sh.shapes.iter().map(|o| o.anchor));
-    if by_values.len() == keys.len() && !filled(body) && !carried.any(|at| body.contains(at)) && !anchors.any(|anchor| body.contains(anchor.cell)) {
-        let place = format!("{}!{}", crate::formula::printer::quote_sheet(&sh.name), body.a1());
-        return Err(bad(
-            "",
-            format!("there is nothing to sort: {place} is empty. Give the cells of the data with their sheet, such as \"Data!A1:C9\""),
-        ));
+    if by_values.len() == keys.len()
+        && !has_data(sh, body)
+        && !carried.any(|at| body.contains(at))
+        && !anchors.any(|anchor| body.contains(anchor.cell))
+    {
+        return Err(nothing_to("sort", sh, body, "is empty"));
     }
     let cells = |k: &SortKey| {
         if by_cols {
@@ -294,7 +315,7 @@ fn has_values(sh: &Sheet, body: RangeRef, keys: &[SortKey], by_cols: bool) -> Re
             RangeRef::new(CellRef::new(body.start.row, k.line), CellRef::new(body.end.row, k.line))
         }
     };
-    let Some(empty) = by_values.into_iter().find(|k| !filled(cells(k))) else { return Ok(()) };
+    let Some(empty) = by_values.into_iter().find(|k| !has_data(sh, cells(k))) else { return Ok(()) };
     let letters = kition_sheet_core::col_to_letters;
     let (key, lines) = if by_cols {
         (format!("row {}", empty.line + 1), format!("columns {} to {}", letters(body.start.col), letters(body.end.col)))
@@ -2017,6 +2038,16 @@ fn subtotal(s: &mut Session, p: &Json) -> Result<Json> {
         return Err(bad("data.subtotal", "`sheet` names a sheet other than the active one: give its data as `range` too (\"A1:D20\")"));
     }
     let r = data_range(s, p)?;
+    // The rows of data: those under the header, or all of them.
+    let first = r.start.row + u32::from(given_bool("data.subtotal", p, "header")?.unwrap_or(true));
+    let sh = s.doc()?.wb.sheet(sheet).ok_or(EngineError::NoDocument)?;
+    if first > r.end.row && has_data(sh, r) {
+        return Err(nothing_to("subtotal", sh, r, "is a header with no rows under it"));
+    }
+    let rows = RangeRef::new(CellRef::new(first.min(r.end.row), r.start.col), r.end);
+    if !has_data(sh, rows) {
+        return Err(nothing_to("subtotal", sh, rows, "is empty"));
+    }
     let (group_col, cols) = subtotal_columns(p, r)?;
     let func = word_param(
         "data.subtotal",
@@ -2041,12 +2072,10 @@ fn subtotal(s: &mut Session, p: &Json) -> Result<Json> {
         "product" => "Product",
         _ => "Total",
     };
-    // Group boundaries (header in the first row).
-    let d = s.doc()?;
-    let sh = d.wb.sheet(sheet).ok_or(EngineError::NoDocument)?;
+    // Group boundaries.
     let mut groups: Vec<(u32, u32, String)> = Vec::new();
-    let mut start = r.start.row + 1;
-    for row in r.start.row + 1..=r.end.row + 1 {
+    let mut start = first;
+    for row in first..=r.end.row + 1 {
         let cur = sh.value(CellRef::new(row, group_col)).display();
         let prev = sh.value(CellRef::new(start, group_col)).display();
         if row > r.end.row || cur != prev {
@@ -2082,7 +2111,7 @@ fn subtotal(s: &mut Session, p: &Json) -> Result<Json> {
     s.execute("row.insert", json!({"rows": format!("{}:{}", last + 1, last + 1), "sheet": sheet}))?;
     s.execute("cell.set", json!({"cell": lbl, "input": format!("Grand {label}"), "sheet": sheet}))?;
     for c in &cols {
-        let range = RangeRef::new(CellRef::new(r.start.row + 1, *c), CellRef::new(last - 1, *c)).a1();
+        let range = RangeRef::new(CellRef::new(first, *c), CellRef::new(last - 1, *c)).a1();
         s.execute("cell.set", json!({"cell": CellRef::new(last, *c).a1(), "input": format!("=SUBTOTAL({code},{range})"), "sheet": sheet}))?;
     }
     Ok(json!({"groups": inserted}))

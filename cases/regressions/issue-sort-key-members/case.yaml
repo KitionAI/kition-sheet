@@ -1,0 +1,18 @@
+format: 1
+id: regressions/issue-sort-key-members
+feature: sheet.data.sort-filter
+intent: >-
+  A sort key has a column or a row, an order, by and customList. A key of data.sort with another
+  member, such as desc or direction, is refused by the name of that member, with the way to sort
+  downwards (order: desc), and nothing is sorted.
+layer: gate
+dimension: data-safety
+source: { kind: synthetic, from: crates/engine/engine/tests/sort_answers.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: sort_answers, filter: a_key_has_no_other_members_than_its_own }
+  - cargo-test: { package: kition-sheet-kit, test: agent_forms, filter: an_agents_sort_key_with_a_member_it_does_not_have_is_refused }
+expected:
+  - { actual: out:cargo-test, compare: exit, value: 0 }
+since: "2026-12-29"
+timeout_s: 180

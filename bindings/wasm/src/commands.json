@@ -1258,11 +1258,11 @@
     "type": "array",
     "items": {
      "type": "object",
-     "additionalProperties": true,
+     "additionalProperties": false,
      "properties": {
       "column": { "type": "string", "description": "the column by its letter, such as \"B\"" },
       "row": { "type": "integer", "description": "with orientation columns, instead of column: the row by its number, from 1" },
-      "order": { "type": "string", "enum": ["asc", "desc"] },
+      "order": { "type": "string", "enum": ["asc", "desc"], "description": "asc (default), or desc for descending" },
       "by": { "type": "string", "enum": ["values", "cellColor", "fontColor"] },
       "customList": { "type": "array", "items": { "type": "string" } }
      }
@@ -1304,7 +1304,7 @@
   }
  },
  "data.subtotal": {
-  "description": "Inserts subtotal rows into a sorted list at each change in the groupBy column, summarising the given columns with a function. The groupBy column and the columns to total are columns of the range, by their letters, and the groupBy column is not totalled.",
+  "description": "Inserts subtotal rows into a sorted list at each change in the groupBy column, summarising the given columns with a function. The groupBy column and the columns to total are columns of the range, by their letters, and the groupBy column is not totalled. The first row of the range is its header; with header: false it is data too.",
   "params": {
    "function": {
     "type": "string"

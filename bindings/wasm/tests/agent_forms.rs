@@ -71,3 +71,22 @@ fn an_agents_sort_names_its_column_by_letter_or_leaves_the_keys_out() {
     assert_eq!(first("rows").0, json!({ "sorted": "B2:C4", "changed": false }));
     assert_eq!(first("columns"), (json!({ "sorted": "B2:C4" }), [json!("3"), json!("a"), json!("1")]));
 }
+
+/// An agent's sort key with a member it does not have is refused by the name of the member, before
+/// anything runs: `desc` beside the column would otherwise sort upwards and say it had sorted.
+#[test]
+fn an_agents_sort_key_with_a_member_it_does_not_have_is_refused() {
+    let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
+    doc.execute("range.setValues", json!({ "range": "A1:A3", "values": [[1], [2], [3]] })).unwrap();
+    let agent = Origin::agent("agent:test");
+    let before = doc.inspect().unwrap();
+    for member in ["desc", "direction"] {
+        let params = json!({ "range": "A1:A3", "header": false, "keys": [{ "column": "A", member: "desc" }] });
+        let error = doc.execute_as("data.sort", params, &agent).unwrap_err();
+        assert!(error.contains(&format!("`keys[0].{member}`")) && error.contains("order"), "{error}");
+    }
+    assert_eq!(doc.inspect().unwrap(), before, "a refused step changed the workbook");
+    let params = json!({ "range": "A1:A3", "header": false, "keys": [{ "column": "A", "order": "desc" }] });
+    doc.execute_as("data.sort", params, &agent).unwrap();
+    assert_eq!(doc.execute("cell.get", json!({ "cell": "A1" })).unwrap()["input"], json!("3"));
+}

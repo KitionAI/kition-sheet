@@ -1,0 +1,18 @@
+format: 1
+id: regressions/issue-subtotal-data-rows
+feature: sheet.data.tools
+intent: >-
+  data.subtotal totals the rows of data it is given. With header: false the first row of the
+  range is one of them, in its group and in the grand total. A range with no data, empty or a
+  header alone, is refused before a row is inserted, naming its sheet and cells.
+layer: gate
+dimension: data-safety
+source: { kind: synthetic, from: crates/engine/engine/tests/outline_answers.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: outline_answers, filter: a_subtotal_without_a_header_counts_the_first_row }
+  - cargo-test: { package: kition-sheet-engine, test: outline_answers, filter: a_subtotal_where_no_data_is_says_which_cells_are_empty }
+expected:
+  - { actual: out:cargo-test, compare: exit, value: 0 }
+since: "2026-12-29"
+timeout_s: 180

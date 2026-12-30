@@ -200,13 +200,13 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `y` number
 - `drawing.describe` (reads): Answers the sheet's drawing objects (shapes, text boxes, charts, ink, groups) with ids, geometry, fill, stroke, effects and text; default: the selected object or every shape. A shape's members are what the sheet stores for it, in the shared drawing types' JSON (colour transform amounts as fractions, lengths in points, angles in degrees).
   - `ids` array
-- `drawing.insert` (writes): Inserts a drawing object (shape, text box, chart or picture) with geometry, a frame in sheet points, placement, fill, stroke and text; answers its id.
+- `drawing.insert` (writes): Inserts a drawing object (shape, text box, chart or picture) with geometry, a frame in sheet points, placement, fill, stroke and text; answers its id. An agent gives no `table`: table.insert {range}, once range.setValues {range, values} has written its cells: a table on a sheet is made of cells.
   - `chart` object, kind chart: the chart as drawing.describe writes one, {kind, grouping?, title?, legend?, labels?, axes?}; its categories and series are the cells of `range`, so any given must be what those cells hold
   - `effects` json, read by the command beside its listed parameters
   - `fill` json
   - `frame` object, {x, y, width, height, rotation?, flipH?, flipV?} (sheet points; rotation in degrees, clockwise); sheet points; rotation in degrees, clockwise
   - `geometry` object, {preset, adjust?}
-  - `kind` string, one of `shape` | `textBox` | `chart` | `picture`
+  - `kind` string, one of `shape` | `textBox` | `chart` | `picture`, default: shape; a table on a sheet is made of cells: write them with range.setValues, then table.insert {range}
   - `picture` object, kind picture: an image file to insert (`path`) or a picture the workbook holds, as drawing.describe writes it (`media`); one of them
   - `placement` object, {kind: cell, mode?}
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection
@@ -397,11 +397,11 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 ### Home > Cells > Format
 
-- `format.set` (writes): Merges a partial Style object (font, fill, borders, alignment, number format, protection) into every cell of a range, with border presets (edges) and Merge Cells (merge) in the same step: the Format Cells dialog. Colours are colour objects ({"rgb": "#C00000"}, {"theme": "accent1", "mods": [{"kind": "luminanceMultiply", "amount": 0.75}]}, {"auto": true}), as cell.get reads them; fill: {"color": {"rgb": "#DDEBF7"}} is a solid fill. Run from a menu without any of them, it opens the dialog. An agent gives no `edges`: give the borders in `style.borders` ({top, bottom, left, right}, each {style, color}). An agent gives no `merge`: merge with cell.merge {range} and unmerge with cell.unmerge {range}.
+- `format.set` (writes): Merges a partial Style object (font, fill, borders, number format, protection, and alignment as style.align) into every cell of a range, with border presets (edges) and Merge Cells (merge) in the same step: the Format Cells dialog. Colours are colour objects ({"rgb": "#C00000"}, {"theme": "accent1", "mods": [{"kind": "luminanceMultiply", "amount": 0.75}]}, {"auto": true}), as cell.get reads them; fill: {"color": {"rgb": "#DDEBF7"}} is a solid fill. Run from a menu without any of them, it opens the dialog. An agent gives no `edges`: give the borders in `style.borders` ({top, bottom, left, right}, each {style, color}). An agent gives no `merge`: merge with cell.merge {range} and unmerge with cell.unmerge {range}.
   - `cell` string, read by the command beside its listed parameters
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection
   - `sheet` integer or string, read by the command beside its listed parameters
-  - `style` json, a partial Style, such as {font: {bold: true, color: {rgb: "#1F3864"}}, fill: {color: {rgb: "#DDEBF7"}}, borders: {bottom: {style: thin, color: {rgb: "#808080"}}}, numberFormat: "0.0%", protection: {locked: false}} (words in lower camel case: align {horizontal: center}, underline: double)
+  - `style` json, a partial Style, such as {font: {bold: true, color: {rgb: "#1F3864"}}, fill: {color: {rgb: "#DDEBF7"}}, borders: {bottom: {style: thin, color: {rgb: "#808080"}}}, numberFormat: "0.0%", protection: {locked: false}}; alignment is align, such as align: {horizontal: "center", vertical: "center", wrap: true} (words in lower camel case, such as underline: double)
 - `row.setHeight` (writes): Sets the height in points of rows given as a row span such as 2:5, one row such as 9, or a list such as 2:3,7 (default: the selection's rows).
   - `height` number, required, the height in points, 0 to 409.5; 0 hides the rows
   - `rows` string, rows: a span such as 2:5, one row such as 9, or a list such as 2:3,7; default: the selection's rows
@@ -497,7 +497,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection
   - `sheet` integer or string, read by the command beside its listed parameters
   - `shift` string, one of `right` | `down`, not `row`: use row.insert {range}; not `column`: use column.insert {range}
-- `sheet.insert` (writes): Adds a new worksheet, optionally named and placed before the sheet at a 0-based index.
+- `sheet.insert` (writes): Adds a new worksheet, optionally named and placed before the sheet at a 0-based index; answers its id. The later steps of the same sheet_run act on it, unless they or the run's target name a sheet. The next call does not start on it: name it there, target: {"id": "sheet:2"} with the id answered.
   - `before` integer, a position counted from 0 (the first is 0)
   - `name` string
 
@@ -700,9 +700,9 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 ### Data > Sort & Filter
 
-- `data.sort` (writes): Sorts a range by several keys, each a column with an order, by values or by cell or font colour, optionally by rows instead of columns.
+- `data.sort` (writes): Sorts a range by several keys, each a column with an order, by values or by cell or font colour; with orientation columns it sorts the columns, each key a row. Answers the range it sorted, with changed: false when the cells were in this order already. Sorting by values, a key with nothing in it in the rows to sort is refused.
   - `header` boolean
-  - `keys` object[], [{column: "B", order: asc|desc, by?: values|cellColor|fontColor, customList?: [..]}]; default for an agent: the range's first column (its first row when sorting columns), ascending
+  - `keys` object[], [{column: "B", order: asc|desc, by?: values|cellColor|fontColor, customList?: [..]}], or with orientation columns [{row: 2, order: asc|desc, …}]; a key may be outside the range; default for an agent: the range's first column (its first row when sorting columns), ascending
   - `matchCase` boolean
   - `orientation` string, one of `rows` | `columns`
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection
@@ -770,13 +770,13 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `cols` json, one of several alternative parameters
   - `rows` string, a row span such as 2:5 or Data!2:5; default: the selection's rows
   - `sheet` json
-- `data.hideDetail` (writes): Collapses a group of rows or columns in the outline.
+- `data.hideDetail` (writes): Collapses a group of rows or columns in the outline (data.group makes one); lines in no group are refused.
   - `cols` json, one of several alternative parameters
   - `rows` string, a row span such as 2:5 or Data!2:5; default: the selection's rows
-- `data.showDetail` (writes): Expands a collapsed group of rows or columns in the outline.
+- `data.showDetail` (writes): Expands a collapsed group of rows or columns in the outline; lines in no group are refused.
   - `cols` json, one of several alternative parameters
   - `rows` string, a row span such as 2:5 or Data!2:5; default: the selection's rows
-- `data.subtotal` (writes): Inserts subtotal rows into a sorted list at each change in the groupBy column, summarising the given columns with a function.
+- `data.subtotal` (writes): Inserts subtotal rows into a sorted list at each change in the groupBy column, summarising the given columns with a function. The groupBy column and the columns to total are columns of the range, by their letters, and the groupBy column is not totalled. The first row of the range is its header; with header: false it is data too.
   - `columns` string[]
   - `function` string
   - `groupBy` string, like A
