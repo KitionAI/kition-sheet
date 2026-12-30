@@ -1,5 +1,6 @@
 //! Writing worksheet parts and the parts they own (tables, comments, drawings, charts).
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 
@@ -1061,11 +1062,23 @@ fn validation_xml(v: &Validation, names: Names) -> String {
     s
 }
 
+/// The value of a custom filter: a file says that a text begins with, ends with or contains `value` by
+/// the wildcards about it.
+fn filter_value<'a>(op: &str, value: &'a str) -> Cow<'a, str> {
+    let literal = || value.replace('~', "~~").replace('*', "~*").replace('?', "~?");
+    match op.trim() {
+        "beginsWith" => format!("{}*", literal()).into(),
+        "endsWith" => format!("*{}", literal()).into(),
+        "contains" | "notContains" => format!("*{}*", literal()).into(),
+        _ => value.into(),
+    }
+}
+
 fn filter_operator(op: &str) -> &'static str {
     match op.trim() {
         "<" => " operator=\"lessThan\"",
         "<=" => " operator=\"lessThanOrEqual\"",
-        "<>" => " operator=\"notEqual\"",
+        "<>" | "notContains" => " operator=\"notEqual\"",
         ">=" => " operator=\"greaterThanOrEqual\"",
         ">" => " operator=\"greaterThan\"",
         _ => "",
@@ -1121,7 +1134,7 @@ fn autofilter_xml(af: &AutoFilter, out: &mut Out) -> String {
             FilterCriterion::Custom { a, b, and } => {
                 let _ = write!(s, "<customFilters{}>", if *and { " and=\"1\"" } else { "" });
                 for (op, v) in std::iter::once(a).chain(b.iter()) {
-                    let _ = write!(s, "<customFilter{} val=\"{}\"/>", filter_operator(op), esc_attr(v));
+                    let _ = write!(s, "<customFilter{} val=\"{}\"/>", filter_operator(op), esc_attr(&filter_value(op, v)));
                 }
                 s.push_str("</customFilters>");
             }
