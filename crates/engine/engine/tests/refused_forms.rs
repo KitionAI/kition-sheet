@@ -331,3 +331,28 @@ fn values_stay_in_the_range_named() {
         assert_eq!(s.execute("range.setValues", json!({"range": range, "values": values})).unwrap(), json!({"cells": cells}), "{range}");
     }
 }
+
+/// A table on a sheet is made of cells, not a drawing object: `drawing.insert` takes none, with or
+/// without a frame and whatever its `table` holds, and names the command that makes one.
+#[test]
+fn a_table_is_made_of_cells_and_never_drawn_as_a_shape() {
+    let mut s = session();
+    let frame = json!({"x": 20, "y": 20, "width": 200, "height": 100});
+    let tables = [None, Some(json!({"cells": [["Item", "Amount"], ["Pear", "3"]]})), Some(json!("Sales")), Some(Value::Null)];
+    for table in tables {
+        for framed in [false, true] {
+            let mut params = json!({"kind": "table"});
+            if framed {
+                params["frame"] = frame.clone();
+            }
+            if let Some(table) = &table {
+                params["table"] = table.clone();
+            }
+            refused(&mut s, "drawing.insert", params, "table.insert");
+        }
+    }
+    // Nor is one given without its kind made a plain shape.
+    refused(&mut s, "drawing.insert", json!({"frame": frame, "table": {"cells": [["Item"], ["Pear"]]}}), "table.insert");
+    assert_eq!(s.execute("drawing.describe", json!({})).unwrap()["objects"], json!([]));
+    s.execute("drawing.insert", json!({"frame": frame, "text": "Total"})).unwrap();
+}

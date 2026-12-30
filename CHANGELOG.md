@@ -4,6 +4,7 @@
 
 - A workbook can be read as soon as its editor is there. Its text is drawn with the fonts of the system, as wide
   as it will be, until the kit's own fonts are downloaded. It stayed blank for up to three seconds.
+- `drawing.insert` given a table names the way to make one: `range.setValues`, then `table.insert`.
 
 ## 0.2.2026122913
 

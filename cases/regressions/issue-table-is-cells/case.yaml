@@ -1,0 +1,19 @@
+format: 1
+id: regressions/issue-table-is-cells
+feature: sheet.drawing.objects
+intent: >-
+  A table on a sheet is made of cells. drawing.insert with a table, with its kind, its members or
+  both, is refused before anything is drawn, and names the way to make one: range.setValues, then
+  table.insert. An agent is told so by its first refusal, through the tools and in the editor.
+layer: gate
+dimension: function
+source: { kind: synthetic, from: crates/engine/engine/tests/refused_forms.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: refused_forms, filter: a_table_is_made_of_cells_and_never_drawn_as_a_shape }
+  - cargo-test: { package: kition-sheet-kit, test: agent_forms, filter: an_agent_that_draws_a_table_is_told_the_command_that_makes_one }
+  - cargo-test: { package: kition-sheet, test: closed_to_agents, filter: each_command_and_parameter_kept_for_a_person_is_refused_naming_the_kept_way }
+expected:
+  - { actual: out:cargo-test, compare: exit, value: 0 }
+since: "2026-12-29"
+timeout_s: 300

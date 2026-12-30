@@ -282,6 +282,9 @@ fn describe(s: &mut Session, p: &Json) -> Result<Json> {
     Ok(out)
 }
 
+/// Why `drawing.insert` takes no table: a sheet has its tables in its cells.
+const TABLE: &str = "a table on a sheet is made of cells: write them with range.setValues, then table.insert {range}";
+
 pub(crate) fn insert(s: &mut Session, p: &Json) -> Result<Json> {
     insert_at(s, p, None)
 }
@@ -296,6 +299,9 @@ pub(crate) fn insert_at(s: &mut Session, p: &Json, at: Option<CellRef>) -> Resul
         map.remove("sheet");
     }
     let p = &own;
+    if p.get("kind").and_then(Json::as_str) == Some("table") || p.get("table").is_some() {
+        return Err(fail("drawing.insert", DrawingError::unsupported("kind", TABLE)));
+    }
     let DrawingOp::Insert(o) = DrawingOp::parse("drawing.insert", p).map_err(|e| fail("drawing.insert", e))? else {
         return Err(bad("drawing.insert", "not an insert"));
     };
