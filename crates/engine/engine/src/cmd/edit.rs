@@ -1296,14 +1296,68 @@ fn check_merged_paste(cx: &Ctx<'_>, index: usize, area: RangeRef, covering: &[Ra
             if at == merged.start || (cell.formula.is_none() && cell.value.is_empty()) || !cx.changed.contains(&(index, at)) || covered(at) {
                 continue;
             }
-            return Err(EngineError::Other(format!(
-                "The merged cells {} would hide the value at {}. Unmerge them first or choose another destination.",
-                merged.a1(),
-                at.a1()
-            )));
+            return Err(would_hide(merged, at));
         }
     }
     Ok(())
+}
+
+fn would_hide(merged: &RangeRef, at: CellRef) -> EngineError {
+    EngineError::Other(format!(
+        "The merged cells {} would hide the value at {}. Unmerge them first or choose another destination.",
+        merged.a1(),
+        at.a1()
+    ))
+}
+
+/// Refuses merged areas that a paste brings (`landed`) over a value or a formula that a cell holds and the
+/// paste leaves there: under a blank that it skips, or past the last copied cell where it brings formats
+/// alone. What one of the merged areas there before it (`were`) covered already stays covered. Areas in
+/// `landed` that overlap each other, as a damaged file can have them, are not all looked under.
+fn hides_no_more(sheet: &kition_sheet_model::Sheet, landed: &[RangeRef], were: &[RangeRef]) -> Result<()> {
+    let Some(reach) = landed.iter().copied().reduce(|a, b| a.union(&b)) else { return Ok(()) };
+    let mut over = MergedOver::new(landed.iter());
+    let mut before = MergedOver::new(were.iter().filter(|m| m.intersects(&reach)));
+    for (at, _) in sheet.cells.iter_range(reach).filter(|(_, cell)| cell.formula.is_some() || !cell.value.is_empty()) {
+        if let Some(merged) = over.at(at).filter(|m| at != m.start)
+            && before.at(at).is_none_or(|m| at == m.start)
+            // A damaged file can have areas that overlap, which the lookup does not all see.
+            && !were.iter().any(|m| m.contains(at) && at != m.start)
+        {
+            return Err(would_hide(&merged, at));
+        }
+    }
+    Ok(())
+}
+
+/// Merged areas, asked for the one over a cell, with the cells coming row by row. No two of them overlap, so
+/// of those in the cell's row it is the one that starts last before the cell.
+struct MergedOver {
+    /// Those that start further down, the next one last.
+    waiting: Vec<RangeRef>,
+    /// Those reached, by their first column.
+    open: std::collections::BTreeMap<u32, RangeRef>,
+}
+
+impl MergedOver {
+    fn new<'a>(merges: impl Iterator<Item = &'a RangeRef>) -> Self {
+        let mut waiting: Vec<RangeRef> = merges.copied().collect();
+        waiting.sort_unstable_by_key(|m| std::cmp::Reverse(m.start.row));
+        Self { waiting, open: Default::default() }
+    }
+
+    fn at(&mut self, at: CellRef) -> Option<RangeRef> {
+        while let Some(m) = self.waiting.pop_if(|m| m.start.row <= at.row) {
+            self.open.insert(m.start.col, m);
+        }
+        loop {
+            let m = *self.open.range(..=at.col).next_back()?.1;
+            if m.end.row >= at.row {
+                return m.contains(at).then_some(m);
+            }
+            self.open.remove(&m.start.col);
+        }
+    }
 }
 
 fn paste_text(s: &mut Session, p: &Json, text: &str) -> Result<Json> {
@@ -1545,6 +1599,7 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool, came: &[RangeRef]) ->
         return Err(EngineError::Other("Paste Link needs a destination outside the cut cells.".into()));
     }
     let cut_move = cut && !link;
+    let there = s.doc()?.wb.clone();
     let covering = match s.doc()?.wb.sheet(dest_sheet) {
         Some(sheet) if what == What::Formats => sheet.merges.clone(),
         _ => came.to_vec(),
@@ -1838,6 +1893,7 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool, came: &[RangeRef]) ->
             if what == What::All && !link && !skip_blanks && op == "none" {
                 carried = landed;
             } else {
+                hides_no_more(sh, &landed, there.sheet(dest_sheet).map_or(&[], |sheet| &sheet.merges))?;
                 sh.merges.extend(landed);
             }
         }

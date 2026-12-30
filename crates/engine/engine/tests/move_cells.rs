@@ -333,6 +333,72 @@ fn merge_destination_lets_a_block_move_with_the_value_its_own_merge_covers() {
     assert_eq!(sheet(&s).merges, ["A1:B1", "C3:D3"].map(|r| RangeRef::parse(r).unwrap()));
 }
 
+/// A merge that a paste brings lands on every cell it covers, also on those that the paste does not write.
+#[test]
+fn brought_merge_does_not_hide_the_value_beside_a_skipped_blank() {
+    for command in ["edit.copy", "edit.cut"] {
+        let mut s = session();
+        set(&mut s, "A1", "100");
+        set(&mut s, "D1", "900");
+        run(&mut s, "cell.merge", json!({"range":"A1:B1"}));
+        run(&mut s, command, json!({"range":"A1:B1"}));
+        let error = s.execute("edit.pasteSpecial", json!({"at":"C1","what":"all","skipBlanks":true})).unwrap_err().to_string();
+        assert!(error.contains("C1:D1 would hide the value at D1"), "{command}: {error}");
+        assert_eq!(["A1", "C1", "D1"].map(|c| text(&s, c)), ["100", "", "900"], "{command}");
+        assert_eq!(sheet(&s).merges, [RangeRef::parse("A1:B1").unwrap()], "{command}");
+        // What was copied still goes where nothing is.
+        run(&mut s, "edit.pasteSpecial", json!({"at":"C3","what":"all","skipBlanks":true}));
+        assert_eq!(text(&s, "C3"), "100", "{command}");
+        assert!(sheet(&s).merges.contains(&RangeRef::parse("C3:D3").unwrap()), "{command}");
+    }
+}
+
+#[test]
+fn brought_merge_does_not_hide_a_value_past_the_copied_cells() {
+    let mut s = session();
+    set(&mut s, "A1", "100");
+    run(&mut s, "cell.merge", json!({"range":"A1:B1"}));
+    run(&mut s, "sheet.insert", json!({"name":"Sheet2"}));
+    set(&mut s, "B5", "900");
+    run(&mut s, "cell.merge", json!({"range":"A8:B8"}));
+    // An imported workbook can hold a value under a merged area already.
+    set(&mut s, "B8", "800");
+    run(&mut s, "sheet.activate", json!({"sheet":"Sheet1"}));
+    run(&mut s, "edit.copy", json!({"range":"1:1"}));
+    run(&mut s, "sheet.activate", json!({"sheet":"Sheet2"}));
+    let error = s.execute("edit.pasteSpecial", json!({"at":"A5","what":"formats"})).unwrap_err().to_string();
+    assert!(error.contains("A5:B5 would hide the value at B5"), "{error}");
+    assert_eq!(text(&s, "B5"), "900");
+    assert_eq!(sheet(&s).merges, [RangeRef::parse("A8:B8").unwrap()]);
+    run(&mut s, "edit.pasteSpecial", json!({"at":"A8","what":"formats"}));
+    assert_eq!(text(&s, "B8"), "800", "covered before, and still there");
+    assert_eq!(sheet(&s).merges, [RangeRef::parse("A8:B8").unwrap()]);
+}
+
+/// Among many areas each one is told from the others: over a value beside it none of them lands.
+#[test]
+fn brought_merges_are_each_looked_at_where_they_land() {
+    let mut s = session();
+    // Three areas, one of them two rows high beside another; copied, they land from row 11 on.
+    for (cell, area) in [("A1", "A1:B2"), ("C1", "C1:D1"), ("C2", "C2:D2")] {
+        set(&mut s, cell, "1");
+        run(&mut s, "cell.merge", json!({"range":area}));
+    }
+    set(&mut s, "E11", "beside");
+    run(&mut s, "edit.copy", json!({"range":"A1:D2"}));
+    for (cell, area) in [("B12", "A11:B12"), ("D11", "C11:D11"), ("D12", "C12:D12")] {
+        set(&mut s, cell, "900");
+        let error = s.execute("edit.pasteSpecial", json!({"at":"A11","what":"all","skipBlanks":true})).unwrap_err().to_string();
+        assert!(error.contains(&format!("{area} would hide the value at {cell}")), "{error}");
+        assert_eq!((text(&s, cell), sheet(&s).merges.len()), ("900".to_string(), 3));
+        run(&mut s, "edit.clearContents", json!({"range":cell}));
+    }
+    // The upper-left cell of an area shows what it holds.
+    set(&mut s, "C12", "shown");
+    run(&mut s, "edit.pasteSpecial", json!({"at":"A11","what":"formats"}));
+    assert_eq!((["C12", "E11"].map(|c| text(&s, c)), sheet(&s).merges.len()), (["shown", "beside"].map(String::from), 6));
+}
+
 #[test]
 fn merge_destination_takes_formats_over_a_value_it_covered_before() {
     let mut s = session();

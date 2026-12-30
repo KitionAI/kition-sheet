@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A paste that skips blanks, or gives formats alone, and brings merged cells that do not overlap each other is refused where
+  they would newly hide a value or a formula that the paste leaves in its cell. The message names the merged cells and that
+  cell.
+
 ## 0.2.2026123020
 
 - Emoji and signs such as ➤ and ⚙ are drawn in a PDF as in the grid, where they were question marks. A character no font
