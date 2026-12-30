@@ -172,3 +172,102 @@ fn an_order_that_is_there_already_is_no_edit() {
         unchanged(&s, &sorted, &format!("{command} {params}"));
     }
 }
+
+/// A shape on cell A1 of a new workbook, `width` by `height` points, that follows its cells as `mode` says.
+fn with_shape(rows: Json, mode: &str, width: f64, height: f64) -> Session {
+    let mut s = Session::new();
+    s.new_workbook();
+    s.execute("range.setValues", json!({"range": "A1", "values": rows})).unwrap();
+    let frame = json!({"x": 0, "y": 0, "width": width, "height": height});
+    s.execute("drawing.insert", json!({"kind": "shape", "frame": frame, "placement": {"kind": "cell", "mode": mode}})).unwrap();
+    s
+}
+
+fn anchor(s: &Session) -> (String, f32, f32) {
+    let anchor = s.doc().unwrap().wb.active().unwrap().shapes[0].anchor;
+    (anchor.cell.a1(), anchor.width, anchor.height)
+}
+
+#[test]
+fn a_shape_goes_with_its_line_and_keeps_its_size() {
+    // Each shape reaches into the line that trades places with its own.
+    for mode in ["moveAndSize", "moveOnly"] {
+        let mut s = with_shape(json!([[2], [1], [3]]), mode, 40.0, 20.0);
+        let (_, width, height) = anchor(&s);
+        assert!(width > 0.0 && height > 0.0);
+        let by = |order: &str| json!({"range": "A1:A3", "header": false, "keys": [{"column": "A", "order": order}]});
+        s.execute("data.sort", by("asc")).unwrap();
+        assert_eq!(anchor(&s), ("A2".to_owned(), width, height), "{mode}");
+        s.execute("data.sort", by("desc")).unwrap();
+        assert_eq!(anchor(&s), ("A2".to_owned(), width, height), "{mode}: 3, 2, 1");
+        s.execute("data.sortAscending", json!({"range": "A1:A3", "column": "A"})).unwrap();
+        assert_eq!(anchor(&s), ("A2".to_owned(), width, height), "{mode}");
+        // Lines of other heights: the height is the shape's own, not that of the rows it lands on.
+        s.execute("row.setHeight", json!({"rows": "1:1", "height": 60})).unwrap();
+        let (_, width, height) = anchor(&s);
+        s.execute("data.sort", by("desc")).unwrap();
+        s.execute("data.sort", json!({"range": "A1:A2", "header": false, "keys": [{"column": "A"}]})).unwrap();
+        assert_eq!(anchor(&s), ("A1".to_owned(), width, height), "{mode}");
+
+        // Columns that trade places, under a shape that is wider than one.
+        let mut s = with_shape(json!([[2, 1]]), mode, 80.0, 10.0);
+        let (_, width, height) = anchor(&s);
+        s.execute("data.sort", json!({"range": "A1:B1", "header": false, "orientation": "columns", "keys": [{"row": 1}]})).unwrap();
+        assert_eq!(anchor(&s), ("B1".to_owned(), width, height), "{mode}");
+
+        // By a colour, in cells without a value.
+        let mut s = with_shape(json!([[null], [null]]), mode, 40.0, 20.0);
+        let (_, width, height) = anchor(&s);
+        for (cell, rgb) in [("A1", "#0000FF"), ("A2", "#FF0000")] {
+            s.execute("format.set", json!({"range": cell, "style": {"fill": {"color": {"rgb": rgb}}}})).unwrap();
+        }
+        s.execute("data.sort", json!({"range": "A1:A2", "header": false, "keys": [{"column": "A", "by": "cellColor", "order": "desc"}]})).unwrap();
+        assert_eq!(anchor(&s), ("A2".to_owned(), width, height), "{mode}");
+    }
+}
+
+#[test]
+fn an_object_pinned_to_its_place_is_nothing_to_sort() {
+    let by_b = json!({"range": "A1:A2", "header": false, "keys": [{"column": "B"}]});
+    let mut s = with_shape(json!([[null, 2], [null, 1]]), "absolute", 40.0, 20.0);
+    refused(&mut s, "data.sort", by_b.clone(), &["nothing to sort", "Sheet1!A1:A2 is empty"]);
+    // One that follows its cells goes with them.
+    let mut s = with_shape(json!([[null, 2], [null, 1]]), "moveOnly", 40.0, 20.0);
+    assert_eq!(s.execute("data.sort", by_b).unwrap(), json!({"sorted": "A1:A2"}));
+    assert_eq!(anchor(&s).0, "A2");
+}
+
+#[test]
+fn a_key_may_hold_the_results_of_a_formula() {
+    let mut s = Session::new();
+    s.new_workbook();
+    s.execute("range.setValues", json!({"range": "A2:A4", "values": [["a"], ["b"], ["c"]]})).unwrap();
+    s.execute("cell.set", json!({"cell": "Z1", "input": "=SEQUENCE(4)"})).unwrap();
+    let by_z = |range: &str| json!({"range": range, "header": false, "keys": [{"column": "Z", "order": "desc"}]});
+    // Z2:Z4 hold what the formula in Z1 fills in there, beside the range.
+    assert_eq!(s.execute("data.sort", by_z("A2:A4")).unwrap(), json!({"sorted": "A2:A4"}));
+    let column = |s: &mut Session, column: &str| {
+        [2, 3, 4].map(|row| s.execute("cell.get", json!({"cell": format!("{column}{row}")})).unwrap()["value"].clone())
+    };
+    assert_eq!(column(&mut s, "A"), ["c", "b", "a"].map(|name| json!(name)));
+    // Those results alone stay where the formula puts them, so there is nothing a sort could do.
+    refused(&mut s, "data.sort", by_z("Z2:Z4"), &["nothing to sort", "Sheet1!Z2:Z4", "results of a formula"]);
+    refused(&mut s, "data.sortDescending", json!({"range": "Z2:Z4", "column": "Z"}), &["data.sortDescending", "results of a formula"]);
+    // A formula that fills in nothing is no key.
+    s.execute("cell.set", json!({"cell": "Z1", "input": ""})).unwrap();
+    refused(&mut s, "data.sort", by_z("A2:A4"), &["column Z", "rows 2 to 4"]);
+}
+
+#[test]
+fn keys_are_a_list_or_the_dialogs_to_ask_for() {
+    let mut s = book();
+    for keys in [json!("first"), json!("B"), json!(0), json!(true)] {
+        refused(&mut s, "data.sort", json!({"range": "Data!A13:B17", "header": true, "keys": keys}), &["data.sort", "`keys` is a list"]);
+    }
+    // Without keys a person is asked for them.
+    let before = state(&s);
+    s.take_ui_requests();
+    s.execute("data.sort", json!({"range": "Data!A13:B17", "header": true})).unwrap();
+    assert!(matches!(s.take_ui_requests().as_slice(), [kition_sheet_engine::UiRequest::Dialog(name, _)] if name == "sort"));
+    unchanged(&s, &before, "asking for the dialog");
+}

@@ -140,13 +140,20 @@ const REQUIRED: &[(&str, &[&str])] = &[
 
 /// An agent's call with what it left out and the command would ask a person for in its dialog:
 /// `data.sort` without `keys` sorts by the range's first column (its first row when sorting
-/// columns), ascending, as its description says.
-pub(crate) fn complete(command: &str, mut params: Value) -> Value {
+/// columns), ascending, as its description says. The sheet it acts on is in view by now.
+pub(crate) fn complete(session: &kition_sheet_engine::Session, command: &str, mut params: Value) -> Value {
     if command == "data.sort"
-        && let Some(params) = params.as_object_mut()
-        && !params.contains_key("keys")
+        && let Some(given) = params.as_object()
+        && !given.contains_key("keys")
+        // A range the sort refuses is its own to name.
+        && let Ok(range) = kition_sheet_engine::cmd::data::data_range(session, &params)
     {
-        params.insert("keys".into(), json!(kition_sheet_engine::cmd::data::FIRST_KEY));
+        let key = if given.get("orientation").and_then(Value::as_str) == Some("columns") {
+            json!({ "row": range.start.row + 1 })
+        } else {
+            json!({ "column": kition_sheet_engine::core::col_to_letters(range.start.col) })
+        };
+        params["keys"] = json!([key]);
     }
     params
 }

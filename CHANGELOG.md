@@ -6,7 +6,8 @@
   as it will be, until the kit's own fonts are downloaded. It stayed blank for up to three seconds.
 - `data.sort` says what it did. A key names a column by its letter (`{"column": "B"}`), or a row by its number when columns
   are sorted; a key with no value in the rows to sort, and a sort of empty cells, are refused, naming them. Cells that are
-  in the order asked for stay as they are: the answer has `changed: false`, and there is no step to undo.
+  in the order asked for stay as they are: the answer has `changed: false`, and there is no step to undo. Shapes, charts and
+  pictures go with the row or the column they are on, and keep their size.
 - `data.subtotal` checks `groupBy` and `columns` before it inserts a row: they are columns of the range, and the column it
   groups by is not totalled. `data.hideDetail` and `data.showDetail` refuse lines that are in no group.
 - A key of `data.sort` takes no other members than its own: `desc` or `direction` is refused by name, with the way to sort

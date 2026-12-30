@@ -1,0 +1,17 @@
+format: 1
+id: regressions/issue-sorted-shape-keeps-its-size
+feature: sheet.data.sort-filter
+intent: >-
+  A sort takes the objects anchored in its cells along. Each goes to the place of its own row, or of
+  its column when columns are sorted, and is as wide and as high there as it was, also when it reaches
+  over lines that trade places and whether or not it sizes with cells.
+layer: gate
+dimension: data-safety
+source: { kind: synthetic, from: crates/engine/engine/tests/sort_answers.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: sort_answers, filter: a_shape_goes_with_its_line_and_keeps_its_size }
+expected:
+  - { actual: out:cargo-test, compare: exit, value: 0 }
+since: "2026-12-29"
+timeout_s: 180

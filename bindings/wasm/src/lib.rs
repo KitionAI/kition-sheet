@@ -424,7 +424,7 @@ impl SheetDocument {
         if comments && let Ok(state) = self.doc_state() {
             agent_comments::check(&state.wb, command, &params)?;
         }
-        let answer = self.execute_unchecked(command, agent::complete(command, params))?;
+        let answer = self.execute_unchecked(command, params)?;
         Ok(self.with_ids(command, answer))
     }
 
@@ -674,6 +674,7 @@ impl SheetDocument {
         }
         // Whose call is told what it lacks.
         let told = self.in_listed_form(command, &params);
+        let params = if told { agent::complete(&self.session, command, params) } else { params };
         let mut lacks = None;
         let result = self.session.execute(command, params).map_err(engine_error);
         if result.is_ok()

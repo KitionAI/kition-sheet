@@ -182,10 +182,6 @@ struct SortKey {
     list: Option<Vec<String>>,
 }
 
-/// `data.sort`'s `keys` for an agent's call that gives none: the range's first column, or its first
-/// row when sorting columns, ascending. A person's call without keys asks for the dialog.
-pub const FIRST_KEY: &str = "first";
-
 /// One of `data.sort`'s keys: a column by its letter, or a row by its number when the columns are
 /// sorted. It may be outside the range.
 fn key_param(k: &Json, by_cols: bool) -> Result<SortKey> {
@@ -250,10 +246,6 @@ fn sort(s: &mut Session, p: &Json) -> Result<Json> {
     let keys: Vec<SortKey> = match p.get("keys") {
         None | Some(Json::Null) => Vec::new(),
         Some(Json::Array(keys)) => keys.iter().map(|k| key_param(k, by_cols)).collect::<Result<_>>()?,
-        Some(word) if *word == FIRST_KEY => {
-            let line = if by_cols { r.start.row } else { r.start.col };
-            vec![SortKey { line, desc: false, by: "values".into(), list: None }]
-        }
         Some(other) => {
             return Err(bad("data.sort", format!(r#"`keys` is a list of sort keys, such as [{{"column": "B", "order": "desc"}}], got {other}"#)));
         }
@@ -288,25 +280,40 @@ fn nothing_to(act: &str, sh: &Sheet, r: RangeRef, why: &str) -> EngineError {
     bad("", format!("there is nothing to {act}: {place} {why}. Give the cells of the data with their sheet, such as \"Data!A1:C9\""))
 }
 
-/// Whether a cell of the range holds a value or a formula: a zero does, a format alone does not.
-fn has_data(sh: &Sheet, r: RangeRef) -> bool {
-    sh.cells.iter_range(r).any(|(_, cell)| cell.formula.is_some() || !cell.value.is_empty())
+/// The cells of the range that hold a value or a formula of their own: a zero is one, a format alone
+/// is not.
+fn entered(sh: &Sheet, r: RangeRef) -> impl Iterator<Item = CellRef> + '_ {
+    sh.cells.iter_range(r).filter(|(_, cell)| cell.formula.is_some() || !cell.value.is_empty()).map(|(at, _)| at)
 }
 
-/// Refuses a sort by values that has none to go by: cells with nothing in them at all, and a key
-/// with nothing in it in the lines to sort. The data is on another sheet or in another column then,
+/// The cells of the range where something is read ([`Sheet::value`]): those of [`entered`], and those a
+/// formula in another cell fills with its results.
+fn filled(sh: &Sheet, r: RangeRef) -> impl Iterator<Item = CellRef> + '_ {
+    let results = sh.spill.range(r.start..=r.end).filter(move |(at, value)| r.contains(**at) && !value.is_empty()).map(|(at, _)| *at);
+    entered(sh, r).chain(results)
+}
+
+/// Whether something is read in a cell of the range ([`filled`]).
+fn has_data(sh: &Sheet, r: RangeRef) -> bool {
+    filled(sh, r).next().is_some()
+}
+
+/// Refuses a sort by values that has none to go by: cells with nothing in them that it can move, and a
+/// key with nothing in it in the lines to sort. The data is on another sheet or in another column then,
 /// so the refusal says which cells were looked at. A colour is no value: a sort by colours goes on.
 fn has_values(sh: &Sheet, body: RangeRef, keys: &[SortKey], by_cols: bool) -> Result<()> {
     let by_values: Vec<&SortKey> = keys.iter().filter(|k| k.by == "values").collect();
-    // What a sort takes along with the cells is something to sort as well.
+    // What a sort takes along with the cells is something to sort as well: a note, a link, a picture,
+    // and an object that follows its cells (`sorted_anchor`).
     let mut carried = sh.comments.keys().chain(sh.hyperlinks.keys()).chain(sh.cell_pictures.keys()).copied();
-    let mut anchors = sh.images.iter().map(|o| o.anchor).chain(sh.charts.iter().map(|o| o.anchor)).chain(sh.shapes.iter().map(|o| o.anchor));
+    let anchors = sh.images.iter().map(|o| o.anchor).chain(sh.charts.iter().map(|o| o.anchor)).chain(sh.shapes.iter().map(|o| o.anchor));
     if by_values.len() == keys.len()
-        && !has_data(sh, body)
+        && entered(sh, body).next().is_none()
         && !carried.any(|at| body.contains(at))
-        && !anchors.any(|anchor| body.contains(anchor.cell))
+        && !anchors.filter(|anchor| anchor.mode != AnchorMode::Absolute).any(|anchor| body.contains(anchor.cell))
     {
-        return Err(nothing_to("sort", sh, body, "is empty"));
+        let why = if has_data(sh, body) { "holds only the results of a formula in another cell, which stay where it puts them" } else { "is empty" };
+        return Err(nothing_to("sort", sh, body, why));
     }
     let cells = |k: &SortKey| {
         if by_cols {
@@ -447,21 +454,8 @@ fn do_sort(s: &mut Session, body: RangeRef, keys: Vec<SortKey>, by_cols: bool, c
             }
             v
         };
-        // The object's own geometry (its top-left anchor cell, offset and size) is read from the
-        // pre-sort `sh`; a two-cell object's bottom-right cell is derived from its size here so it
-        // can be re-fitted to the lines it spans after the sort.
         let objs: Vec<Anchor> =
             sh.images.iter().map(|o| o.anchor).chain(sh.charts.iter().map(|o| o.anchor)).chain(sh.shapes.iter().map(|o| o.anchor)).collect();
-        let descs: Vec<(u32, u32, f32, f32)> = objs
-            .iter()
-            .map(|a| {
-                let x2 = sh.col_left(a.cell.col) + a.dx as f64 + a.width.max(0.0) as f64;
-                let y2 = sh.row_top(a.cell.row) + a.dy as f64 + a.height.max(0.0) as f64;
-                let tc = sh.col_at(x2);
-                let tr = sh.row_at(y2);
-                (tc, tr, (x2 - sh.col_left(tc)) as f32, (y2 - sh.row_top(tr)) as f32)
-            })
-            .collect();
         let shm = cx.sheet_mut(sheet)?;
         for (c, cell) in &moved {
             match cell {
@@ -489,20 +483,20 @@ fn do_sort(s: &mut Session, body: RangeRef, keys: Vec<SortKey>, by_cols: bool, c
                 }
             }
         }
-        // Re-anchor floating objects now that the row heights are final. `objs` was collected as
-        // images ++ charts ++ shapes, so the same index maps straight onto each vec.
+        // Re-anchor the floating objects. `objs` was collected as images ++ charts ++ shapes, so the
+        // same index maps straight onto each vec.
         // Only objects anchored inside the sorted block move: within its lines on the sort axis
         // and within its span on the other axis (a picture beside the block stays put).
-        let (b0, b1) = if by_cols { (body.start.col, body.end.col) } else { (body.start.row, body.end.row) };
+        let b0 = if by_cols { body.start.col } else { body.start.row };
         let (o0, o1) = if by_cols { (body.start.row, body.end.row) } else { (body.start.col, body.end.col) };
         let ni = shm.images.len();
         let nch = shm.charts.len();
-        for (i, (a, desc)) in objs.into_iter().zip(descs).enumerate() {
+        for (i, a) in objs.into_iter().enumerate() {
             let other = if by_cols { a.cell.row } else { a.cell.col };
             if other < o0 || other > o1 {
                 continue;
             }
-            let na = sorted_anchor(shm, a, desc, by_cols, b0, b1, &dst_of);
+            let na = sorted_anchor(a, by_cols, b0, &dst_of);
             if na != a {
                 if i < ni {
                     if let Some(o) = shm.images.get_mut(i) {
@@ -538,33 +532,15 @@ fn do_sort(s: &mut Session, body: RangeRef, keys: Vec<SortKey>, by_cols: bool, c
     Ok(json!({"sorted": body.a1()}))
 }
 
-/// Re-anchor one floating object for a sort. `bottom` is the object's bottom-right line and the
-/// offset of that corner inside it, measured before the sort. `map` (via `dst_of`) translates a
-/// line index on the moving axis and is the identity outside `b0..=b1`. `sh` is the post-sort
-/// grid (row heights already reordered), so re-fitting uses the heights the object lands on.
-/// Objects pinned absolutely ("Don't move or size with cells") never move; "move but don't size"
-/// keeps its size; "move and size" is re-fitted when its whole extent stays inside the body.
-fn sorted_anchor(sh: &Sheet, a: Anchor, bottom: (u32, u32, f32, f32), by_cols: bool, b0: u32, b1: u32, dst_of: &[u32]) -> Anchor {
-    if a.mode == AnchorMode::Absolute {
-        return a;
-    }
-    let (tc, tr, tdx, tdy) = bottom;
-    let map = |v: u32| -> u32 { if v >= b0 && v <= b1 { dst_of.get((v - b0) as usize).map_or(v, |&d| b0 + d) } else { v } };
-    let (axis_start, axis_end) = if by_cols { (a.cell.col, tc) } else { (a.cell.row, tr) };
-    if axis_start < b0 || axis_start > b1 {
-        return a;
-    }
-    let (nr, nc) = if by_cols { (a.cell.row, map(a.cell.col)) } else { (map(a.cell.row), a.cell.col) };
-    if a.mode == AnchorMode::MoveAndSize && axis_end >= b0 && axis_end <= b1 {
-        let (nbr, nbc) = if by_cols { (tr, map(tc)) } else { (map(tr), tc) };
-        let x1 = sh.col_left(nc) + a.dx as f64;
-        let y1 = sh.row_top(nr) + a.dy as f64;
-        let x2 = sh.col_left(nbc) + tdx as f64;
-        let y2 = sh.row_top(nbr) + tdy as f64;
-        Anchor { cell: CellRef::new(nr, nc), dx: a.dx, dy: a.dy, width: (x2 - x1).max(0.0) as f32, height: (y2 - y1).max(0.0) as f32, ..a }
-    } else {
-        Anchor { cell: CellRef::new(nr, nc), ..a }
-    }
+/// Re-anchors one floating object for a sort: its anchor cell goes where the sort puts its line
+/// (`dst_of`, for the lines from `b0` on), and it keeps its size. The lines it reaches over go each to
+/// their own place, so there is no extent of cells left to fit it to, whether it sizes with cells or not.
+/// One pinned to its place ("Don't move or size with cells") stays.
+fn sorted_anchor(a: Anchor, by_cols: bool, b0: u32, dst_of: &[u32]) -> Anchor {
+    let line = if by_cols { a.cell.col } else { a.cell.row };
+    let Some(&dst) = line.checked_sub(b0).and_then(|i| dst_of.get(i as usize)).filter(|_| a.mode != AnchorMode::Absolute) else { return a };
+    let cell = if by_cols { CellRef::new(a.cell.row, b0 + dst) } else { CellRef::new(b0 + dst, a.cell.col) };
+    Anchor { cell, ..a }
 }
 
 // ---------------------------------------------------------------- filter

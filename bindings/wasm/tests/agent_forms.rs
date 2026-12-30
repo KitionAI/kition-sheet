@@ -70,6 +70,16 @@ fn an_agents_sort_names_its_column_by_letter_or_leaves_the_keys_out() {
     assert_eq!(first("rows"), (json!({ "sorted": "B2:C4" }), [json!("a"), json!("3"), json!("b")]));
     assert_eq!(first("rows").0, json!({ "sorted": "B2:C4", "changed": false }));
     assert_eq!(first("columns"), (json!({ "sorted": "B2:C4" }), [json!("3"), json!("a"), json!("1")]));
+    // The first column of the cells named, on a sheet that is not in view too.
+    doc.execute("sheet.insert", json!({ "name": "Data" })).unwrap();
+    doc.execute("range.setValues", json!({ "range": "Data!D5:E6", "values": [["z", 1], ["y", 2]] })).unwrap();
+    doc.execute("sheet.activate", json!({ "sheet": "Sheet1" })).unwrap();
+    let answer = doc.execute_as("data.sort", json!({ "range": "Data!D5:E6", "header": false }), &agent).unwrap();
+    assert_eq!(answer, json!({ "sorted": "D5:E6" }));
+    assert_eq!(doc.execute("cell.get", json!({ "cell": "Data!D5" })).unwrap()["input"], json!("y"));
+    // No word stands for the keys.
+    let error = doc.execute_as("data.sort", json!({ "range": "B2:C4", "keys": "first" }), &agent).unwrap_err();
+    assert!(error.contains("`keys`"), "{error}");
 }
 
 /// An agent's sort key with a member it does not have is refused by the name of the member, before
