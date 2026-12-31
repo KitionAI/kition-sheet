@@ -113,7 +113,7 @@ fn fixtures() -> Vec<(&'static str, Workbook)> {
             "check-missing-glyph.xlsx",
             book(|sheet, _| {
                 sales(sheet);
-                text(sheet, "C2", "Done \u{2713}");
+                text(sheet, "C2", "Done \u{378}");
             }),
         ),
         // A filter by icon, which the kit does not read. The writer puts the element beside the one it
