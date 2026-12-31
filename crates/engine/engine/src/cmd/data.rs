@@ -1541,10 +1541,12 @@ fn split_delimited(text: &str, delims: &[char], consecutive: bool, quote: char) 
     let mut out = Vec::new();
     let mut cur = String::new();
     let mut in_q = false;
-    let mut last_delim = false;
+    let mut field_start = true;
     let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
-        if c == quote {
+        if c == quote && (in_q || field_start) {
+            // Opening quotes start a field even if the quoted value is empty.
+            field_start = false;
             if in_q && chars.peek() == Some(&quote) {
                 cur.push(quote);
                 chars.next();
@@ -1554,14 +1556,14 @@ fn split_delimited(text: &str, delims: &[char], consecutive: bool, quote: char) 
             continue;
         }
         if !in_q && delims.contains(&c) {
-            if consecutive && last_delim {
+            if consecutive && field_start && !out.is_empty() {
                 continue;
             }
             out.push(std::mem::take(&mut cur));
-            last_delim = true;
+            field_start = true;
             continue;
         }
-        last_delim = false;
+        field_start = false;
         cur.push(c);
     }
     out.push(cur);

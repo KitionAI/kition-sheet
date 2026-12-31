@@ -25,6 +25,8 @@
 - Within a workbook, cut cells are moved, and `link: true` writes links to cells that were cut or copied, only while the
   sheet they came from is there under the same name and in the same place. Otherwise the paste is refused, nothing changes,
   and the message asks to cut or copy the cells again.
+- Text to Columns keeps the inch mark in a name such as 12" monitor and the apostrophe in O'Brien.
+  A quoted empty field stays in its column when consecutive delimiters are treated as one (#54).
 - Within a workbook, cut cells are moved only while they hold what was cut. When a value, a formula, a link, a note or
   merged cells in one of them changed since, or a picture came to one, the paste is refused, nothing changes, and the
   message asks to cut them again. Of whole rows and columns that were cut every cell counts. Other results of formulas and
