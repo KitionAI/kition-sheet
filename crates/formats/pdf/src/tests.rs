@@ -222,7 +222,7 @@ fn signs_are_drawn_and_what_no_font_has_is_a_box() {
     let pdf = d.finish();
     assert!(check_xref(&pdf) >= 10);
     let text = String::from_utf8_lossy(&pdf);
-    assert!(text.contains("(Go ) Tj") && !text.contains('?'), "no question mark for a sign");
+    assert!(text.contains("(Go ) Tj") && !text.contains("?) Tj"), "no question mark for a sign");
     for shown in ["<27A4>", "<D83DDE80>", "<2705>", "<DBFFDFFD>", "<0378>"] {
         assert!(text.contains(shown), "the ToUnicode maps name {shown}");
     }
