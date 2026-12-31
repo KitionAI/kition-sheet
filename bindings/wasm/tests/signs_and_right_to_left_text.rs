@@ -44,9 +44,9 @@ fn pdf(text: &str) -> String {
 /// Two texts of each kind that no face compiled in has, a character of the first as the PDF maps it, and the
 /// font that draws them.
 const TEXTS: [(&str, &str, &str, &str); 3] = [
-    ("\u{2161} \u{2475} \u{2489}", "\u{2164} \u{2478} \u{248c}", "<2161>", "+BIZUDPGothic-Regular "),
-    ("\u{633}\u{644}\u{627}\u{645}", "\u{643}\u{62a}\u{628}\u{62a}", "<06440627>", "+NotoSansArabic-Regular "),
-    ("\u{5e9}\u{5dc}\u{5d5}\u{5dd}", "\u{5d3}\u{5d1}\u{5e8}\u{5d9}", "<05E9>", "+Arimo-Regular "),
+    ("\u{2161} \u{2475} \u{2489}", "\u{2164} \u{2478} \u{248c}", "<2161>", "+BIZUDPGothicRegular "),
+    ("\u{633}\u{644}\u{627}\u{645}", "\u{643}\u{62a}\u{628}\u{62a}", "<06440627>", "+NotoSansArabicRegular "),
+    ("\u{5e9}\u{5dc}\u{5d5}\u{5dd}", "\u{5d3}\u{5d1}\u{5e8}\u{5d9}", "<05E9>", "+ArimoRegular "),
 ];
 
 #[test]
