@@ -24,6 +24,7 @@ test('open failures name the file in Chinese, with what it is', () => {
   assert.equal(localizeError(phrase, t, "'空白.xlsx' is empty (0 bytes): there is no workbook in it."), '“空白.xlsx”是空文件（0 字节），其中没有工作簿。')
   assert.equal(localizeError(phrase, t, "'报告.xlsx' is a PDF document, not a spreadsheet."), '“报告.xlsx”是PDF 文档，不是表格文件。')
   assert.match(localizeError(phrase, t, "'预算.xlsx' is password-protected. Kition Sheet can't open encrypted workbooks yet; remove the password in the app that set it and try again."), /“预算.xlsx”已设置密码保护/)
+  assert.match(localizeError(phrase, t, "'预算.xlsx' is password-protected and can't be read: the encrypted package is truncated."), /“预算.xlsx”已设置密码保护，但是无法读取/)
 })
 
 test('a refusal wrapped by the command or an agent step keeps its translated reason', () => {
