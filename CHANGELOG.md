@@ -25,6 +25,14 @@
 - Within a workbook, cut cells are moved, and `link: true` writes links to cells that were cut or copied, only while the
   sheet they came from is there under the same name and in the same place. Otherwise the paste is refused, nothing changes,
   and the message asks to cut or copy the cells again.
+- Moving cut cells within a workbook is refused, naming the cell, when what it holds would go nowhere: a value that the
+  `operation` can't combine with the text or the picture that is there, or a formula that can't be read, which a file can
+  bring. A text that is moved keeps the formats of its parts.
+- Where a protected sheet does not let cells be formatted, a locked text keeps the formats of its parts when the same text
+  is entered plain. Moving another text that reads the same to its place is refused if that would change them.
+- A whole row or column brings its merged cells with `what: "all"`, unless it is transposed. With blanks skipped, with an
+  `operation` or as a link, the paste is refused where those that begin within the copied cells, which end at the last
+  value, would cover a value past them.
 
 ## 0.2.2026123020
 

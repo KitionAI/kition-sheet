@@ -1598,6 +1598,11 @@ fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
     paste_with(s, p, true, &[])
 }
 
+/// The cell `at`, with the name of its `sheet` if that is given.
+fn on_sheet(sheet: Option<&kition_sheet_model::Sheet>, at: CellRef) -> String {
+    format!("{}{}", sheet.map(|sheet| format!("{}!", kition_sheet_formula::quote_sheet(&sheet.name))).unwrap_or_default(), at.a1())
+}
+
 /// The message for a paste of cut cells, or of a link, that [`stands`] refuses.
 const OTHER_SHEET: &str =
     "The sheet these cells came from has another name or place now, was deleted, or can't be told from the others. Cut or copy the cells again.";
@@ -1710,6 +1715,14 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool, came: &[RangeRef]) ->
         {
             return Err(EngineError::Other("The cells can't be moved past the edge of the sheet.".into()));
         }
+        // A file can bring a formula that can't be read. Its references can't be moved, and its last result alone is not it.
+        let unread = |cell: &Cell| cell.formula.as_ref().is_some_and(|formula| formula.expr_arc().is_none());
+        if let Some((at, _)) = sheet.cells.iter_range(src).find(|(_, cell)| unread(cell)) {
+            let at = on_sheet((dest_sheet != clip.sheet).then_some(sheet), at);
+            return Err(EngineError::Other(format!(
+                "The formula in {at} can't be read, so it can't be moved. Correct it, or move the other cells alone."
+            )));
+        }
     }
     edit(s, |cx| {
         cx.moves_only = cut_move && op == "none";
@@ -1726,6 +1739,10 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool, came: &[RangeRef]) ->
         let mut moved_comments = std::collections::BTreeMap::new();
         let mut moved_links = std::collections::BTreeMap::new();
         let mut merges: Vec<RangeRef> = src_sheet.merges.iter().filter(|m| clip.whole.contains_range(m)).copied().collect();
+        // The cut cells that an operation left out, with where it did, and those that landed. The latter are kept only
+        // where an operation meets several copies of a cell: of a cell left out, another one can have landed.
+        let mut landed_from = std::collections::HashSet::new();
+        let mut left_for = std::collections::BTreeMap::new();
         if cut_move {
             // Remove the source first (contents, formats, notes or threads, and links), and fix
             // references to it.
@@ -1780,6 +1797,8 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool, came: &[RangeRef]) ->
                         let old_picture = cx.wb.sheet(dest_sheet).and_then(|sh| sh.cell_pictures.get(&dest)).cloned();
                         let mut new_picture = old_picture.clone();
                         let mut new = old.clone();
+                        // The operation enters neither the source's value nor a result of it.
+                        let mut keeps_old = false;
                         let shift = |cell: &Cell| -> Option<std::sync::Arc<Formula>> {
                             let f = cell.formula.as_ref()?;
                             let e = f.expr()?;
@@ -1865,6 +1884,7 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool, came: &[RangeRef]) ->
                                 if old_picture.is_some() || new_picture.is_some() {
                                     new_picture = None;
                                     new.value = Value::Error(kition_sheet_core::CellError::Value);
+                                    keeps_old = true;
                                 }
                                 let a = old.value.clone();
                                 let b = new.value.clone();
@@ -1889,6 +1909,7 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool, came: &[RangeRef]) ->
                                     };
                                 } else if (a.is_text() || a.is_error()) && (b.is_number() || b.is_empty()) {
                                     new.value = a;
+                                    keeps_old = true;
                                 }
                                 // A formula already there is kept and combined with the pasted number.
                                 if let Some(f) = &old.formula
@@ -1905,7 +1926,20 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool, came: &[RangeRef]) ->
                                     let text = format!("=({}){sym}{}", f.text, kition_sheet_core::number_to_text(y));
                                     new.formula = Some(std::sync::Arc::new(Formula::new(&text)));
                                     new.value = Value::Empty;
+                                    keeps_old = false;
                                 }
+                            }
+                        }
+                        if cut_move && keeps_old {
+                            let holds = |cell: &Cell| cell.formula.is_some() || !cell.value.is_empty();
+                            if src_picture.is_some() || src_cell.as_ref().is_some_and(holds) {
+                                left_for.entry(sc).or_insert(dest);
+                            }
+                        } else if cut_move {
+                            // Moved, a text keeps the formats of its parts.
+                            new.rich = src_cell.as_ref().and_then(|cell| cell.rich.clone());
+                            if op != "none" && (tiles_r, tiles_c) != (1, 1) {
+                                landed_from.insert(sc);
                             }
                         }
                         match what {
@@ -1955,24 +1989,39 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool, came: &[RangeRef]) ->
                 }
             }
         }
+        // The cells that were cut are empty now: all that they held must have landed.
+        if let Some((from, kept)) = left_for.iter().find(|(from, _)| !landed_from.contains(*from)) {
+            let from = on_sheet(there.sheet(clip.sheet).filter(|_| dest_sheet != clip.sheet), *from);
+            return Err(EngineError::Other(format!(
+                "The value at {from} would be lost: the operation can't combine it with what {} holds. Choose another destination, or paste without the operation.",
+                kept.a1()
+            )));
+        }
         // Merged areas inside the copied block travel with it.
         let mut carried = Vec::new();
         if with_merges {
             let landed = tiled_merges(&merges, src.start, at, (tiles_r, tiles_c), (h, w));
+            // A complete copy preserves the source merge, including any covered values
+            // in an imported workbook. A formats-only paste or calculation can hide new data.
+            let complete = what == What::All && !link && !skip_blanks && op == "none";
+            let sh = cx.sheet_mut(dest_sheet)?;
+            if !complete {
+                // Before what lies past the pasted cells is cleared below. An area wholly past them, of whole rows
+                // or columns, leaves the value that it shows and takes the rest.
+                let meets: Vec<RangeRef> = landed.iter().filter(|m| what != What::All || area.contains(m.start)).copied().collect();
+                hides_no_more(sh, &meets, there.sheet(dest_sheet).map_or(&[], |sheet| &sheet.merges))?;
+            }
+            sh.merges.retain(|x| !landed.iter().any(|m| x.intersects(m)));
             if what == What::All {
-                for m in &landed {
+                // What the other ones cover was covered before.
+                for m in landed.iter().filter(|m| complete || !area.contains(m.start)) {
                     clear_under(cx, dest_sheet, *m, area, skip_blanks)?;
                 }
             }
-            let sh = cx.sheet_mut(dest_sheet)?;
-            sh.merges.retain(|x| !landed.iter().any(|m| x.intersects(m)));
-            // A complete copy preserves the source merge, including any covered values
-            // in an imported workbook. A formats-only paste or calculation can hide new data.
-            if what == What::All && !link && !skip_blanks && op == "none" {
+            if complete {
                 carried = landed;
             } else {
-                hides_no_more(sh, &landed, there.sheet(dest_sheet).map_or(&[], |sheet| &sheet.merges))?;
-                sh.merges.extend(landed);
+                cx.sheet_mut(dest_sheet)?.merges.extend(landed);
             }
         }
         if !matches!(what, What::Comments | What::Validation | What::ColumnWidths) {

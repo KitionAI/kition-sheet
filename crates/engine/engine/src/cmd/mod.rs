@@ -28,7 +28,7 @@ use std::sync::Arc;
 
 use kition_sheet_calc::Key;
 use kition_sheet_core::{CellRef, RangeRef};
-use kition_sheet_model::{CellPicture, LineInfo, Sheet, StyleId, StyleTable, Workbook};
+use kition_sheet_model::{Cell, CellPicture, LineInfo, Sheet, StyleId, StyleTable, Workbook};
 use serde::Serialize;
 use serde_json::Value as Json;
 
@@ -677,7 +677,7 @@ pub(crate) fn commit<R>(d: &mut DocState, f: impl FnOnce(&mut Ctx) -> Result<R>)
     // A threaded comment the edit made without an id (a copy) gets one: comments are named by it.
     wb.number_comments();
     if !protection_checked {
-        check_protection(&d.wb, &mut wb, sets_locks)?;
+        check_protection(&d.wb, &mut wb, sets_locks, structural)?;
     }
     if !moves_only {
         crate::limits::check_edit(&d.wb, &wb, &changed)?;
@@ -712,9 +712,11 @@ pub(crate) const PROTECTED: &str = "The cell or chart you're trying to change is
 
 /// Refuses an edit that changed what a locked cell on a protected sheet holds (its value, formula or
 /// picture), whichever command made it, and keeps the locks of the cells it left as they were, unless the
-/// command `sets_locks`. Sheets are matched by name, so moving, renaming or deleting a sheet isn't an edit of its
-/// cells.
-fn check_protection(old: &Workbook, new: &mut Workbook, sets_locks: bool) -> Result<()> {
+/// command `sets_locks`. Where the protection does not let cells be formatted, a locked text keeps the formats of
+/// its parts too when the same is entered plain, and an edit that gives it others, or moves another cell there
+/// (`structural`), is refused. Sheets are matched by name, so moving, renaming or deleting a sheet isn't an edit
+/// of its cells.
+fn check_protection(old: &Workbook, new: &mut Workbook, sets_locks: bool, structural: bool) -> Result<()> {
     for sh in &old.sheets {
         if !sh.is_protected() {
             continue;
@@ -726,11 +728,25 @@ fn check_protection(old: &Workbook, new: &mut Workbook, sets_locks: bool) -> Res
         }
         let locked = |c: CellRef| old.styles.get(sh.style_id(c)).protection.locked;
         let changed = sh.cells.diff(&after.cells);
-        let content = changed.iter().any(|&c| !same_content(sh.cell(c), after.cell(c)) && locked(c));
+        let formatted = sh.protection.as_ref().is_some_and(|protection| protection.format_cells);
+        let parts = |sheet: &Sheet, c: CellRef| sheet.cell(c).and_then(Cell::runs).cloned();
+        let other_parts = |c: CellRef| !formatted && parts(sh, c) != parts(after, c);
+        let content = changed.iter().any(|&c| {
+            let refused = !same_content(sh.cell(c), after.cell(c)) || other_parts(c) && (structural || parts(after, c).is_some());
+            refused && locked(c)
+        });
         // Two cells with a picture hold the same value whatever the pictures are.
         let mut pictured = sh.cell_pictures.keys().chain(after.cell_pictures.keys()).copied();
         if content || pictured.any(|c| !CellPicture::same(sh.cell_pictures.get(&c), after.cell_pictures.get(&c)) && locked(c)) {
             return Err(EngineError::Other(PROTECTED.into()));
+        }
+        let plain: Vec<CellRef> = changed.iter().copied().filter(|&c| other_parts(c) && locked(c)).collect();
+        if let Some(after) = new.sheets.get_mut(index).filter(|_| !plain.is_empty()).map(Arc::make_mut) {
+            for c in plain {
+                if let Some(cell) = after.cells.get_mut(c) {
+                    cell.rich = sh.cell(c).and_then(|cell| cell.rich.clone());
+                }
+            }
         }
         if !sets_locks {
             keep_locks(old, sh, new, index, &changed)?;

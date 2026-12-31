@@ -61,6 +61,14 @@ test('a refused paste of cut cells says what to do in both languages', () => {
   const [en, zh] = [strings('en-US'), strings('zh-CN')]
   for (const [message, chinese] of [
     [
+      "The value at 'My Data'!B1 would be lost: the operation can't combine it with what B4 holds. Choose another destination, or paste without the operation.",
+      "'My Data'!B1 的内容无法与 B4 中的内容进行运算，粘贴后会丢失。请换一个位置，或不使用运算粘贴。",
+    ],
+    [
+      "The formula in 'My Data'!B1 can't be read, so it can't be moved. Correct it, or move the other cells alone.",
+      "'My Data'!B1 的公式无法识别，因此不能移动。请改正公式，或只移动其他单元格。",
+    ],
+    [
       "The sheet these cells came from has another name or place now, was deleted, or can't be told from the others. Cut or copy the cells again.",
       '这些单元格所在的工作表已改名、换了位置、被删除，或无法与其他工作表区分。请重新剪切或复制。',
     ],

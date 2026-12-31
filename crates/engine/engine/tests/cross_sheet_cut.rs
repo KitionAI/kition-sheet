@@ -1,6 +1,7 @@
 use kition_sheet_core::{CellRef, Value};
 use kition_sheet_engine::io::{open_bytes, save_bytes};
 use kition_sheet_engine::{DocState, Session};
+use kition_sheet_model::{Cell, Formula, Workbook};
 use serde_json::{Value as Json, json};
 
 fn workbook() -> Session {
@@ -344,4 +345,178 @@ fn a_cut_whose_sheet_an_undo_or_a_redo_replaced_is_refused() {
     run(&mut s, "edit.cut", json!({"range": "A1"}));
     run(&mut s, "edit.paste", json!({"at": "A4"}));
     assert_eq!((value(&s, "Sheet2", "A1"), value(&s, "Sheet2", "A4")), (Value::Empty, Value::Number(5.0)));
+}
+
+/// A 1 x 1 picture.
+const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+/// A file can bring a formula that can't be read. Moved, only its last result would be left of it.
+#[test]
+fn a_cut_formula_that_cannot_be_read_refuses_the_paste() {
+    let mut wb = Workbook::new();
+    let cells = wb.sheet_mut(0).unwrap();
+    cells.set_cell(CellRef::new(0, 0), Cell::value(Value::Number(1.0)));
+    cells.set_cell(CellRef::new(0, 1), Cell::formula(Formula::new("1+*2")));
+    let file = save_bytes(&wb, "unread.xlsx").unwrap();
+    let mut s = Session::new();
+    s.add_document(DocState::new(open_bytes("unread.xlsx", &file).unwrap().0, None, "unread".into()));
+    assert_eq!(formula(&s, "Sheet1", "B1"), "1+*2");
+    let refused = |s: &mut Session, command: &str, params: Json, at: &str| {
+        let before = s.doc().unwrap().wb.clone();
+        let error = s.execute(command, params.clone()).unwrap_err().to_string();
+        assert_eq!(error, format!("The formula in {at} can't be read, so it can't be moved. Correct it, or move the other cells alone."), "{params}");
+        assert_eq!(*s.doc().unwrap().wb, *before, "{command} {params} changed the workbook");
+    };
+    run(&mut s, "edit.cut", json!({"range": "A1:B1"}));
+    refused(&mut s, "edit.paste", json!({"at": "A4"}), "B1");
+    refused(&mut s, "edit.moveCells", json!({"from": "A1:B1", "to": "A4"}), "B1");
+    run(&mut s, "sheet.insert", json!({"name": "Other"}));
+    refused(&mut s, "edit.paste", json!({"at": "A4"}), "Sheet1!B1");
+    // The other cells alone are moved, and so is it once it is one that can be read.
+    activate(&mut s, "Sheet1");
+    run(&mut s, "edit.moveCells", json!({"from": "A1", "to": "A4"}));
+    set(&mut s, "B1", "=1+2");
+    run(&mut s, "edit.moveCells", json!({"from": "B1", "to": "B4"}));
+    assert_eq!(["A4", "B4"].map(|cell| value(&s, "Sheet1", cell)), [1.0, 3.0].map(Value::Number));
+}
+
+/// The formats of a part of a text are not in its value: a move takes them along.
+#[test]
+fn a_moved_text_keeps_the_formats_of_its_parts() {
+    let parts = json!([{"text": "to", "font": {"bold": true}}, {"text": "tal"}]);
+    let runs = |s: &Session, cell: &str| {
+        let sheet = s.doc().unwrap().wb.active().unwrap();
+        sheet.cell(CellRef::parse(cell).unwrap()).and_then(Cell::runs).cloned()
+    };
+    for (command, params) in [("edit.paste", json!({"at": "A4"})), ("edit.moveCells", json!({"from": "A1", "to": "A4"}))] {
+        let mut s = workbook();
+        run(&mut s, "cell.set", json!({"cell": "A1", "input": "total", "runs": parts}));
+        let before = runs(&s, "A1");
+        assert_eq!(before.as_ref().map(|text| text.runs.len()), Some(2));
+        run(&mut s, "edit.cut", json!({"range": "A1"}));
+        run(&mut s, command, params);
+        assert_eq!((runs(&s, "A1"), runs(&s, "A4")), (None, before), "{command}");
+    }
+}
+
+/// Where a protected sheet does not let cells be formatted, a locked text keeps the formats of its parts: another one
+/// moved to its place is refused, though it reads the same.
+#[test]
+fn a_locked_text_keeps_the_formats_of_its_parts() {
+    let parts = json!([{"text": "to", "font": {"bold": true}}, {"text": "tal"}]);
+    for allowed in [false, true] {
+        let mut s = workbook();
+        set(&mut s, "A1", "total");
+        set(&mut s, "B1", "7");
+        run(&mut s, "sheet.insert", json!({"name": "Other"}));
+        run(&mut s, "cell.set", json!({"cell": "A4", "input": "total", "runs": parts}));
+        run(&mut s, "cell.lock", json!({"range": "B4", "locked": false}));
+        run(&mut s, "sheet.protect", json!({"formatCells": allowed}));
+        activate(&mut s, "Sheet1");
+        run(&mut s, "edit.cut", json!({"range": "A1:B1"}));
+        activate(&mut s, "Other");
+        let before = s.doc().unwrap().wb.clone();
+        let pasted = s.execute("edit.paste", json!({"at": "A4"}));
+        if allowed {
+            pasted.unwrap();
+            let sheet = s.doc().unwrap().wb.active().unwrap();
+            assert!(sheet.cell(CellRef::parse("A4").unwrap()).unwrap().runs().is_none());
+            assert_eq!(["A4", "B4"].map(|cell| value(&s, "Other", cell)), [Value::Text("total".into()), Value::Number(7.0)]);
+        } else {
+            let error = pasted.unwrap_err().to_string();
+            assert!(error.contains("on a protected sheet"), "{error}");
+            assert_eq!(*s.doc().unwrap().wb, *before);
+            // Entered plain among others, the same text stays as it is. With other formats it is refused.
+            run(&mut s, "range.setValues", json!({"range": "A4", "values": [["total", 8]]}));
+            let sheet = s.doc().unwrap().wb.active().unwrap();
+            let text = CellRef::parse("A4").unwrap();
+            assert!(sheet.cell(text).unwrap().runs().is_some() && sheet.cell(text) == before.active().unwrap().cell(text));
+            assert_eq!(value(&s, "Other", "B4"), Value::Number(8.0));
+            let other = json!({"runs": [{"text": "total", "font": {"italic": true}}]});
+            assert!(s.execute("range.setValues", json!({"range": "A4", "values": [[other]]})).is_err());
+        }
+    }
+}
+
+/// An operation leaves a text that is there, and has no result with a picture: a cut value would go from its cell and
+/// be nowhere.
+#[test]
+fn an_operation_that_has_no_place_for_a_cut_value_refuses_the_paste() {
+    let refused = |s: &mut Session, params: Json, cell: &str, at: &str| {
+        let before = s.doc().unwrap().wb.clone();
+        let error = s.execute("edit.pasteSpecial", params.clone()).unwrap_err().to_string();
+        let says = format!("The value at {cell} would be lost: the operation can't combine it with what {at} holds.");
+        assert_eq!(error, format!("{says} Choose another destination, or paste without the operation."), "{params}");
+        assert_eq!(*s.doc().unwrap().wb, *before, "{params} changed the workbook");
+    };
+    let add = json!({"at": "A4", "what": "all", "operation": "add"});
+    let mut s = workbook();
+    for (cell, input) in [("A1", "1"), ("B1", "5"), ("B4", "abc")] {
+        set(&mut s, cell, input);
+    }
+    run(&mut s, "edit.cut", json!({"range": "A1:B1"}));
+    refused(&mut s, json!({"at": "A4", "what": "all", "skipBlanks": true, "operation": "add"}), "B1", "B4");
+    refused(&mut s, add.clone(), "B1", "B4");
+    run(&mut s, "edit.pasteSpecial", json!({"at": "A4", "what": "all"}));
+    let cells = ["A1", "B1", "A4", "B4"].map(|cell| value(&s, "Sheet1", cell));
+    assert_eq!(cells, [Value::Empty, Value::Empty, Value::Number(1.0), Value::Number(5.0)]);
+    // A picture where the number goes, and a number where the picture goes.
+    for (pictured, number) in [("A4", "A1"), ("A1", "A4")] {
+        let mut s = workbook();
+        set(&mut s, number, "5");
+        run(&mut s, "image.insert", json!({"placement": "cell", "at": pictured, "base64": PNG, "altText": "Dot"}));
+        run(&mut s, "edit.cut", json!({"range": "A1"}));
+        refused(&mut s, add.clone(), "A1", "A4");
+    }
+
+    // What the operation does take in is moved: into a number, into a formula, and a text in the place of a number.
+    for (cut, there, result) in [("5", "3", "8"), ("5", "=1+1", "=(1+1)+5"), ("abc", "3", "abc")] {
+        let mut s = workbook();
+        set(&mut s, "A1", cut);
+        set(&mut s, "A4", there);
+        run(&mut s, "edit.cut", json!({"range": "A1"}));
+        run(&mut s, "edit.pasteSpecial", add.clone());
+        let input = |cell: &str| s.doc().unwrap().wb.active().unwrap().input_text(CellRef::parse(cell).unwrap());
+        assert_eq!(["A1", "A4"].map(input), ["", result], "{cut} onto {there}");
+    }
+    // Repeated down a selection, it is enough that the value lands in one of its cells.
+    let mut s = workbook();
+    for (cell, input) in [("A1", "5"), ("C1", "1"), ("C2", "abc")] {
+        set(&mut s, cell, input);
+    }
+    run(&mut s, "edit.cut", json!({"range": "A1"}));
+    run(&mut s, "select.set", json!({"range": "C1:C2"}));
+    run(&mut s, "edit.pasteSpecial", json!({"what": "all", "operation": "add"}));
+    let cells = ["A1", "C1", "C2"].map(|cell| value(&s, "Sheet1", cell));
+    assert_eq!(cells, [Value::Empty, Value::Number(6.0), Value::Text("abc".into())]);
+}
+
+/// A whole row brings merged areas that go on past its last value. Over a value that the paste would leave there it
+/// lands none, and nothing is taken or cleared before that is known.
+#[test]
+fn a_whole_row_brings_no_merged_area_over_a_value_that_the_paste_leaves() {
+    for take in ["edit.copy", "edit.cut"] {
+        let mut s = workbook();
+        set(&mut s, "A1", "1");
+        run(&mut s, "cell.merge", json!({"range": "A1:B1"}));
+        run(&mut s, "sheet.insert", json!({"name": "Sheet2"}));
+        set(&mut s, "B5", "900");
+        activate(&mut s, "Sheet1");
+        run(&mut s, take, json!({"range": "1:1"}));
+        activate(&mut s, "Sheet2");
+        for (key, on) in [("skipBlanks", json!(true)), ("operation", json!("add")), ("link", json!(true))] {
+            let mut params = json!({"at": "A5", "what": "all"});
+            params[key] = on;
+            let before = s.doc().unwrap().wb.clone();
+            let error = s.execute("edit.pasteSpecial", params.clone()).unwrap_err().to_string();
+            assert!(error.starts_with("The merged cells A5:B5 would hide the value at B5."), "{take} {params}: {error}");
+            assert_eq!(*s.doc().unwrap().wb, *before, "{take} {params} changed the workbook");
+        }
+        // Where nothing is, it lands; and a paste of the row with its blanks takes the place of what is there.
+        let at = if take == "edit.copy" { "A5" } else { "A7" };
+        run(&mut s, "edit.pasteSpecial", json!({"at": at, "what": "all", "skipBlanks": take == "edit.cut"}));
+        let left = if take == "edit.copy" { Value::Empty } else { Value::Number(900.0) };
+        assert_eq!((value(&s, "Sheet2", at), value(&s, "Sheet2", "B5")), (Value::Number(1.0), left), "{take}");
+        assert_eq!(s.doc().unwrap().wb.active().unwrap().merges.len(), 1, "{take}");
+    }
 }
