@@ -1,4 +1,4 @@
-use kition_sheet_core::{CellRef, Value};
+use kition_sheet_core::{CellRef, RangeRef, Value};
 use kition_sheet_engine::cmd::edit::paste_areas;
 use kition_sheet_engine::io::{open_bytes, save_bytes};
 use kition_sheet_engine::{DocState, Session};
@@ -490,6 +490,100 @@ fn an_operation_that_has_no_place_for_a_cut_value_refuses_the_paste() {
     run(&mut s, "edit.pasteSpecial", json!({"what": "all", "operation": "add"}));
     let cells = ["A1", "C1", "C2"].map(|cell| value(&s, "Sheet1", cell));
     assert_eq!(cells, [Value::Empty, Value::Number(6.0), Value::Text("abc".into())]);
+}
+
+/// So it is with those wholly past the last value: over a value that they would hide none lands. The one that they show
+/// stays.
+#[test]
+fn a_whole_row_brings_no_merged_area_past_its_values_over_one_that_it_would_hide() {
+    for take in ["edit.copy", "edit.cut"] {
+        for (key, on) in [("skipBlanks", json!(true)), ("operation", json!("add")), ("link", json!(true))] {
+            let mut s = workbook();
+            set(&mut s, "A1", "1");
+            run(&mut s, "cell.merge", json!({"range": "D1:E1"}));
+            run(&mut s, "sheet.insert", json!({"name": "Sheet2"}));
+            set(&mut s, "D5", "kept");
+            set(&mut s, "E5", "under");
+            activate(&mut s, "Sheet1");
+            run(&mut s, take, json!({"range": "1:1"}));
+            activate(&mut s, "Sheet2");
+            let mut params = json!({"at": "A5", "what": "all"});
+            params[key] = on;
+            let before = s.doc().unwrap().wb.clone();
+            let error = s.execute("edit.pasteSpecial", params.clone()).unwrap_err().to_string();
+            assert_eq!(error, "The merged cells D5:E5 would hide the value at E5. Choose another destination.", "{take} {params}");
+            assert_eq!(*s.doc().unwrap().wb, *before, "{take} {params} changed the workbook");
+            run(&mut s, "edit.clearContents", json!({"range": "E5"}));
+            run(&mut s, "edit.pasteSpecial", params.clone());
+            let cells = ["A5", "D5"].map(|cell| value(&s, "Sheet2", cell));
+            assert_eq!(cells, [Value::Number(1.0), Value::Text("kept".into())], "{take} {params}");
+            assert_eq!(s.doc().unwrap().wb.active().unwrap().merges, [RangeRef::parse("D5:E5").unwrap()], "{take} {params}");
+        }
+    }
+}
+
+/// The results that a formula lays out are in no cell of their own. Merged areas over one of them would leave none of
+/// them, also on a protected sheet, whose locked formula nobody can enter again.
+#[test]
+fn a_whole_row_brings_no_merged_area_over_the_results_of_a_formula() {
+    let sheets = |cell: &str, input: &str| {
+        let mut s = workbook();
+        set(&mut s, "A1", "1");
+        run(&mut s, "cell.merge", json!({"range": "D1:E1"}));
+        run(&mut s, "sheet.insert", json!({"name": "Sheet2"}));
+        set(&mut s, cell, input);
+        s
+    };
+    let paste = |s: &mut Session, take: &str, more: &Json| {
+        activate(s, "Sheet1");
+        run(s, take, json!({"range": "1:1"}));
+        activate(s, "Sheet2");
+        let mut params = more.clone();
+        params["at"] = json!("A5");
+        s.execute("edit.pasteSpecial", params).map(drop).map_err(|error| error.to_string())
+    };
+    let refused = |s: &mut Session, take: &str, more: &Json, at: &str| {
+        let before = s.doc().unwrap().wb.clone();
+        let error = format!("The merged cells D5:E5 would hide the value at {at}. Choose another destination.");
+        assert_eq!(paste(s, take, more), Err(error), "{take} {more}");
+        assert_eq!(s.doc().unwrap().wb.sheets, before.sheets, "{take} {more} changed the workbook");
+    };
+    let (skip, add) = (json!({"skipBlanks": true}), json!({"operation": "add"}));
+    let (link, formats) = (json!({"link": true}), json!({"what": "formats"}));
+    for take in ["edit.copy", "edit.cut"] {
+        for (protected, ways) in [(true, vec![&skip, &add, &link]), (false, vec![&skip, &add, &link, &formats])] {
+            let mut s = sheets("E4", "=SEQUENCE(2,1,899)");
+            set(&mut s, "D5", "kept");
+            if protected {
+                run(&mut s, "cell.lock", json!({"range": "A5", "locked": false}));
+                run(&mut s, "sheet.protect", json!({}));
+            }
+            for more in ways {
+                refused(&mut s, take, more, "E5");
+                let cells = ["A5", "D5", "E4", "E5"].map(|cell| value(&s, "Sheet2", cell));
+                assert_eq!(cells, [Value::Empty, Value::Text("kept".into()), Value::Number(899.0), Value::Number(900.0)]);
+            }
+        }
+        // A formula that the paste adds to or gives a format lays them out still. The first cell of the area counts too.
+        for more in [&add, &formats] {
+            refused(&mut sheets("A5", "=SEQUENCE(1,5)"), take, more, "D5");
+        }
+        // One that the paste takes the place of has none, and one with a value entered among them shows none anyway.
+        let blocked = Value::Error(kition_sheet_core::CellError::Spill);
+        for (cell, input, left) in [("A5", "=SEQUENCE(1,5)", Value::Number(1.0)), ("A4", "=SEQUENCE(2,5)", blocked)] {
+            for more in [&skip, &link] {
+                let mut s = sheets(cell, input);
+                assert_eq!(value(&s, "Sheet2", "D5"), Value::Number(if cell == "A5" { 4.0 } else { 9.0 }));
+                paste(&mut s, take, more).unwrap();
+                assert_eq!(
+                    ["A5", cell, "D5"].map(|cell| value(&s, "Sheet2", cell)),
+                    [Value::Number(1.0), left.clone(), Value::Empty],
+                    "{take} {more}"
+                );
+                assert_eq!(s.doc().unwrap().wb.active().unwrap().merges, [RangeRef::parse("D5:E5").unwrap()], "{take} {more}");
+            }
+        }
+    }
 }
 
 /// A whole row brings merged areas that go on past its last value. Over a value that the paste would leave there it

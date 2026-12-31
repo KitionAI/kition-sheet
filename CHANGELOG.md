@@ -37,8 +37,8 @@
 - Where a protected sheet does not let cells be formatted, a locked text keeps the formats of its parts when the same text
   is entered plain. Moving another text that reads the same to its place is refused if that would change them.
 - A whole row or column brings its merged cells with `what: "all"`, unless it is transposed. With blanks skipped, with an
-  `operation` or as a link, the paste is refused where those that begin within the copied cells, which end at the last
-  value, would cover a value past them.
+  `operation` or as a link, the paste is refused where one of them would hide a value that the paste leaves in its cell,
+  or one of the results that a formula lays out over several cells. The message names the merged cells and that cell.
 
 ## 0.2.2026123020
 

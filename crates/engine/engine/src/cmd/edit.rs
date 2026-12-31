@@ -1321,23 +1321,50 @@ pub(crate) fn would_hide(merged: &RangeRef, at: CellRef, brought: bool) -> Engin
 }
 
 /// Refuses merged areas that a paste brings (`landed`) over a value or a formula that a cell holds and the
-/// paste leaves there: under a blank that it skips, or past the last copied cell where it brings formats
-/// alone. What one of the merged areas there before it (`were`) covered already stays covered. Areas in
-/// `landed` that overlap each other, as a damaged file can have them, are not all looked under.
-fn hides_no_more(sheet: &kition_sheet_model::Sheet, landed: &[RangeRef], were: &[RangeRef]) -> Result<()> {
+/// paste leaves there, under a blank that it skips or past the last copied cell, and over a result that a formula
+/// lays out there. What one of the merged areas there before the paste (`were`) covered already stays covered. Areas
+/// in `landed` that overlap each other, as a damaged file can have them, are not all looked under.
+fn hides_no_more(sheet: &kition_sheet_model::Sheet, landed: &[RangeRef], were: Option<&kition_sheet_model::Sheet>) -> Result<()> {
     let Some(reach) = landed.iter().copied().reduce(|a, b| a.union(&b)) else { return Ok(()) };
-    let mut over = MergedOver::new(landed.iter());
-    let mut before = MergedOver::new(were.iter().filter(|m| m.intersects(&reach)));
-    for (at, _) in sheet.cells.iter_range(reach).filter(|(_, cell)| cell.formula.is_some() || !cell.value.is_empty()) {
-        if let Some(merged) = over.at(at).filter(|m| at != m.start)
-            && before.at(at).is_none_or(|m| at == m.start)
-            // A damaged file can have areas that overlap, of which the lookup names one.
-            && !were.iter().any(|m| m.contains(at) && at != m.start)
-        {
-            return Err(would_hide(&merged, at, true));
+    let merges = were.map_or(&[][..], |were| &were.merges);
+    let look = |cells: &mut dyn Iterator<Item = CellRef>, first: bool| {
+        let mut over = MergedOver::new(landed.iter());
+        let mut before = MergedOver::new(merges.iter().filter(|m| m.intersects(&reach)));
+        for at in cells {
+            if let Some(merged) = over.at(at).filter(|m| first || at != m.start)
+                && before.at(at).is_none_or(|m| at == m.start)
+                // A damaged file can have areas that overlap, of which the lookup names one.
+                && !merges.iter().any(|m| m.contains(at) && at != m.start)
+            {
+                return Err(would_hide(&merged, at, true));
+            }
+        }
+        Ok(())
+    };
+    look(&mut sheet.cells.iter_range(reach).filter(|(_, cell)| holds(cell)).map(|(at, _)| at), false)?;
+    let results = were.map(|were| still_laid_out(were, sheet, reach)).unwrap_or_default();
+    // With one merged cell among them a formula shows none of its results, so the first cell counts too.
+    if results.is_empty() { Ok(()) } else { look(&mut results.into_iter(), true) }
+}
+
+fn holds(cell: &Cell) -> bool {
+    cell.formula.is_some() || !cell.value.is_empty()
+}
+
+/// The cells within `reach`, row by row, over which the formulas of `were` lay out several results and those of `now`
+/// would too: the formula is there still, also with an operation added to it, and nothing was entered in its way.
+fn still_laid_out(were: &kition_sheet_model::Sheet, now: &kition_sheet_model::Sheet, reach: RangeRef) -> Vec<CellRef> {
+    let text = |sheet: &kition_sheet_model::Sheet, at| sheet.cell(at).and_then(|cell| cell.formula.as_ref()).map(|formula| formula.text.clone());
+    let mut cells = Vec::new();
+    for (&at, area) in &were.spill_ranges {
+        let Some(part) = area.intersection(&reach) else { continue };
+        let stays = matches!((text(were, at), text(now, at)), (Some(old), Some(new)) if new == old || new.starts_with(&format!("({old})")));
+        if stays && !now.cells.iter_range(*area).any(|(c, cell)| c != at && holds(cell)) {
+            cells.extend(part.iter());
         }
     }
-    Ok(())
+    cells.sort_unstable();
+    cells
 }
 
 /// Merged areas, asked for one over a cell, with the cells coming row by row.
@@ -1654,7 +1681,6 @@ pub fn unchanged(clip: &Clipboard, now: &crate::DocState, shown: Option<usize>, 
             return false;
         }
     }
-    let holds = |cell: &Cell| cell.formula.is_some() || !cell.value.is_empty();
     // Every cell with a picture holds the same value, whatever the picture is, and it can be entered without one too.
     let (mut had, mut has) = (within(&old.cell_pictures, area), within(&new.cell_pictures, area));
     let pictures = if plain {
@@ -2001,7 +2027,6 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool, came: &[RangeRef]) ->
                             }
                         }
                         if cut_move && keeps_old {
-                            let holds = |cell: &Cell| cell.formula.is_some() || !cell.value.is_empty();
                             if src_picture.is_some() || src_cell.as_ref().is_some_and(holds) {
                                 left_for.entry(sc).or_insert(dest);
                             }
@@ -2076,22 +2101,16 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool, came: &[RangeRef]) ->
             let complete = what == What::All && !link && !skip_blanks && op == "none";
             let sh = cx.sheet_mut(dest_sheet)?;
             if !complete {
-                // Before what lies past the pasted cells is cleared below. An area wholly past them, of whole rows
-                // or columns, leaves the value that it shows and takes the rest.
-                let meets: Vec<RangeRef> = landed.iter().filter(|m| what != What::All || area.contains(m.start)).copied().collect();
-                hides_no_more(sh, &meets, there.sheet(dest_sheet).map_or(&[], |sheet| &sheet.merges))?;
+                hides_no_more(sh, &landed, there.sheet(dest_sheet))?;
             }
             sh.merges.retain(|x| !landed.iter().any(|m| x.intersects(m)));
-            if what == What::All {
-                // What the other ones cover was covered before.
-                for m in landed.iter().filter(|m| complete || !area.contains(m.start)) {
-                    clear_under(cx, dest_sheet, *m, area, skip_blanks)?;
-                }
-            }
             if complete {
+                for m in &landed {
+                    clear_under(cx, dest_sheet, *m, area)?;
+                }
                 carried = landed;
             } else {
-                cx.sheet_mut(dest_sheet)?.merges.extend(landed);
+                sh.merges.extend(landed);
             }
         }
         if !matches!(what, What::Comments | What::Validation | What::ColumnWidths) {
@@ -2123,12 +2142,10 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool, came: &[RangeRef]) ->
 }
 
 /// Clears the values under a pasted merged area `merged` that lie outside the pasted cells `area`:
-/// a merged area shows its upper-left value alone. That one stays with `keep_first`: the copy has
-/// none for it, and blanks are skipped.
-fn clear_under(cx: &mut Ctx, sheet: usize, merged: RangeRef, area: RangeRef, keep_first: bool) -> Result<()> {
+/// a merged area shows its upper-left value alone, and the copy has none for it.
+fn clear_under(cx: &mut Ctx, sheet: usize, merged: RangeRef, area: RangeRef) -> Result<()> {
     let sh = cx.sheet_mut(sheet)?;
-    let goes = |c: &CellRef| !area.contains(*c) && !(keep_first && *c == merged.start);
-    let under: Vec<CellRef> = sh.cells.iter_range(merged).map(|(c, _)| c).filter(goes).collect();
+    let under: Vec<CellRef> = sh.cells.iter_range(merged).map(|(c, _)| c).filter(|c| !area.contains(*c)).collect();
     for c in under {
         let mut cell = cx.sheet_mut(sheet)?.cell(c).cloned().unwrap_or_default();
         cell.value = kition_sheet_core::Value::Empty;
