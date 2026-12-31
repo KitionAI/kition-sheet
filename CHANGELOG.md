@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Emoji and signs such as ➤ and ⚙ are drawn in a PDF as in the grid, where they were question marks. A character no font
+  has is an empty box there too, and stays itself in the PDF's text.
+- Arabic, Persian, Urdu and Hebrew are drawn from right to left, the letters of Arabic words joined, in the grid and in a PDF.
+- Numbers in signs that Chinese workbooks have (Ⅱ, ⅱ, ⑵, ⒉, ⑯) are drawn, in the grid and in a PDF.
 - An Excel workbook that opens only with a password opens here with it, and stays under that password over edits, saves and
   a file another program saved. The editor asks for the password and tells a wrong one from a damaged file.
 - Radicals of Chinese characters (such as U+2F08), which text copied out of a PDF often holds for the characters that look the

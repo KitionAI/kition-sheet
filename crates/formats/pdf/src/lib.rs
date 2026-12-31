@@ -11,8 +11,10 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
+pub mod fonts;
 mod lent;
 mod metrics;
+mod order;
 mod package;
 mod truetype;
 
@@ -21,11 +23,12 @@ use std::fmt::Write as _;
 use std::sync::{Arc, Mutex};
 
 pub use lent::{Lent, LentFace, lend, lent, lent_at};
+pub use order::{in_order, is_unseen};
 pub use package::{
     PACKAGE, add_interim_glyphs, add_package_font, fonts_from_package, has_package_fonts, interim_font, interim_text, want_package_font,
     want_package_text, wanted_package_fonts,
 };
-pub use truetype::{TrueType, add_font};
+pub use truetype::{TrueType, add_font, drawn_as};
 
 /// RGB colour, 0–255 per channel.
 pub type Rgb = [u8; 3];
@@ -199,13 +202,20 @@ impl TextFont {
 /// What draws a character.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Source {
-    /// The standard font (`?` for a character it lacks).
+    /// The standard font.
     Standard,
     /// A font added for the characters the standard fonts lack ([`add_font`]).
     Added(usize),
     /// The lent face of the text's family.
     Lent(usize),
+    /// A face compiled in ([`fonts`]).
+    BuiltIn(usize),
+    /// No font has the character: an empty box.
+    Missing,
 }
+
+/// The built-in face whose empty box stands for a character no font has.
+const BOX: usize = 1;
 
 /// What draws `c` in text set in `font`, whose lent face is `own`; and its width there, in
 /// thousandths of an em. A lent face draws only text that names its family: what a font lacks is
@@ -218,10 +228,12 @@ fn source(font: TextFont, own: Option<&LentFace>, c: char) -> (Source, u32) {
     if !needs_embedding(c) {
         return (Source::Standard, standard);
     }
-    match truetype::font_for(c) {
-        Some((index, added)) => (Source::Added(index), added.width_1000(added.drawn_as(c)).unwrap_or(standard)),
-        None => (Source::Standard, standard),
+    if let Some((index, added)) = truetype::font_for(c) {
+        return (Source::Added(index), added.width_1000(added.drawn_as(c)).unwrap_or(standard));
     }
+    let faces = truetype::built_in();
+    let own = faces.iter().enumerate().find_map(|(index, face)| Some((Source::BuiltIn(index), face.width_1000(face.drawn_as(c))?)));
+    own.unwrap_or_else(|| (Source::Missing, faces.get(BOX).map_or(standard, |face| face.advance_1000(0))))
 }
 
 /// Width of `text` in points when set in `font` at `size` points: in the lent face of its family,
@@ -229,13 +241,13 @@ fn source(font: TextFont, own: Option<&LentFace>, c: char) -> (Source, u32) {
 pub fn text_width(font: impl Into<TextFont>, size: f32, text: &str) -> f32 {
     let font = font.into();
     let own = font.face();
-    let units: u32 = text.chars().map(|c| source(font, own.as_deref(), c).1).sum();
+    let units: u32 = in_order(text).chars().map(|c| source(font, own.as_deref(), c).1).sum();
     units as f32 * size / 1000.0
 }
 
-/// Whether some font can draw `c` (so a PDF shows it, rather than `?`).
+/// Whether some font can draw `c` (so a PDF shows it, rather than an empty box).
 pub fn can_draw(c: char) -> bool {
-    source(Font::Helvetica.into(), None, c).0 != Source::Standard || !needs_embedding(c)
+    is_unseen(c) || source(Font::Helvetica.into(), None, c).0 != Source::Missing
 }
 
 /// A font of the document that is not a standard one.
@@ -247,6 +259,8 @@ enum Embedded {
     Lent(usize),
     /// A lent face drawn from its outlines, by its index; stroked too for a synthetic bold.
     Outlines(usize, bool),
+    /// A face compiled in, by its index.
+    BuiltIn(usize),
 }
 
 impl Embedded {
@@ -257,6 +271,7 @@ impl Embedded {
             Embedded::Lent(index) => format!("L{}", index + 1),
             Embedded::Outlines(index, false) => format!("O{}", index + 1),
             Embedded::Outlines(index, true) => format!("B{}", index + 1),
+            Embedded::BuiltIn(index) => format!("S{}", index + 1),
         }
     }
 }
@@ -268,11 +283,12 @@ const BOLD_STROKE: f32 = 0.03;
 /// How far a synthetic italic leans, as in the grid.
 const OBLIQUE: f32 = 0.21;
 
-/// The glyphs of the added and lent fonts a document uses: per font, the original glyph of each
-/// character id (CID `i + 1`) and the character it shows.
+/// The glyphs of the fonts embedded in a document: per font, the original glyph of each
+/// character id (CID `i + 1`) and the character it shows. The empty box (glyph 0) has an id for each
+/// character it stands for, so the text of the document has them.
 #[derive(Default)]
 struct Embeds {
-    fonts: BTreeMap<Embedded, (std::collections::HashMap<u16, u16>, Vec<(u16, char)>)>,
+    fonts: BTreeMap<Embedded, (std::collections::HashMap<(u16, Option<char>), u16>, Vec<(u16, char)>)>,
 }
 
 impl Embeds {
@@ -280,7 +296,8 @@ impl Embeds {
     fn cid(&mut self, font: Embedded, glyph: Option<u16>, c: char) -> Option<u16> {
         let glyph = glyph?;
         let (map, list) = self.fonts.entry(font).or_default();
-        if let Some(cid) = map.get(&glyph) {
+        let key = (glyph, (glyph == 0).then_some(c));
+        if let Some(cid) = map.get(&key) {
             return Some(*cid);
         }
         if list.len() >= 65_000 {
@@ -288,7 +305,7 @@ impl Embeds {
         }
         list.push((glyph, c));
         let cid = list.len() as u16;
-        map.insert(glyph, cid);
+        map.insert(key, cid);
         Some(cid)
     }
 }
@@ -590,7 +607,7 @@ impl Page {
         let own = font.face();
         let mut runs: Vec<(Source, String, f32)> = Vec::new();
         let mut pen = 0.0;
-        for c in text.chars() {
+        for c in in_order(text).chars() {
             let (which, width) = source(font, own.as_deref(), c);
             match runs.last_mut() {
                 Some((last, run, _)) if *last == which => run.push(c),
@@ -620,6 +637,8 @@ impl Page {
                 Source::Lent(index) => lent_at(index).map(|face| {
                     (if face.embedded().is_some() { Embedded::Lent(index) } else { Embedded::Outlines(index, bold) }, Glyphs::Lent(face))
                 }),
+                Source::BuiltIn(index) => truetype::built_in().get(index).map(|face| (Embedded::BuiltIn(index), Glyphs::Added(face.clone()))),
+                Source::Missing => Some((Embedded::BuiltIn(BOX), Glyphs::Box)),
             };
             let Some((embedded, glyphs)) = drawn else {
                 let fi = font.standard.index();
@@ -697,6 +716,8 @@ fn type3_code(cid: u16) -> (usize, usize) {
 enum Glyphs {
     Added(Arc<TrueType>),
     Lent(Arc<LentFace>),
+    /// The empty box, whatever the character.
+    Box,
 }
 
 impl Glyphs {
@@ -704,6 +725,7 @@ impl Glyphs {
         match self {
             Glyphs::Added(face) => face.glyph(c),
             Glyphs::Lent(face) => face.glyph(c),
+            Glyphs::Box => Some(0),
         }
     }
 
@@ -711,6 +733,7 @@ impl Glyphs {
         match self {
             Glyphs::Added(face) => face.drawn_as(c),
             Glyphs::Lent(face) => face.drawn_as(c),
+            Glyphs::Box => c,
         }
     }
 }
@@ -724,7 +747,7 @@ fn stream(entries: &str, data: &[u8]) -> Vec<u8> {
 }
 
 /// A `ToUnicode` map of character codes `digits` hexadecimal digits long: `chars[i]` is what code
-/// `i + 1` shows.
+/// `i + 1` shows. A joined form of Arabic letters is those letters.
 fn to_unicode(digits: usize, chars: &[char]) -> Vec<u8> {
     let mut cmap = format!(
         "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<{}> <{}>\nendcodespacerange\n",
@@ -734,8 +757,9 @@ fn to_unicode(digits: usize, chars: &[char]) -> Vec<u8> {
     for chunk in chars.iter().enumerate().collect::<Vec<_>>().chunks(100) {
         let _ = writeln!(cmap, "{} beginbfchar", chunk.len());
         for (i, c) in chunk {
-            let mut units = [0u16; 2];
-            let hex: String = c.encode_utf16(&mut units).iter().map(|u| format!("{u:04X}")).collect();
+            let (first, second) = order::letters_of(**c).unwrap_or((**c, None));
+            let letters: String = std::iter::once(first).chain(second).collect();
+            let hex: String = letters.encode_utf16().map(|u| format!("{u:04X}")).collect();
             let _ = writeln!(cmap, "<{:0digits$X}> <{hex}>", i + 1);
         }
         cmap.push_str("endbfchar\n");
@@ -940,6 +964,9 @@ impl PdfDoc {
                 Embedded::Lent(index) => {
                     let face = lent_at(index);
                     face.as_ref().and_then(|face| face.embedded()).map(|face| (name, cid_font(face, list, next, index + 1000))).into_iter().collect()
+                }
+                Embedded::BuiltIn(index) => {
+                    truetype::built_in().get(index).map(|face| (name, cid_font(face, list, next, index + 2000))).into_iter().collect()
                 }
                 Embedded::Outlines(index, bold) => {
                     let Some(face) = lent_at(index) else { continue };

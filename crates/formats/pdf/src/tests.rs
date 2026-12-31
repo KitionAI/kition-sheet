@@ -212,6 +212,41 @@ fn a_radical_is_drawn_with_the_ideograph_it_looks_like() {
     assert!(page(radicals) == page(ideographs), "the same glyphs, and the same text to find and copy");
 }
 
+/// Signs and emoji are drawn in the faces compiled in, and a character no font has as an empty box; each is
+/// itself in the PDF's text.
+#[test]
+fn signs_are_drawn_and_what_no_font_has_is_a_box() {
+    let mut d = PdfDoc::new();
+    let nobody = ['\u{10fffd}', '\u{378}'];
+    d.add_page(612.0, 792.0).text(72.0, 72.0, 12.0, Font::Helvetica, [0, 0, 0], "Go \u{27a4} \u{1f680}\u{fe0f} \u{2705} \u{10fffd}\u{378}");
+    let pdf = d.finish();
+    assert!(check_xref(&pdf) >= 10);
+    let text = String::from_utf8_lossy(&pdf);
+    assert!(text.contains("(Go ) Tj") && !text.contains('?'), "no question mark for a sign");
+    for shown in ["<27A4>", "<D83DDE80>", "<2705>", "<DBFFDFFD>", "<0378>"] {
+        assert!(text.contains(shown), "the ToUnicode maps name {shown}");
+    }
+    assert!(!text.contains("<FE0F>"));
+    assert!(can_draw('\u{27a4}') && can_draw('\u{1f680}') && can_draw('\u{fe0f}') && nobody.iter().all(|c| !can_draw(*c)));
+    assert!(text_width(Font::Helvetica, 10.0, "\u{378}") > 2.0 && text_width(Font::Helvetica, 10.0, "\u{fe0f}") == 0.0);
+}
+
+/// Arabic is drawn from the right with its letters joined, and is the letters typed in the PDF's text.
+#[test]
+fn arabic_is_joined_and_reads_as_its_letters() {
+    let font =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../kition-resources/fonts/noto-sans-arabic/NotoSansArabic-Variable.ttf");
+    let Ok(bytes) = std::fs::read(font) else { return };
+    assert!(add_font(&bytes) && can_draw('\u{633}') && can_draw('\u{feb3}'));
+    let mut d = PdfDoc::new();
+    d.add_page(612.0, 792.0).text(72.0, 72.0, 12.0, Font::Helvetica, [0, 0, 0], "\u{633}\u{644}\u{627}\u{645}");
+    let pdf = d.finish();
+    let text = String::from_utf8_lossy(&pdf);
+    // From the left: meem, lam with alef, seen.
+    let maps: Vec<usize> = ["<0001> <0645>", "<0002> <06440627>", "<0003> <0633>"].iter().map(|map| text.find(map).unwrap_or(usize::MAX)).collect();
+    assert!(maps.is_sorted() && maps.last() != Some(&usize::MAX), "{maps:?}");
+}
+
 /// A malformed font is refused, never trusted (cut short, wrong tables).
 #[test]
 fn malformed_fonts_are_refused() {

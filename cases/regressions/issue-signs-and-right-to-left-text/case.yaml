@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-signs-and-right-to-left-text
+feature: sheet.editor.workbook-files
+intent: >-
+  A PDF showed a question mark for emoji and signs the grid draws, for Arabic, and for every character no
+  font has; the grid showed boxes for Arabic, Hebrew and numbers in signs (Roman numerals, ⑵, ⒉). Both now
+  draw them with the same fonts, right-to-left words in their order with Arabic letters joined, and an empty
+  box for what no font has, which stays itself in the PDF's text.
+layer: gate
+source:
+  kind: issue
+  from: Converting files with emoji, signs and Arabic in the browser (2026-12-30)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-pdf, filter: "order::tests::" }
+  - cargo-test: { package: kition-sheet-pdf, filter: signs_are_drawn_and_what_no_font_has_is_a_box }
+  - cargo-test: { package: kition-sheet-pdf, filter: arabic_is_joined_and_reads_as_its_letters }
+  - cargo-test: { package: kition-sheet-kit, test: signs_and_right_to_left_text }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-30"

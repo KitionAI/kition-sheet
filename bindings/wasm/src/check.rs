@@ -315,7 +315,7 @@ fn fonts(wb: &Workbook, faces: &Faces, added: bool, found: &mut Found) {
             let mut missing: Vec<char> = Vec::new();
             let mut look = |name: &str, part: &str| {
                 let face = picked.entry(name.to_string()).or_insert_with(|| faces.pick(name, false, false).face);
-                for c in part.chars().filter(|c| !c.is_whitespace()) {
+                for c in part.chars().filter(|c| !c.is_whitespace() && !kition_sheet_engine::pdf::is_unseen(*c)) {
                     if !crate::draw::draws(face, c) && !missing.contains(&c) && missing.len() < 20 {
                         missing.push(c);
                     }

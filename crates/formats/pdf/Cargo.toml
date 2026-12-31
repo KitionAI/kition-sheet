@@ -14,3 +14,4 @@ workspace = true
 kition-fontbook = { workspace = true }
 # Reads the fonts a host lends: their names, metrics and outlines.
 ttf-parser = "0.25"
+unicode-bidi = { workspace = true }

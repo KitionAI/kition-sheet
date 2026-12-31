@@ -5,16 +5,17 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use kition_fontbook::interim::InterimText;
 use kition_fontbook::kition_fonts::{
-    ARIMO_ITALIC_VARIABLE, ARIMO_VARIABLE, CALADEA_BOLD, CALADEA_BOLD_ITALIC, CALADEA_ITALIC, CALADEA_REGULAR, CARLITO_BOLD, CARLITO_BOLD_ITALIC,
-    CARLITO_ITALIC, CARLITO_REGULAR, COUSINE_REGULAR, DROID_SANS_FALLBACK_FULL, MA_SHAN_ZHENG_REGULAR, NANUM_GOTHIC_REGULAR, TINOS_BOLD,
-    TINOS_ITALIC, TINOS_REGULAR,
+    ARIMO_ITALIC_VARIABLE, ARIMO_VARIABLE, BIZUDP_GOTHIC_REGULAR, CALADEA_BOLD, CALADEA_BOLD_ITALIC, CALADEA_ITALIC, CALADEA_REGULAR, CARLITO_BOLD,
+    CARLITO_BOLD_ITALIC, CARLITO_ITALIC, CARLITO_REGULAR, COUSINE_REGULAR, DROID_SANS_FALLBACK_FULL, MA_SHAN_ZHENG_REGULAR, NANUM_GOTHIC_REGULAR,
+    NOTO_SANS_ARABIC_VARIABLE, TINOS_BOLD, TINOS_ITALIC, TINOS_REGULAR,
 };
 use kition_fontbook::{Package, PackagedFont};
 
 use crate::truetype;
 
 /// The files of the groups `kit.json` names, in the order they are tried for a character: Chinese, the
-/// metric-compatible stand-ins for the common Windows fonts, a Kai face for 楷体, and Korean last.
+/// metric-compatible stand-ins for the common Windows fonts, a Kai face for 楷体, Korean, the numbers
+/// in signs that Chinese text has (Ⅱ, ⑵, ⒉, ⑯) with BIZ UDPGothic, and Arabic last.
 pub static PACKAGE: &[&PackagedFont] = &[
     &DROID_SANS_FALLBACK_FULL,
     &CARLITO_REGULAR,
@@ -33,6 +34,8 @@ pub static PACKAGE: &[&PackagedFont] = &[
     &COUSINE_REGULAR,
     &MA_SHAN_ZHENG_REGULAR,
     &NANUM_GOTHIC_REGULAR,
+    &BIZUDP_GOTHIC_REGULAR,
+    &NOTO_SANS_ARABIC_VARIABLE,
 ];
 
 static FILES: Mutex<Package> = Mutex::new(Package::new(&[]));

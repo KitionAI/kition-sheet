@@ -9,10 +9,11 @@
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
-use std::sync::{Arc, RwLock, RwLockWriteGuard};
+use std::sync::{Arc, OnceLock, RwLock, RwLockWriteGuard};
 
 use kition_fontbook::PackagedFont;
 
+use crate::order::letters_of;
 use crate::package::want_package_font;
 
 fn u16_at(d: &[u8], at: usize) -> Option<u16> {
@@ -224,8 +225,12 @@ impl TrueType {
 
     /// The advance of `c` in thousandths of an em (PDF glyph space), if the font has it.
     pub fn width_1000(&self, c: char) -> Option<u32> {
-        let glyph = self.glyph(c)?;
-        Some(u32::from(self.advance(glyph)) * 1000 / u32::from(self.units_per_em))
+        self.glyph(c).map(|glyph| self.advance_1000(glyph))
+    }
+
+    /// The advance of `glyph` in thousandths of an em.
+    pub fn advance_1000(&self, glyph: u16) -> u32 {
+        u32::from(self.advance(glyph)) * 1000 / u32::from(self.units_per_em)
     }
 
     fn glyph_data(&self, glyph: u16) -> Option<&[u8]> {
@@ -457,9 +462,22 @@ fn assemble(tables: Vec<([u8; 4], Vec<u8>)>) -> Vec<u8> {
 
 /// The character whose glyph draws `c` in a font that `has` characters: `c` itself or, for a radical
 /// of Chinese characters the font lacks (U+2F00 and on, which text copied out of a PDF often holds),
-/// the ideograph it looks like when the font has that.
-pub(crate) fn drawn_as(c: char, has: impl Fn(char) -> bool) -> char {
-    kition_fontbook::ideograph_of_radical(c).filter(|ideograph| !has(c) && has(*ideograph)).unwrap_or(c)
+/// the ideograph it looks like when the font has that; for a joined form of an Arabic letter, the letter.
+pub fn drawn_as(c: char, has: impl Fn(char) -> bool) -> char {
+    let letter = || letters_of(c).and_then(|(letter, second)| second.is_none().then_some(letter));
+    kition_fontbook::ideograph_of_radical(c).or_else(letter).filter(|other| !has(c) && has(*other)).unwrap_or(c)
+}
+
+/// The faces compiled in that a character is looked for in last ([`crate::fonts`]), as the grid does.
+pub(crate) fn built_in() -> &'static [Arc<TrueType>] {
+    static FACES: OnceLock<Vec<Arc<TrueType>>> = OnceLock::new();
+    FACES.get_or_init(|| {
+        use crate::fonts::{EMOJI_ICON, HACK_REGULAR, NOTO_EMOJI_REGULAR, UBUNTU_LIGHT};
+        [UBUNTU_LIGHT, HACK_REGULAR, NOTO_EMOJI_REGULAR, EMOJI_ICON]
+            .into_iter()
+            .filter_map(|file| TrueType::parse_face(file.into(), 0).map(Arc::new))
+            .collect()
+    })
 }
 
 /// A font tried for characters the standard fonts lack.

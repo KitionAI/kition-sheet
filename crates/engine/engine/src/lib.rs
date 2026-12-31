@@ -14,7 +14,6 @@ pub mod context;
 pub mod display;
 pub mod file_ids;
 pub mod fill;
-pub mod fonts;
 pub(crate) mod html_table;
 pub mod io;
 pub mod kdm_bridge;
@@ -48,6 +47,7 @@ pub use kition_sheet_formula as formula;
 pub use kition_sheet_model as model;
 pub use kition_sheet_numfmt as numfmt;
 pub use kition_sheet_pdf as pdf;
+pub use kition_sheet_pdf::fonts;
 pub use selection::Selection;
 
 #[derive(Debug, thiserror::Error)]

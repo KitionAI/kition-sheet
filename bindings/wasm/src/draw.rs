@@ -7,7 +7,7 @@ use std::sync::{Mutex, MutexGuard, Once, PoisonError, RwLock};
 
 use ab_glyph::{CodepointIdIter, Font, FontArc, FontRef, FontVec, GlyphId, Outline, PxScale, ScaleFont, VariableFont};
 use kition_fontbook::PackagedFont;
-use kition_sheet_engine::pdf::{PACKAGE, want_package_font, want_package_text};
+use kition_sheet_engine::pdf::{PACKAGE, in_order, want_package_font, want_package_text};
 
 pub type Rgba = [u8; 4];
 
@@ -212,8 +212,8 @@ fn styled(bytes: &[u8], (family, bold, italic): (String, bool, bool)) -> Vec<Sty
 /// has no system fonts), tried in the order added.
 static FALLBACKS: RwLock<Vec<Fallback>> = RwLock::new(Vec::new());
 
-/// Faces added at run time for one script, tried after the built-in ones: Nanum Gothic (Korean) has
-/// arrows, stars and box lines too, which keep the built-in symbol faces.
+/// Faces added at run time for one script, tried after the built-in ones: Nanum Gothic (Korean) and BIZ
+/// UDPGothic (numbers in signs: Ⅱ, ⑵) have arrows, stars and box lines too, which keep the built-in symbol faces.
 static LAST: RwLock<Vec<Fallback>> = RwLock::new(Vec::new());
 
 /// A face tried for the characters others lack.
@@ -367,6 +367,8 @@ pub fn fonts_from_package() {
         if !is_stand_in(&family) {
             let faces = if is_for_one_script(&family) { &mut last } else { &mut fallbacks };
             faces.push(Fallback { face: face.clone(), packaged: Some(at) });
+        } else if family == HEBREW && !font.italic {
+            last.push(Fallback { face: face.clone(), packaged: Some(at) });
         }
         if font.weights.is_some() && !bold {
             families.push(Styled { family: family.clone(), bold: true, italic: font.italic, face: heavy, packaged: Some(at) });
@@ -438,7 +440,10 @@ fn is_for_one_script(family: &str) -> bool {
 }
 
 /// The families of [`LAST`], as their font files name them.
-const ONE_SCRIPT: &[&str] = &["nanumgothic"];
+const ONE_SCRIPT: &[&str] = &["nanumgothic", "biz udpgothic", "noto sans arabic"];
+
+/// The one stand-in that is also in [`LAST`]: it has Hebrew.
+const HEBREW: &str = "arimo";
 
 /// The faces the host lent, by their place among the lent faces (`kition_sheet_engine::pdf::lent`,
 /// which finds a family's nearest). They draw only the text that names them: a character another
@@ -480,6 +485,8 @@ pub fn add_fallback(bytes: Vec<u8>) -> usize {
 fn add(bytes: Vec<u8>) -> usize {
     if let Some(added) = stand_ins(&bytes) {
         let count = added.len();
+        let hebrew = added.iter().find(|styled| styled.family == HEBREW && !styled.bold && !styled.italic);
+        LAST.write().unwrap_or_else(|poisoned| poisoned.into_inner()).extend(hebrew.map(|styled| Fallback::from(styled.face.clone())));
         FAMILIES.write().unwrap_or_else(|poisoned| poisoned.into_inner()).extend(added);
         return count;
     }
@@ -498,14 +505,10 @@ fn add(bytes: Vec<u8>) -> usize {
     }
 }
 
-/// The glyph `face` draws `c` with: its own or, for a radical of Chinese characters it lacks (U+2F00
-/// and on, which text copied out of a PDF often holds), that of the ideograph the radical looks like.
-/// 0 when it has neither.
+/// The glyph `face` draws `c` with: its own, or that of the character that stands for one it lacks
+/// ([`drawn_as`](kition_sheet_engine::pdf::drawn_as)). 0 when it has neither.
 fn glyph_of(face: &FontArc, c: char) -> GlyphId {
-    match face.glyph_id(c) {
-        GlyphId(0) => kition_fontbook::ideograph_of_radical(c).map_or(GlyphId(0), |ideograph| face.glyph_id(ideograph)),
-        glyph => glyph,
-    }
+    face.glyph_id(kition_sheet_engine::pdf::drawn_as(c, |c| face.glyph_id(c).0 != 0))
 }
 
 /// The face that draws `c`, `primary` or the first fallback that has it, and its glyph there (0, the
@@ -634,7 +637,8 @@ pub fn em_scale(face: &FontArc, size: f32) -> PxScale {
     PxScale::from(if height > 0.0 { size * height / upm } else { size })
 }
 
-/// One line of text set in a face at a pixel size (its em).
+/// One line of text set in a face at a pixel size (its em). Right-to-left words are drawn as they are read,
+/// their letters joined ([`in_order`]).
 pub struct Line<'a> {
     pub font: &'a FontArc,
     pub size: f32,
@@ -645,7 +649,7 @@ impl Line<'_> {
     pub fn width(&self) -> f64 {
         let mut width = 0.0;
         let mut last = None;
-        for c in self.text.chars() {
+        for c in in_order(self.text).chars() {
             let (which, face, id) = face_for(self.font, c);
             let font = face.as_scaled(em_scale(&face, self.size));
             if let Some((before, prev)) = last
@@ -666,7 +670,7 @@ impl Line<'_> {
         let mut path = BezPath::new();
         let mut pen = x;
         let mut last = None;
-        for c in self.text.chars() {
+        for c in in_order(self.text).chars() {
             let (which, face, id) = face_for(self.font, c);
             let scaled = face.as_scaled(em_scale(&face, self.size));
             if let Some((before, prev)) = last
@@ -742,7 +746,7 @@ impl Line<'_> {
         for (pass, dx) in strikes.iter().enumerate() {
             let mut pen = x + dx;
             let mut last = None;
-            for c in self.text.chars() {
+            for c in in_order(self.text).chars() {
                 let (which, face, id) = face_for(self.font, c);
                 let scaled = face.as_scaled(em_scale(&face, self.size));
                 if let Some((before, prev)) = last

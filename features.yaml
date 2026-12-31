@@ -662,6 +662,7 @@ features:
       - regressions/issue-text-before-its-fonts
       - regressions/issue-headless-package-fonts
       - regressions/issue-radical-glyphs
+      - regressions/issue-signs-and-right-to-left-text
       - regressions/issue-open-password
       - regressions/issue-column-width-units
       - regressions/issue-rows-not-refit
