@@ -23,9 +23,12 @@ pub mod spelling;
 pub mod view;
 pub mod whatif;
 
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::Arc;
+
 use kition_sheet_calc::Key;
 use kition_sheet_core::{CellRef, RangeRef};
-use kition_sheet_model::{CellPicture, Workbook};
+use kition_sheet_model::{CellPicture, LineInfo, Sheet, StyleId, StyleTable, Workbook};
 use serde::Serialize;
 use serde_json::Value as Json;
 
@@ -574,6 +577,9 @@ pub struct Ctx<'a> {
     /// The command applied sheet protection itself (row/column inserts and deletes the
     /// protection allows), so cells it shifts aren't refused as edits of locked cells.
     pub protection_checked: bool,
+    /// The command sets the format of the cells it names, their lock with it: on a protected sheet that lets its
+    /// cells be formatted it can unlock them. What any other edit puts on a cell leaves its lock ([`keep_locks`]).
+    pub sets_locks: bool,
     /// The edit enters nothing: it inserts, deletes, moves, copies or renames rows, columns,
     /// cells or sheets. References are rewritten, and may grow longer, but what the workbook
     /// already holds must not refuse it, so Excel's limits are not checked.
@@ -658,19 +664,20 @@ pub(crate) fn commit<R>(d: &mut DocState, f: impl FnOnce(&mut Ctx) -> Result<R>)
         sel: &mut sel,
         fit_rows: Vec::new(),
         protection_checked: false,
+        sets_locks: false,
         moves_only: false,
         structure: Vec::new(),
         expand_tables: false,
         column_prefix: "Column".into(),
     };
     let r = f(&mut ctx)?;
-    let Ctx { mut wb, changed, structural, rows_turned, mut fit_rows, protection_checked, moves_only, structure, .. } = ctx;
+    let Ctx { mut wb, changed, structural, rows_turned, mut fit_rows, protection_checked, sets_locks, moves_only, structure, .. } = ctx;
     // A sheet the edit added (inserted, copied, made by a feature) gets its id.
     wb.number_sheets();
     // A threaded comment the edit made without an id (a copy) gets one: comments are named by it.
     wb.number_comments();
     if !protection_checked {
-        check_protection(&d.wb, &wb)?;
+        check_protection(&d.wb, &mut wb, sets_locks)?;
     }
     if !moves_only {
         crate::limits::check_edit(&d.wb, &wb, &changed)?;
@@ -704,23 +711,108 @@ pub(crate) fn commit<R>(d: &mut DocState, f: impl FnOnce(&mut Ctx) -> Result<R>)
 pub(crate) const PROTECTED: &str = "The cell or chart you're trying to change is on a protected sheet.";
 
 /// Refuses an edit that changed what a locked cell on a protected sheet holds (its value, formula or
-/// picture), whichever command made it. Sheets are matched by name, so moving, renaming or
-/// deleting a sheet isn't an edit of its cells.
-fn check_protection(old: &Workbook, new: &Workbook) -> Result<()> {
+/// picture), whichever command made it, and keeps the locks of the cells it left as they were, unless the
+/// command `sets_locks`. Sheets are matched by name, so moving, renaming or deleting a sheet isn't an edit of its
+/// cells.
+fn check_protection(old: &Workbook, new: &mut Workbook, sets_locks: bool) -> Result<()> {
     for sh in &old.sheets {
         if !sh.is_protected() {
             continue;
         }
-        let Some(after) = new.sheet_index(&sh.name).and_then(|i| new.sheets.get(i)) else { continue };
-        if std::sync::Arc::ptr_eq(sh, after) || !after.is_protected() {
+        let Some(index) = new.sheet_index(&sh.name) else { continue };
+        let Some(after) = new.sheets.get(index) else { continue };
+        if Arc::ptr_eq(sh, after) || !after.is_protected() {
             continue;
         }
         let locked = |c: CellRef| old.styles.get(sh.style_id(c)).protection.locked;
-        let content = sh.cells.diff(&after.cells).into_iter().any(|c| !same_content(sh.cell(c), after.cell(c)) && locked(c));
+        let changed = sh.cells.diff(&after.cells);
+        let content = changed.iter().any(|&c| !same_content(sh.cell(c), after.cell(c)) && locked(c));
         // Two cells with a picture hold the same value whatever the pictures are.
         let mut pictured = sh.cell_pictures.keys().chain(after.cell_pictures.keys()).copied();
         if content || pictured.any(|c| !CellPicture::same(sh.cell_pictures.get(&c), after.cell_pictures.get(&c)) && locked(c)) {
             return Err(EngineError::Other(PROTECTED.into()));
+        }
+        if !sets_locks {
+            keep_locks(old, sh, new, index, &changed)?;
+        }
+    }
+    Ok(())
+}
+
+/// Leaves a cell of `was`, a protected sheet, locked, and its formula hidden, where an edit gave it a format
+/// without that and no other content: the format was pasted, filled, moved or painted there, or what it had was
+/// taken away. The rest of the new format stays. So with a row or a column that takes a format which unlocks its
+/// cells. Where the format of its own that locked them goes and none comes, the edit is refused. `changed`: the
+/// cells that are not the same in the sheet at `index` of `new`.
+fn keep_locks(old: &Workbook, was: &Sheet, new: &mut Workbook, index: usize, changed: &[CellRef]) -> Result<()> {
+    let Workbook { sheets, styles, .. } = new;
+    let Some(now) = sheets.get_mut(index) else { return Ok(()) };
+    let locked = |table: &StyleTable, style: Option<StyleId>| table.get(style.unwrap_or_default()).protection.locked;
+    let format = |lines: &BTreeMap<u32, LineInfo>, at: u32| lines.get(&at).and_then(|info| info.style);
+    // `before`: the settings the line had; one without any has none again when nothing else was given it.
+    let put = |lines: &mut BTreeMap<u32, LineInfo>, before: Option<&LineInfo>, at: u32, style: Option<StyleId>| {
+        let info = lines.entry(at).or_default();
+        info.style = style;
+        if before.is_none() && *info == LineInfo::default() {
+            lines.remove(&at);
+        }
+    };
+    // Whether some of a sheet's columns, and whether all of them, leave their blank cells unlocked.
+    let open = |table: &StyleTable, sheet: &Sheet| {
+        let open = sheet.cols.values().filter(|info| !locked(table, info.style)).count();
+        let (rest, all) = (!locked(table, None), kition_sheet_core::MAX_COLS as usize);
+        if rest { (open > 0 || sheet.cols.len() < all, open == sheet.cols.len()) } else { (open > 0, open >= all) }
+    };
+    // The rows or columns that have a format of their own before the edit or after it.
+    let formatted = |a: &BTreeMap<u32, LineInfo>, b: &BTreeMap<u32, LineInfo>| -> BTreeSet<u32> {
+        if a == b { BTreeSet::new() } else { a.iter().chain(b).filter(|(_, info)| info.style.is_some()).map(|(at, _)| *at).collect() }
+    };
+    let lock = |table: &mut StyleTable, style: StyleId| table.derive(style, |style| style.protection.locked = true);
+    let gone = || Err(EngineError::Other(PROTECTED.into()));
+    for col in formatted(&was.cols, &now.cols) {
+        let (had, given) = (format(&was.cols, col), format(&now.cols, col));
+        if !locked(&old.styles, had) || locked(styles, given) {
+            continue;
+        }
+        let Some(given) = given else { return gone() };
+        let style = Some(lock(styles, given)).filter(|style| had.is_some() || *style != StyleId::DEFAULT);
+        put(&mut Arc::make_mut(now).cols, was.cols.get(&col), col, style);
+    }
+    // A row without a format of its own shows its columns'.
+    let (before, after) = (open(&old.styles, was), open(styles, now));
+    let plain = was.cols.values().chain(now.cols.values()).all(|info| info.style.is_none());
+    for row in formatted(&was.rows, &now.rows) {
+        let (had, given) = (format(&was.rows, row), format(&now.rows, row));
+        let was_open = if had.is_some() { !locked(&old.styles, had) } else { before.1 };
+        let still = if given.is_some() { locked(styles, given) } else { !after.0 };
+        if was_open || still {
+            continue;
+        }
+        let style = match given {
+            None if had.is_some() => return gone(),
+            None => continue,
+            // Some of its cells were unlocked and some were not: they stay so without a format for all of them.
+            Some(_) if had.is_none() && before.0 => None,
+            Some(given) => Some(lock(styles, given)).filter(|style| had.is_some() || !plain || *style != StyleId::DEFAULT),
+        };
+        put(&mut Arc::make_mut(now).rows, was.rows.get(&row), row, style);
+    }
+    let mut made = HashMap::new();
+    for &at in changed {
+        let (before, after) = (old.styles.get(was.style_id(at)).protection, styles.get(now.style_id(at)).protection);
+        let mut stays = after;
+        stays.locked |= before.locked;
+        stays.hidden |= before.hidden;
+        if stays == after || !same_content(was.cell(at), now.cell(at)) {
+            continue;
+        }
+        let given = now.style_id(at);
+        let style = *made.entry((given, stays.locked, stays.hidden)).or_insert_with(|| styles.derive(given, |style| style.protection = stays));
+        let sheet = Arc::make_mut(now);
+        sheet.set_style(at, style);
+        // A blank cell in the plain format is none: its row's or its column's shows. Then it keeps its own.
+        if styles.get(sheet.style_id(at)).protection != stays {
+            sheet.set_style(at, was.style_id(at));
         }
     }
     Ok(())
@@ -748,7 +840,6 @@ fn rows_to_fit(old: &Workbook, new: &Workbook, structure: &[kition_sheet_model::
     use std::collections::HashSet;
 
     use kition_sheet_formula::adjust::{Axis, Edit};
-    use kition_sheet_model::StyleId;
     let normal = |wb: &Workbook| wb.styles.get(StyleId::DEFAULT).font.size;
     let mut rows = Vec::new();
     for (si, after) in new.sheets.iter().enumerate() {
@@ -841,7 +932,7 @@ fn auto_row_height(wb: &mut Workbook, si: usize, row: u32, merges: &[RangeRef]) 
         return;
     }
     let default = sh.default_row_height;
-    let normal = wb.styles.get(kition_sheet_model::StyleId::DEFAULT).font.size;
+    let normal = wb.styles.get(StyleId::DEFAULT).font.size;
     // Fast path: rows of default-size, unwrapped, single-line content keep the default height.
     let plain = sh.cells.row(row, 0, kition_sheet_core::MAX_COLS - 1).all(|(_, cell)| {
         let st = wb.styles.get(cell.style);

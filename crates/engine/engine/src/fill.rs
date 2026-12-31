@@ -59,6 +59,8 @@ pub fn fill(cx: &mut Ctx, sheet: usize, src: RangeRef, target: RangeRef, mode: F
     };
     let lanes: Vec<u32> = if vertical { (src.start.col..=src.end.col).collect() } else { (src.start.row..=src.end.row).collect() };
     let src_len = if vertical { src.height() } else { src.width() };
+    // A fill of the formats alone gives a locked cell one only where the sheet's protection lets cells be formatted.
+    let held = sh.protection.as_ref().is_some_and(|protection| !protection.format_cells);
     let mut writes: Vec<(CellRef, Option<Cell>)> = Vec::new();
     let mut pictures = Vec::new();
     for lane in lanes {
@@ -95,6 +97,9 @@ pub fn fill(cx: &mut Ctx, sheet: usize, src: RangeRef, target: RangeRef, mode: F
             let mut cell = scell.clone().unwrap_or_default();
             match mode {
                 FillMode::Formats => {
+                    if held && cx.wb.styles.get(sh.style_id(*t)).protection.locked {
+                        return Err(crate::EngineError::Other(crate::cmd::PROTECTED.into()));
+                    }
                     let mut existing = sh.cell(*t).cloned().unwrap_or_default();
                     existing.style = cell.style;
                     writes.push((*t, Some(existing)));

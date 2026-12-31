@@ -378,3 +378,41 @@ fn a_ksheet_holds_results_in_manual_calculation_alone() {
     s.open_ksheet(&bytes).unwrap();
     assert_eq!(results(&s, ["B1", "B2"]), [Some(0.0), Some(10.0)]);
 }
+
+/// A formula pasted over itself is calculated, as one typed in is, and undoing the paste gives back its result.
+#[test]
+fn a_result_comes_back_when_a_formula_pasted_over_itself_is_undone() {
+    let mut s = opened(&file(false));
+    let calculated = [Some(0.0), Some(7.0)];
+    run(&mut s, "edit.copy", json!({ "range": "B1" }));
+    run(&mut s, "edit.paste", json!({ "at": "B1" }));
+    assert_eq!(results(&s, ["B1", "B2"]), calculated);
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(results(&s, ["B1", "B2"]), HELD, "undone");
+    run(&mut s, "edit.redo", json!({}));
+    assert_eq!(results(&s, ["B1", "B2"]), calculated, "redone");
+    run(&mut s, "edit.undo", json!({}));
+    let saved = kition_sheet_xlsx::write_xlsx(&s.doc().unwrap().wb).unwrap();
+    assert_eq!(number(&kition_sheet_xlsx::read_xlsx(&saved).unwrap().0, "B1"), HELD[0], "saved");
+}
+
+/// Undone to where they were, the entries show the results they had there, whatever was calculated since.
+#[test]
+fn each_undone_step_shows_the_results_from_before_it() {
+    let mut s = Session::new();
+    s.new_workbook();
+    run(&mut s, "cell.set", json!({ "cell": "A1", "input": "5" }));
+    run(&mut s, "cell.set", json!({ "cell": "B1", "input": "=A1*2" }));
+    run(&mut s, "formula.calculationOptions", json!({ "mode": "manual" }));
+    run(&mut s, "cell.set", json!({ "cell": "A1", "input": "1" }));
+    run(&mut s, "formula.calculateNow", json!({}));
+    run(&mut s, "cell.set", json!({ "cell": "A1", "input": "5" }));
+    assert_eq!(results(&s, ["A1", "B1"]), [Some(5.0), Some(2.0)]);
+    run(&mut s, "edit.copy", json!({ "range": "B1" }));
+    run(&mut s, "edit.paste", json!({ "at": "B1" }));
+    assert_eq!(results(&s, ["A1", "B1"]), [Some(5.0), Some(10.0)]);
+    for before in [[5.0, 2.0], [1.0, 2.0], [5.0, 10.0]] {
+        run(&mut s, "edit.undo", json!({}));
+        assert_eq!(results(&s, ["A1", "B1"]), before.map(Some));
+    }
+}
