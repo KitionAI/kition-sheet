@@ -47,13 +47,15 @@ fn korean_is_drawn_once_its_font_is_in() {
     let before: Vec<Value> = kept.iter_mut().map(drawn).collect();
     assert_eq!(drawn(&mut hangul), drawn(&mut other), "no face has Hangul: every syllable is the same box");
     assert!(missing(&hangul), "the check reports what shows as boxes");
-    // U+D55C, the first syllable, in the PDF's map from glyphs to text.
-    assert!(!pdf(&mut hangul).contains("<D55C>"));
+    // A box in a PDF is its syllable still, here U+D55C, in the map from glyphs to text.
+    let boxes = pdf(&mut hangul);
+    assert!(boxes.contains("<D55C>") && !boxes.contains("+NanumGothic "));
 
     assert_eq!(add_font(&font("nanum-gothic/NanumGothic-Regular.ttf")), 1);
     assert_ne!(drawn(&mut hangul), drawn(&mut other), "two Korean words draw their own glyphs");
     assert!(!missing(&hangul), "nothing is missing any more");
-    assert!(pdf(&mut hangul).contains("<D55C>"), "the PDF embeds the glyphs");
+    let shown = pdf(&mut hangul);
+    assert!(shown.contains("<D55C>") && shown.contains("+NanumGothic "), "the PDF embeds the glyphs");
     let after: Vec<Value> = kept.iter_mut().map(drawn).collect();
     assert_eq!(after, before, "Chinese and the symbols keep their faces");
 }
