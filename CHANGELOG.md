@@ -4,6 +4,9 @@
 
 - SUBTOTAL excludes filtered rows with every function number. Codes 1 to 11 still count rows hidden by hand.
   Recalculating a workbook does not reapply a filter after an edit.
+
+## 0.2.2026123020
+
 - Emoji and signs such as ➤ and ⚙ are drawn in a PDF as in the grid, where they were question marks. A character no font
   has is an empty box there too, and stays itself in the PDF's text.
 - Arabic, Persian, Urdu and Hebrew are drawn from right to left, the letters of Arabic words joined, in the grid and in a PDF.
