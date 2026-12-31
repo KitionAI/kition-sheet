@@ -80,13 +80,11 @@ fn key_of(v: &Value) -> String {
     }
 }
 
-fn row_key(r: &[Value]) -> String {
-    let mut s = String::new();
-    for v in r {
-        s.push_str(&key_of(v));
-        s.push('\u{1}');
-    }
-    s
+// Keep field boundaries independent of any character a text value can contain.
+type RowKey = Vec<String>;
+
+fn row_key(r: &[Value]) -> RowKey {
+    r.iter().map(key_of).collect()
 }
 
 fn truthy(v: &Value) -> R<bool> {
@@ -222,7 +220,7 @@ fn unique(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let once = opt_bool(args, 2, false)?;
     let base = if by_col { a.transpose() } else { a };
     let lines = rows_of(&base);
-    let mut counts: HashMap<String, usize> = HashMap::new();
+    let mut counts: HashMap<RowKey, usize> = HashMap::new();
     for l in &lines {
         *counts.entry(row_key(l)).or_insert(0) += 1;
     }
@@ -750,7 +748,7 @@ fn groupby_by(args: &[Arg], agg: &mut dyn FnMut(&[&Value]) -> Value) -> R<Value>
     let filter = opt_arr(args, 6)?;
     let p = prepare(&[&rf], &vals, fh, filter.as_ref())?;
     let keys: Vec<Vec<Value>> = p.rows.iter().map(|&r| key_row(&rf, r)).collect();
-    let mut groups: HashMap<String, Vec<usize>> = HashMap::new();
+    let mut groups: HashMap<RowKey, Vec<usize>> = HashMap::new();
     for (k, &r) in keys.iter().zip(p.rows.iter()) {
         groups.entry(row_key(k)).or_default().push(r);
     }
@@ -823,7 +821,7 @@ fn pivotby_by(args: &[Arg], aggregate_group: &mut dyn FnMut(&[&Value]) -> Value)
     if rk.len().saturating_add(2).saturating_mul((ck.len() + 1).saturating_mul(vals.cols).saturating_add(rf.cols)) > MAX_CELLS {
         return Err(CellError::Num);
     }
-    let mut cell: HashMap<(String, String), Vec<usize>> = HashMap::new();
+    let mut cell: HashMap<(RowKey, RowKey), Vec<usize>> = HashMap::new();
     for ((r, c), &i) in rkeys.iter().zip(ckeys.iter()).zip(p.rows.iter()) {
         cell.entry((row_key(r), row_key(c))).or_default().push(i);
     }

@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-47
+feature: sheet.formulas.results
+intent: >-
+  UNIQUE, GROUPBY and PIVOTBY keep fields distinct when a label contains CHAR(1).
+  Rows that differ only in case still group together after an edit.
+layer: gate
+dimension: fidelity
+source:
+  kind: issue
+  from: https://github.com/KitionAI/kition-sheet/issues/47
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-calc
+      filter: distinct_orders_with_an_embedded_separator
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2027-01-01"
