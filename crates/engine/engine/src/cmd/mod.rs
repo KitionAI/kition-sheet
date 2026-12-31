@@ -819,7 +819,7 @@ fn keep_locks(old: &Workbook, was: &Sheet, new: &mut Workbook, index: usize, cha
 }
 
 /// Two cells hold the same value or formula (formats aside).
-fn same_content(a: Option<&kition_sheet_model::Cell>, b: Option<&kition_sheet_model::Cell>) -> bool {
+pub(crate) fn same_content(a: Option<&kition_sheet_model::Cell>, b: Option<&kition_sheet_model::Cell>) -> bool {
     let empty = |c: Option<&kition_sheet_model::Cell>| c.is_none_or(|c| c.formula.is_none() && c.value.is_empty());
     match (a, b) {
         (Some(a), Some(b)) => match (&a.formula, &b.formula) {
@@ -905,18 +905,15 @@ fn fit_heights(wb: &mut Workbook, mut rows: Vec<(usize, u32)>) {
     rows.sort_unstable();
     rows.dedup();
     for rows in rows.chunk_by(|a, b| a.0 == b.0) {
-        let Some((si, sheet)) = rows.first().and_then(|(si, _)| Some((*si, wb.sheet(*si)?))) else { continue };
-        // The merged areas of each row: a cell that looked for its own among all of the sheet's would
-        // take the rows times the merges.
-        let mut merges: std::collections::HashMap<u32, Vec<RangeRef>> = Default::default();
-        for merge in sheet.merges.iter().filter(|merge| !merge.is_single()) {
-            let first = rows.partition_point(|(_, row)| *row < merge.start.row);
-            for (_, row) in rows.iter().skip(first).take_while(|(_, row)| *row <= merge.end.row) {
-                merges.entry(*row).or_default().push(*merge);
-            }
-        }
+        let (Some(&(si, first)), Some(&(_, last))) = (rows.first(), rows.last()) else { continue };
+        // The merged areas, once a cell of these rows asks for the one over it, and each of them once.
+        let mut merges = None;
+        let mut merged = |sheet: &Sheet, at: CellRef| {
+            let met = |m: &&RangeRef| !m.is_single() && m.start.row <= last && m.end.row >= first;
+            merges.get_or_insert_with(|| edit::MergedOver::new(sheet.merges.iter().filter(met))).at(at).is_some()
+        };
         for (_, row) in rows {
-            auto_row_height(wb, si, *row, merges.get(row).map_or(&[], Vec::as_slice));
+            auto_row_height(wb, si, *row, &mut merged);
         }
     }
 }
@@ -924,8 +921,8 @@ fn fit_heights(wb: &mut Workbook, mut rows: Vec<(usize, u32)>) {
 /// Recomputes an automatic row height from its content: one line of a font larger than
 /// the default is the row height for that size (`units::default_row_height_pt`),
 /// and wrapped or multi-line text is its lines at the line pitch, rounded up to a whole point.
-/// Rows with a user-set height keep it; merged cells (`merges`, the areas in the row) don't size rows.
-fn auto_row_height(wb: &mut Workbook, si: usize, row: u32, merges: &[RangeRef]) {
+/// Rows with a user-set height keep it; cells in merged areas (`merged`, asked cell by cell) don't size rows.
+fn auto_row_height(wb: &mut Workbook, si: usize, row: u32, merged: &mut impl FnMut(&Sheet, CellRef) -> bool) {
     use kition_sheet_model::units;
     let Some(sh) = wb.sheet(si) else { return };
     if sh.rows.get(&row).is_some_and(|i| i.custom) {
@@ -957,7 +954,7 @@ fn auto_row_height(wb: &mut Workbook, si: usize, row: u32, merges: &[RangeRef]) 
     let mut need: f32 = default;
     for (c, cell) in sh.cells.row(row, 0, kition_sheet_core::MAX_COLS - 1) {
         let at = CellRef::new(row, c);
-        if merges.iter().any(|merge| merge.contains(at)) {
+        if merged(sh, at) {
             continue;
         }
         let st = wb.styles.get(cell.style);

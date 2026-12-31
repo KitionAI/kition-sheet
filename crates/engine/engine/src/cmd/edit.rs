@@ -1302,7 +1302,7 @@ fn check_merged_paste(cx: &Ctx<'_>, index: usize, area: RangeRef, covering: &[Ra
     Ok(())
 }
 
-fn would_hide(merged: &RangeRef, at: CellRef) -> EngineError {
+pub(crate) fn would_hide(merged: &RangeRef, at: CellRef) -> EngineError {
     EngineError::Other(format!(
         "The merged cells {} would hide the value at {}. Unmerge them first or choose another destination.",
         merged.a1(),
@@ -1321,7 +1321,7 @@ fn hides_no_more(sheet: &kition_sheet_model::Sheet, landed: &[RangeRef], were: &
     for (at, _) in sheet.cells.iter_range(reach).filter(|(_, cell)| cell.formula.is_some() || !cell.value.is_empty()) {
         if let Some(merged) = over.at(at).filter(|m| at != m.start)
             && before.at(at).is_none_or(|m| at == m.start)
-            // A damaged file can have areas that overlap, which the lookup does not all see.
+            // A damaged file can have areas that overlap, of which the lookup names one.
             && !were.iter().any(|m| m.contains(at) && at != m.start)
         {
             return Err(would_hide(&merged, at));
@@ -1330,34 +1330,72 @@ fn hides_no_more(sheet: &kition_sheet_model::Sheet, landed: &[RangeRef], were: &
     Ok(())
 }
 
-/// Merged areas, asked for the one over a cell, with the cells coming row by row. No two of them overlap, so
-/// of those in the cell's row it is the one that starts last before the cell.
-struct MergedOver {
+/// Merged areas, asked for one over a cell, with the cells coming row by row.
+pub(crate) struct MergedOver {
     /// Those that start further down, the next one last.
     waiting: Vec<RangeRef>,
-    /// Those reached, by their first column.
-    open: std::collections::BTreeMap<u32, RangeRef>,
+    /// Columns that one of those reached is over, by the first of them, with the last. Where several are, as a
+    /// damaged file can have them, it is the one that goes down furthest.
+    open: std::collections::BTreeMap<u32, (u32, RangeRef)>,
 }
 
 impl MergedOver {
-    fn new<'a>(merges: impl Iterator<Item = &'a RangeRef>) -> Self {
+    pub(crate) fn new<'a>(merges: impl Iterator<Item = &'a RangeRef>) -> Self {
         let mut waiting: Vec<RangeRef> = merges.copied().collect();
         waiting.sort_unstable_by_key(|m| std::cmp::Reverse(m.start.row));
         Self { waiting, open: Default::default() }
     }
 
-    fn at(&mut self, at: CellRef) -> Option<RangeRef> {
+    pub(crate) fn at(&mut self, at: CellRef) -> Option<RangeRef> {
         while let Some(m) = self.waiting.pop_if(|m| m.start.row <= at.row) {
-            self.open.insert(m.start.col, m);
+            self.reach(m, at.row);
         }
-        loop {
-            let m = *self.open.range(..=at.col).next_back()?.1;
-            if m.end.row >= at.row {
-                return m.contains(at).then_some(m);
+        looked();
+        let (_, &(last, m)) = self.open.range(..=at.col).next_back()?;
+        (at.col <= last && at.row <= m.end.row).then_some(m)
+    }
+
+    /// Puts `m` over its columns, but for those that another goes down further over than `m`. Those that end above
+    /// `row` go.
+    fn reach(&mut self, m: RangeRef, row: u32) {
+        looked();
+        let first = self.open.range(..=m.start.col).next_back().map_or(m.start.col, |(first, _)| *first);
+        let met: Vec<(u32, u32, RangeRef)> = self.open.range(first..=m.end.col).map(|(first, (last, over))| (*first, *last, *over)).collect();
+        let mut from = m.start.col;
+        for (first, last, over) in met.into_iter().filter(|(_, last, _)| *last >= m.start.col) {
+            looked();
+            if over.end.row >= row && over.end.row >= m.end.row {
+                if from < first {
+                    self.open.insert(from, (first - 1, m));
+                }
+                from = last + 1;
+                continue;
             }
-            self.open.remove(&m.start.col);
+            self.open.remove(&first);
+            if over.end.row >= row {
+                if first < m.start.col {
+                    self.open.insert(first, (m.start.col - 1, over));
+                }
+                if last > m.end.col {
+                    self.open.insert(m.end.col + 1, (last, over));
+                }
+            }
+        }
+        if from <= m.end.col {
+            self.open.insert(from, (m.end.col, m));
         }
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How often a [`MergedOver`] looked at a merged area.
+    pub(crate) static LOOKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn looked() {
+    #[cfg(test)]
+    LOOKED.set(LOOKED.get() + 1);
 }
 
 fn paste_text(s: &mut Session, p: &Json, text: &str) -> Result<Json> {

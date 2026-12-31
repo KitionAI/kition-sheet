@@ -1030,7 +1030,7 @@ features:
     paths: [crates/engine/engine/src/cmd/edit.rs, crates/engine/engine/src/fill.rs, web/src/ribbon/HomeTab.tsx, bindings/wasm/src/lib.rs, bindings/wasm/src/filling.rs, crates/engine/engine/examples/perf.rs]
     target: "Excel"
     gap: "AutoFill and clearing contents are shown in the editor by the fill handle's browser tests (sheet.editor.fill-handle), Cmd+R fill right by the shortcuts test; fill down, up, left, series and smart fill are run by engine tests only, and no case shows them surviving save and reopen. No right-drag fill menu and no AutoFill Options button (cut)."
-    cases: [regressions/issue-fill-handle, regressions/issue-fill-double-click, sheet.edit.fill-clear/save-reopen]
+    cases: [regressions/issue-fill-handle, regressions/issue-fill-double-click, sheet.edit.fill-clear/save-reopen, regressions/issue-fill-keeps-to-its-target]
     since: "2026-11-17"
   - id: sheet.edit.find-replace
     title: "Find and replace"

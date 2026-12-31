@@ -49,3 +49,10 @@ test('a refused move names the merge and the covered destination in both languag
   const zh = strings('zh-CN')
   assert.equal(localizeError(zh.phrase, zh.t, 'step 0 (`edit.moveCells`) failed: ' + message), '合并区域 A1:B1 会遮住 B1 的内容。请先取消合并，或换一个位置。')
 })
+
+test('a fill that would show a hidden formula is refused in both languages', () => {
+  const message = "The formula in B1 is hidden, so it can't be filled without its format."
+  const [en, zh] = [strings('en-US'), strings('zh-CN')]
+  assert.equal(localizeError(en.phrase, en.t, message), message)
+  assert.equal(localizeError(zh.phrase, zh.t, 'step 0 (`edit.autoFill`) failed: ' + message), 'B1 的公式已隐藏，不能只填充公式而不带格式。')
+})

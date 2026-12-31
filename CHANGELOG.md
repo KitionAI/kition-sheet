@@ -19,6 +19,9 @@
   pasted, filled, moved or painted over it and when its formats are cleared. Moving or copying cells is refused where a row
   or a column would lose the format of its own that locks its blank cells. `edit.autoFill` with `mode: "formats"` onto a
   locked cell is refused where the protection does not let cells be formatted.
+- `edit.autoFill` enters nothing outside its `target`. It is refused where merged cells that begin beside the target, in the
+  columns or the rows that the source fills along, would hide what it enters, and, with `mode: "values"`, for a formula that
+  is hidden on a protected sheet.
 
 ## 0.2.2026123020
 

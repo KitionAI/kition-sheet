@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-fill-keeps-to-its-target
+feature: sheet.edit.fill-clear
+intent: >-
+  edit.autoFill enters nothing outside its target: not in the source's other columns or rows, and not between the
+  source and the target. On a protected sheet a locked cell in the target or beside it refuses the fill whole where the
+  pattern would change its contents, and keeps its lock where it would not. Merged cells that begin beside the target
+  refuse a fill that they would hide, and a hidden formula is filled with the format that hides it or not at all. The
+  merged cells are looked up by row, there and for the heights of the filled rows: on a small sample the looks are counted,
+  and the example perf of the engine has the large one.
+layer: gate
+dimension: data-safety
+source: { kind: synthetic, from: crates/engine/engine/tests/fill_targets.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: fill_targets }
+  - cargo-test: { package: kition-sheet-engine, filter: a_fill_looks_the_merged_areas_beside_its_target_up_by_row }
+  - cargo-test: { package: kition-sheet-engine, filter: a_fill_fits_its_rows_with_one_look_at_each_merged_area_that_goes_down_over_them }
+  - cargo-test: { package: kition-sheet-engine, filter: a_merged_area_is_found_over_every_cell_that_has_one }
+expected:
+  - { actual: out:exit, compare: exit, value: 0 }
+since: "2026-12-30"
