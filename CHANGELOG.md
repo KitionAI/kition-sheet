@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.2026123020
+
 - Emoji and signs such as ➤ and ⚙ are drawn in a PDF as in the grid, where they were question marks. A character no font
   has is an empty box there too, and stays itself in the PDF's text.
 - Arabic, Persian, Urdu and Hebrew are drawn from right to left, the letters of Arabic words joined, in the grid and in a PDF.
