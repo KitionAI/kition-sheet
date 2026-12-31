@@ -5,7 +5,9 @@
 
 use std::time::Instant;
 
-use kition_sheet_engine::Session;
+use kition_sheet_core::{CellRef, RangeRef, Value};
+use kition_sheet_engine::{DocState, Session};
+use kition_sheet_model::{Cell, Workbook};
 use serde_json::json;
 
 fn main() {
@@ -57,4 +59,26 @@ fn main() {
     let t = Instant::now();
     s.execute("edit.undo", json!({})).ok();
     println!("undo: {:?}", t.elapsed());
+    // Merged areas: one beside each row that is filled, and as many as 8,192 that go down over all of them.
+    let last = u32::try_from(rows).unwrap_or(u32::MAX).min(kition_sheet_core::MAX_ROWS - 1);
+    let area = |row: u32, col: u32, to_row: u32, to_col: u32| RangeRef::new(CellRef::new(row, col), CellRef::new(to_row, to_col));
+    fill_beside(last, "C", (1..=last).map(|row| area(row, 0, row, 1)).collect());
+    fill_beside(last, "A", (0..8192).map(|col| area(1, 2 + col, last, 2 + col)).collect());
+}
+
+/// Fills `last` rows of `column` with two lines of text from the columns A to C of the first row, on a sheet with
+/// `merges`.
+fn fill_beside(last: u32, column: &str, merges: Vec<RangeRef>) {
+    let mut wb = Workbook::new();
+    let count = merges.len();
+    if let Some(sheet) = wb.sheet_mut(0) {
+        let first = CellRef::parse(&format!("{column}1")).unwrap_or_default();
+        sheet.set_cell(first, Cell::value(Value::Text("two\nlines".into())));
+        sheet.merges = merges;
+    }
+    let mut s = Session::new();
+    s.add_document(DocState::new(wb, None, "Merged".into()));
+    let t = Instant::now();
+    s.execute("edit.autoFill", json!({"source": "A1:C1", "target": format!("{column}1:{column}{}", last + 1), "mode": "copy"})).expect("fill");
+    println!("fill {last} rows of {column} beside {count} merged areas: {:?}", t.elapsed());
 }

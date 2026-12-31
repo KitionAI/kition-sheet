@@ -5,10 +5,12 @@ use std::sync::Arc;
 
 use kition_sheet_core::date::{MONTHS, WEEKDAYS, datetime_from_serial, days_in_month, serial_from_ymd};
 use kition_sheet_core::{CellRef, RangeRef, Value};
-use kition_sheet_model::{Cell, Formula};
+use kition_sheet_model::{Cell, CellPicture, Formula};
 
-use crate::Result;
-use crate::cmd::Ctx;
+use crate::cmd::edit::{MergedOver, would_hide};
+use crate::cmd::{Ctx, PROTECTED, same_content};
+use crate::display::formula_hidden;
+use crate::{EngineError, Result};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FillMode {
@@ -59,6 +61,20 @@ pub fn fill(cx: &mut Ctx, sheet: usize, src: RangeRef, target: RangeRef, mode: F
     };
     let lanes: Vec<u32> = if vertical { (src.start.col..=src.end.col).collect() } else { (src.start.row..=src.end.row).collect() };
     let src_len = if vertical { src.height() } else { src.width() };
+    // A fill of the formats alone gives a locked cell one only where the sheet's protection lets cells be formatted.
+    let held = sh.protection.as_ref().is_some_and(|protection| !protection.format_cells);
+    let protected = || EngineError::Other(PROTECTED.into());
+    let locked = |at: CellRef| cx.wb.styles.get(sh.style_id(at)).protection.locked;
+    // The source's columns (or rows) as far as the target, and the merged areas that show a cell of them which the
+    // target leaves out: what is entered under one would not be seen.
+    let all = src.union(&target);
+    let strip = if vertical {
+        RangeRef::new(CellRef::new(all.start.row, src.start.col), CellRef::new(all.end.row, src.end.col))
+    } else {
+        RangeRef::new(CellRef::new(src.start.row, all.start.col), CellRef::new(src.end.row, all.end.col))
+    };
+    let left_out = |m: &&RangeRef| m.intersects(&target) && strip.contains(m.start) && !target.contains(m.start) && !src.contains(m.start);
+    let covers: Vec<RangeRef> = sh.merges.iter().filter(left_out).copied().collect();
     let mut writes: Vec<(CellRef, Option<Cell>)> = Vec::new();
     let mut pictures = Vec::new();
     for lane in lanes {
@@ -89,18 +105,31 @@ pub fn fill(cx: &mut Ctx, sheet: usize, src: RangeRef, target: RangeRef, mode: F
             Pattern::Copy
         };
         for (k, t) in targets.iter().enumerate() {
+            // What lies beside the target in the source's columns (or rows), or between the two, is left alone. On a
+            // protected sheet a locked cell there that the pattern would change refuses the fill.
+            let beside = !target.contains(*t);
+            if beside && (mode == FillMode::Formats || !sh.is_protected() || !locked(*t)) {
+                continue;
+            }
             let step = k as i64 + 1;
             let idx = k % src_cells.len().max(1);
             let (sc, scell) = src_cells.get(if forward { idx } else { src_cells.len() - 1 - idx }).cloned().unwrap_or((src.start, None));
             let mut cell = scell.clone().unwrap_or_default();
             match mode {
                 FillMode::Formats => {
+                    if held && locked(*t) {
+                        return Err(protected());
+                    }
                     let mut existing = sh.cell(*t).cloned().unwrap_or_default();
                     existing.style = cell.style;
                     writes.push((*t, Some(existing)));
                     continue;
                 }
                 FillMode::ValuesOnly | FillMode::Series | FillMode::Extend | FillMode::Copy => {
+                    // Without its format a hidden formula would show where it lands.
+                    if mode == FillMode::ValuesOnly && cell.formula.is_some() && !beside && formula_hidden(&cx.wb, sh, sc) {
+                        return Err(EngineError::Other(format!("The formula in {} is hidden, so it can't be filled without its format.", sc.a1())));
+                    }
                     let style = if mode == FillMode::ValuesOnly { sh.cell(*t).map(|c| c.style).unwrap_or_default() } else { cell.style };
                     if let Some(f) = &cell.formula {
                         if let Some(e) = f.expr() {
@@ -114,10 +143,26 @@ pub fn fill(cx: &mut Ctx, sheet: usize, src: RangeRef, target: RangeRef, mode: F
                     cell.style = style;
                 }
             }
-            if let Some(picture) = sh.cell_pictures.get(&sc) {
+            let picture = sh.cell_pictures.get(&sc);
+            if beside {
+                if !same_content(sh.cell(*t), Some(&cell)) || !CellPicture::same(sh.cell_pictures.get(t), picture) {
+                    return Err(protected());
+                }
+                continue;
+            }
+            if let Some(picture) = picture {
                 pictures.push((*t, picture.clone()));
             }
             writes.push((*t, if cell.is_blank() { None } else { Some(cell) }));
+        }
+    }
+    if mode != FillMode::Formats && !covers.is_empty() {
+        let enters = |cell: &Option<Cell>| cell.as_ref().is_some_and(|cell| cell.formula.is_some() || !cell.value.is_empty());
+        let mut entered: Vec<CellRef> = writes.iter().filter(|(_, cell)| enters(cell)).map(|(at, _)| *at).collect();
+        entered.sort_unstable();
+        let mut over = MergedOver::new(covers.iter());
+        if let Some((merged, at)) = entered.into_iter().find_map(|at| Some((over.at(at)?, at))) {
+            return Err(would_hide(&merged, at, false));
         }
     }
     let sh = cx.sheet_mut(sheet)?;
@@ -570,7 +615,97 @@ fn synthesize(src: &str, dst: &str) -> Vec<Program> {
 
 #[cfg(test)]
 mod tests {
+    use kition_sheet_model::Workbook;
+
     use super::*;
+    use crate::cmd::commit;
+    use crate::cmd::edit::LOOKED;
+
+    /// How often `edit` looks at a merged area.
+    fn looks(edit: impl FnOnce()) -> usize {
+        let before = LOOKED.get();
+        edit();
+        LOOKED.get() - before
+    }
+
+    fn cells(name: &str) -> RangeRef {
+        RangeRef::parse(name).unwrap()
+    }
+
+    /// With a merged area beside the target in every row, each cell that is filled is looked up among them by its row:
+    /// going through all of them for each would take the rows times the rows. The example `perf` has the large sample.
+    #[test]
+    fn a_fill_looks_the_merged_areas_beside_its_target_up_by_row() {
+        const ROWS: usize = 500;
+        let mut wb = Workbook::new();
+        let sheet = wb.sheet_mut(0).unwrap();
+        sheet.set_cell(cells("C1").start, Cell::value(Value::Number(1.0)));
+        sheet.merges = (2..=ROWS + 1).map(|row| cells(&format!("A{row}:B{row}"))).collect();
+        let mut d = crate::DocState::new(wb, None, "Merged".into());
+        let (source, target) = (cells("A1:C1"), cells("B1:C501"));
+        let looks = looks(|| commit(&mut d, |cx| fill(cx, 0, source, target, FillMode::Copy)).unwrap());
+        // Each area when its row is reached and when it is left, and each filled cell once.
+        assert!((ROWS..=3 * ROWS).contains(&looks), "{looks}");
+        for row in [2, 250, 501] {
+            let shown = ["A", "B", "C"].map(|col| d.wb.sheet(0).unwrap().value(cells(&format!("{col}{row}")).start));
+            assert_eq!(shown, [Value::Empty, Value::Empty, Value::Number(1.0)], "{row}");
+        }
+        // With a value for the merged cells the fill is refused, for the first of them.
+        let mut wb = (*d.wb).clone();
+        wb.sheet_mut(0).unwrap().set_cell(cells("B1").start, Cell::value(Value::Number(2.0)));
+        d.wb = Arc::new(wb);
+        let refused = commit(&mut d, |cx| fill(cx, 0, source, target, FillMode::Copy)).unwrap_err().to_string();
+        assert!(refused.starts_with("The merged cells A2:B2 would hide the value at B2."), "{refused}");
+    }
+
+    /// The rows that a fill makes as high as what it enters look at each of the merged areas that go down over them
+    /// once, not in every row. The example `perf` has the large sample.
+    #[test]
+    fn a_fill_fits_its_rows_with_one_look_at_each_merged_area_that_goes_down_over_them() {
+        const ROWS: usize = 200;
+        const AREAS: usize = 64;
+        let mut wb = Workbook::new();
+        let sheet = wb.sheet_mut(0).unwrap();
+        sheet.set_cell(cells("A1").start, Cell::value(Value::Text("two\nlines".into())));
+        // From C on, each a column wide. The first cell of one holds a text of three lines, which sizes no row.
+        let area = |col: u32| RangeRef::new(CellRef::new(1, col), CellRef::new(ROWS as u32, col));
+        sheet.merges = (2..2 + AREAS as u32).map(area).collect();
+        sheet.set_cell(cells("C2").start, Cell::value(Value::Text("one\ntwo\nthree".into())));
+        let mut d = crate::DocState::new(wb, None, "Merged".into());
+        let looks = looks(|| commit(&mut d, |cx| fill(cx, 0, cells("A1:B1"), cells("A1:A201"), FillMode::Copy)).unwrap());
+        // C2 is asked for beside the filled cells.
+        assert!((ROWS..=ROWS + 1 + AREAS).contains(&looks), "{looks}");
+        let sheet = d.wb.sheet(0).unwrap();
+        assert!(sheet.row_height(2) > sheet.default_row_height, "two lines");
+        for row in [1, 200] {
+            assert_eq!(sheet.row_height(row), sheet.row_height(2), "row {row}");
+        }
+    }
+
+    /// The one that is found is over the cell, and one is found wherever there is one, also where a damaged file has
+    /// areas over each other.
+    #[test]
+    fn a_merged_area_is_found_over_every_cell_that_has_one() {
+        let sheets: [&[&str]; 5] = [
+            &["A1:B2", "C1:C5", "D3:F3", "A3:B9", "H1:H1"],
+            &["B2:D4", "C3:F8", "A5:H5", "C1:C9"],
+            &["A1:H1", "B1:C3", "E1:F9", "A2:H2", "D2:G4"],
+            &["C1:F9", "A3:H4", "D5:D6", "A1:B9"],
+            &["A1:D6", "B2:C3", "C2:F4", "E3:H9", "A6:H7"],
+        ];
+        for names in sheets {
+            let merges: Vec<RangeRef> = names.iter().map(|name| cells(name)).collect();
+            // With every cell asked for, and with those of every third row alone.
+            for step in [1, 3] {
+                let mut over = MergedOver::new(merges.iter());
+                for at in cells("A1:I10").iter().filter(|at| at.row % step == 0) {
+                    let found = over.at(at);
+                    assert_eq!(found.is_some(), merges.iter().any(|m| m.contains(at)), "{names:?} {}", at.a1());
+                    assert!(found.is_none_or(|m| m.contains(at) && merges.contains(&m)), "{names:?} {}", at.a1());
+                }
+            }
+        }
+    }
 
     #[test]
     fn smart_fill_programs() {

@@ -1,0 +1,19 @@
+format: 1
+id: regressions/issue-subtotal-rows-shown
+feature: sheet.data.tools
+intent: >-
+  In a workbook that calculates automatically, a SUBTOTAL with 101 to 111 has its result anew when data.ungroup,
+  row.setHeight or row.autofitHeight hides or shows rows. With manual calculation these calculate nothing. A row
+  of height 0 that is still marked as hidden when its group is taken away stays so, and SUBTOTAL 109 leaves it out.
+layer: gate
+dimension: function
+source: { kind: synthetic, from: crates/engine/engine/tests/outline_answers.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: outline_answers, filter: rows_that_come_into_view_count_at_once }
+  - cargo-test: { package: kition-sheet-engine, test: outline_answers, filter: rows_that_come_into_view_calculate_nothing_with_manual_calculation }
+  - cargo-test: { package: kition-sheet-engine, test: outline_answers, filter: a_row_of_no_height_stays_hidden_when_its_group_goes }
+expected:
+  - { actual: out:cargo-test, compare: exit, value: 0 }
+since: "2026-12-30"
+timeout_s: 180

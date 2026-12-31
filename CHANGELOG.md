@@ -2,6 +2,43 @@
 
 ## Unreleased
 
+- A paste that skips blanks, or gives formats alone, and brings merged cells that do not overlap each other is refused where
+  they would newly hide a value or a formula that the paste leaves in its cell. The message names the merged cells and that
+  cell, and asks for another destination.
+- Where a protected sheet does not let columns be formatted, pasting column widths alone is refused and nothing changes, and
+  a table pasted from the system clipboard leaves the column widths as they are. A column that takes a pasted width keeps
+  its own format.
+- With automatic calculation, `SUBTOTAL` with 101 to 111 has its result at once when `data.ungroup`, `row.setHeight` or
+  `row.autofitHeight` hides or shows rows. A row of height 0 that is still marked as hidden when its group is taken away
+  stays so.
+- By `drawing.transform`, an agent can move a picture, or a shape on a sheet with connectors, while another person resizes
+  a row below, or a column to the right of, all that the drawings there reach before and after the move. This holds where
+  the cells of the sheet go as far as the drawings, the workbook has up to 100,000 cells, and the rows, columns and
+  everything else that the call checks are no more than 100,000 together.
+- On a protected sheet a locked cell that keeps its contents stays locked, and its formula hidden, when something is
+  pasted, filled, moved or painted over it and when its formats are cleared. Moving or copying cells is refused where a row
+  or a column would lose the format of its own that locks its blank cells. `edit.autoFill` with `mode: "formats"` onto a
+  locked cell is refused where the protection does not let cells be formatted.
+- `edit.autoFill` enters nothing outside its `target`. It is refused where merged cells that begin beside the target, in the
+  columns or the rows that the source fills along, would hide what it enters, and, with `mode: "values"`, for a formula that
+  is hidden on a protected sheet.
+- Within a workbook, cut cells are moved, and `link: true` writes links to cells that were cut or copied, only while the
+  sheet they came from is there under the same name and in the same place. Otherwise the paste is refused, nothing changes,
+  and the message asks to cut or copy the cells again.
+- Within a workbook, cut cells are moved only while they hold what was cut. When a value, a formula, a link, a note or
+  merged cells in one of them changed since, or a picture came to one, the paste is refused, nothing changes, and the
+  message asks to cut them again. Of whole rows and columns that were cut every cell counts. Other results of formulas and
+  other formats are no such change. A cut picture that another one or nothing took the place of moves as its cell is by
+  then; with blanks skipped, an `operation` or `transpose` that counts as a change too. With `link: true` nothing is
+  moved, and the links are written whatever changed.
+- Moving cut cells within a workbook is refused, naming the cell, when what it holds would go nowhere: a value that the
+  `operation` can't combine with the text or the picture that is there, or a formula that can't be read, which a file can
+  bring. A text that is moved keeps the formats of its parts.
+- Where a protected sheet does not let cells be formatted, a locked text keeps the formats of its parts when the same text
+  is entered plain. Moving another text that reads the same to its place is refused if that would change them.
+- A whole row or column brings its merged cells with `what: "all"`, unless it is transposed. With blanks skipped, with an
+  `operation` or as a link, the paste is refused where one of them would hide a value that the paste leaves in its cell,
+  or one of the results that a formula lays out over several cells. The message names the merged cells and that cell.
 - SUBTOTAL excludes filtered rows with every function number. Codes 1 to 11 still count rows hidden by hand.
   Recalculating a workbook does not reapply a filter after an edit.
 

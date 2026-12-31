@@ -96,6 +96,8 @@ pub struct Clipboard {
     /// Source workbook snapshot, sheet and range.
     pub wb: Arc<Workbook>,
     pub sheet: usize,
+    /// That sheet, to be told from the ones its workbook has when the cells are pasted.
+    pub(crate) mark: kdm_bridge::SheetMark,
     pub range: RangeRef,
     /// The cells as they were chosen: `range` ends at the last value of whole rows and columns, their
     /// merged areas can go on past it.

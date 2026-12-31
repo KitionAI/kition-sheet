@@ -18,6 +18,8 @@ mod facts;
 mod objects;
 #[path = "declarations_independent/paths.rs"]
 mod paths;
+#[path = "declarations_independent/placement.rs"]
+mod placement;
 #[path = "declarations_independent/view_file.rs"]
 mod view_file;
 

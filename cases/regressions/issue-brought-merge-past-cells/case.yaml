@@ -1,0 +1,19 @@
+format: 1
+id: regressions/issue-brought-merge-past-cells
+feature: sheet.edit.clipboard
+intent: >-
+  A row that is pasted with its blanks skipped, with an operation or as a link brings its merged cells, also those past
+  its last value. Where one would hide a value that the paste leaves in its cell, or a result that a formula lays out
+  over several cells, the paste is refused whole and names the merged cells and that cell; the value that merged cells
+  show stays. A row pasted with its blanks takes the place of what is there.
+layer: gate
+dimension: data-safety
+source: { kind: synthetic, from: crates/engine/engine/tests/cross_sheet_cut.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: cross_sheet_cut, filter: a_whole_row_brings_no_merged_area }
+  - cargo-test: { package: kition-sheet-engine, filter: a_merged_area_past_the_last_value_is_neither_lost_nor_put_over_a_value }
+expected:
+  - { actual: out:exit, compare: exit, value: 0 }
+timeout_s: 60
+since: "2026-12-30"

@@ -1,0 +1,16 @@
+format: 1
+id: regressions/issue-brought-merge-destination
+feature: sheet.edit.clipboard
+intent: >-
+  A paste that skips blanks, or gives formats alone, is refused and changes nothing where merged cells it brings,
+  none of them over another, would newly hide a value or a formula that the paste leaves in its cell. The message
+  names the merged cells and that cell.
+layer: gate
+dimension: data-safety
+source: { kind: synthetic, from: a workbook written in the test, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: move_cells, filter: brought_merge }
+expected:
+  - { actual: out:exit, compare: exit, value: 0 }
+since: "2026-12-30"

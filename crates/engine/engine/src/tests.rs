@@ -1848,7 +1848,7 @@ fn a_merged_area_past_the_last_value_is_neither_lost_nor_put_over_a_value() {
     s.execute("select.set", json!({"range": "C2:D2"})).unwrap();
     s.execute("edit.paste", json!({})).unwrap();
     assert_eq!((merges(&s), shown(&s, "C2"), shown(&s, "D2")), (vec!["A1:B1".into(), "C2:D2".into()], "7".to_string(), String::new()));
-    // What was merged or written there after the cut stays, value and merged area.
+    // Merged or written in since, the row is not what was cut: the paste is refused, and all stays.
     let mut s = start();
     s.execute("cell.merge", json!({"range": "D1:E1"})).unwrap();
     s.execute("edit.cut", json!({"range": "1:1"})).unwrap();
@@ -1856,13 +1856,15 @@ fn a_merged_area_past_the_last_value_is_neither_lost_nor_put_over_a_value() {
     s.execute("cell.merge", json!({"range": "G1:H1"})).unwrap();
     s.execute("cell.set", json!({"cell": "D1", "value": "later"})).unwrap();
     s.clipboard = kept;
-    // Nor is it asked for.
+    // Nor is it asked for more than the cell it names.
     let (areas, reached) = crate::cmd::edit::paste_reach(&s, s.clipboard.as_ref(), &json!({"at": "A2"}), true).unwrap();
     let names = |all: &[RangeRef]| all.iter().map(|m| m.a1()).collect::<Vec<_>>();
-    assert_eq!(names(&reached), ["A2:B2"]);
-    assert_eq!(names(&areas.iter().map(|(_, area)| *area).collect::<Vec<_>>()), ["A2", "A1", "A2:B2", "A1:B1"]);
-    s.execute("edit.paste", json!({"at": "A2"})).unwrap();
-    assert_eq!((merges(&s), shown(&s, "D1")), (vec!["D1:E1".into(), "G1:H1".into(), "A2:B2".into()], "later".to_string()));
+    assert!(reached.is_empty());
+    assert_eq!(names(&areas.iter().map(|(_, area)| *area).collect::<Vec<_>>()), ["A2"]);
+    let changed = "The cut cells have changed since they were cut. Cut them again.";
+    assert_eq!(s.execute("edit.paste", json!({"at": "A2"})).unwrap_err().to_string(), changed);
+    assert_eq!((merges(&s), shown(&s, "D1")), (vec!["A1:B1".into(), "D1:E1".into(), "G1:H1".into()], "later".to_string()));
+    assert_eq!((shown(&s, "A1"), shown(&s, "A2")), ("7".to_string(), String::new()));
     // Copied down a selection, every row has its value and its merged area.
     for selected in ["C2:C4", "C2:D4"] {
         let mut s = start();
@@ -1874,7 +1876,7 @@ fn a_merged_area_past_the_last_value_is_neither_lost_nor_put_over_a_value() {
         assert_eq!(merges(&s), ["A1:B1", "C2:D2", "C3:D3", "C4:D4"], "{selected}");
         assert_eq!(["C2", "C3", "C4", "D2", "D3", "D4"].map(|at| shown(&s, at)), ["7", "7", "7", "", "", ""], "{selected}");
     }
-    // A merged area that stays does not keep a cut from being repeated.
+    // Nor is such a row repeated down or across a selection.
     let mut s = self::s();
     s.execute("cell.set", json!({"cell": "A1", "value": 7})).unwrap();
     s.execute("cell.merge", json!({"range": "D1:E1"})).unwrap();
@@ -1883,16 +1885,17 @@ fn a_merged_area_past_the_last_value_is_neither_lost_nor_put_over_a_value() {
     s.execute("cell.set", json!({"cell": "D1", "value": "later"})).unwrap();
     s.clipboard = cut;
     s.execute("select.set", json!({"range": "A2:C2"})).unwrap();
-    s.execute("edit.paste", json!({})).unwrap();
-    assert_eq!((merges(&s), ["A2", "B2", "C2"].map(|at| shown(&s, at))), (vec!["D1:E1".to_string()], ["7", "7", "7"].map(String::from)));
+    assert_eq!(s.execute("edit.paste", json!({})).unwrap_err().to_string(), changed);
+    assert_eq!((merges(&s), ["A2", "B2", "C2"].map(|at| shown(&s, at))), (vec!["D1:E1".to_string()], ["", "", ""].map(String::from)));
+    assert_eq!((shown(&s, "A1"), shown(&s, "D1")), ("7".to_string(), "later".to_string()));
     // Past a limit only the first repeat has the merged areas; the values are all there.
     let mut s = start();
     s.execute("edit.copy", json!({"range": "1:1"})).unwrap();
     s.execute("select.set", json!({"range": "C2:C60001"})).unwrap();
     s.execute("edit.paste", json!({})).unwrap();
     assert_eq!((merges(&s), shown(&s, "C60001")), (vec!["A1:B1".into(), "C2:D2".into()], "7".to_string()));
-    // Skipping blanks, the value that such an area shows stays.
-    for (skip, kept) in [(true, "kept"), (false, "")] {
+    // Skipping blanks, a value that such an area would hide refuses the paste.
+    for skip in [true, false] {
         let mut s = start();
         s.execute("cell.merge", json!({"range": "D1:E1"})).unwrap();
         s.execute("edit.copy", json!({"range": "1:1"})).unwrap();
@@ -1901,9 +1904,16 @@ fn a_merged_area_past_the_last_value_is_neither_lost_nor_put_over_a_value() {
         s.execute("cell.set", json!({"cell": "D2", "value": "kept"})).unwrap();
         s.execute("cell.set", json!({"cell": "E2", "value": "under"})).unwrap();
         s.clipboard = kept_clip;
-        s.execute("edit.pasteSpecial", json!({"at": "A2", "skipBlanks": skip})).unwrap();
-        assert_eq!(merges(&s), ["A2:B2", "D2:E2"]);
-        assert_eq!((shown(&s, "A2"), shown(&s, "D2"), shown(&s, "E2")), ("7".to_string(), kept.to_string(), String::new()));
+        let pasted = s.execute("edit.pasteSpecial", json!({"at": "A2", "skipBlanks": skip}));
+        if skip {
+            assert_eq!(pasted.unwrap_err().to_string(), "The merged cells D2:E2 would hide the value at E2. Choose another destination.");
+            assert!(merges(&s).is_empty());
+            assert_eq!((shown(&s, "A2"), shown(&s, "D2"), shown(&s, "E2")), (String::new(), "kept".to_string(), "under".to_string()));
+        } else {
+            pasted.unwrap();
+            assert_eq!(merges(&s), ["A2:B2", "D2:E2"]);
+            assert_eq!((shown(&s, "A2"), shown(&s, "D2"), shown(&s, "E2")), ("7".to_string(), String::new(), String::new()));
+        }
     }
 }
 

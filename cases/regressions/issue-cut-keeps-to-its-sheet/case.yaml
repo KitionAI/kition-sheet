@@ -1,0 +1,18 @@
+format: 1
+id: regressions/issue-cut-keeps-to-its-sheet
+feature: sheet.edit.clipboard
+intent: >-
+  Cut cells move from the sheet they were cut on, and a link reads the sheet that its cells were cut or copied on. When
+  that sheet was deleted, renamed or moved to another place since, or nothing tells it from the others, the paste is
+  refused and nothing changes, also where a new sheet has its place, its name and its number; with the sheet back as it
+  was the same cut is pasted. Where nothing tells the sheets apart an undo or a redo ends the cut as well. A plain paste
+  of copied cells works all the same.
+layer: gate
+dimension: data-safety
+source: { kind: synthetic, from: crates/engine/engine/tests/cross_sheet_cut.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: cross_sheet_cut, filter: whose_sheet }
+expected:
+  - { actual: out:exit, compare: exit, value: 0 }
+since: "2026-12-30"

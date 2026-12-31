@@ -1,0 +1,17 @@
+format: 1
+id: regressions/issue-cut-cells-all-land
+feature: sheet.edit.clipboard
+intent: >-
+  A paste takes nothing away from the cut cells that it does not put down: it is refused whole, naming the cell, when an
+  operation can't combine a value with the text or the picture at the destination, and when a formula can't be read. A
+  text keeps the formats of its parts, moved, and where it is locked. Merged cells that a whole row brings are not put
+  over a value that the paste leaves, and nothing is cleared before that is known.
+layer: gate
+dimension: data-safety
+source: { kind: synthetic, from: crates/engine/engine/tests/cross_sheet_cut.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: cross_sheet_cut }
+expected:
+  - { actual: out:exit, compare: exit, value: 0 }
+since: "2026-12-30"

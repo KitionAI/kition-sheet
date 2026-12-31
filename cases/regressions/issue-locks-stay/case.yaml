@@ -1,0 +1,19 @@
+format: 1
+id: regressions/issue-locks-stay
+feature: sheet.review.protect-proof
+intent: >-
+  On a protected sheet a locked cell stays locked, and its formula hidden, when a paste of any kind, a cut, a drag,
+  a fill, a painted or a cleared format leaves its contents as they are; so do the blank cells of a row or a column
+  that takes such a format, and a row or a column that a format of its own locks does not lose it to one without any.
+  A fill of formats alone onto a locked cell is refused where cells may not be formatted. Pasting into unlocked cells
+  works, and a command that sets formats still unlocks where that is allowed. The paste is one step to undo, and undoing it
+  takes back no other step.
+layer: gate
+dimension: data-safety
+source: { kind: synthetic, from: crates/engine/engine/tests/kept_locks.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: kept_locks }
+expected:
+  - { actual: out:exit, compare: exit, value: 0 }
+since: "2026-12-30"

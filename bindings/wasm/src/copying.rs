@@ -9,9 +9,8 @@
 //! its own ([`CallClipboard`]), put in the session's place while one of its commands runs, so it
 //! neither reads nor changes the person's, nor what they cut. Session state, never saved.
 
-use std::sync::Arc;
-
 use kition_sheet_engine::Clipboard;
+use kition_sheet_engine::cmd::edit::unchanged;
 
 use super::*;
 
@@ -116,7 +115,7 @@ impl SheetDocument {
         let marked = self.copy_mark.as_ref()?;
         let clip = self.session.clipboard.as_ref()?;
         let doc = self.session.doc().ok()?;
-        if clip.text != marked.text || clip.doc_uid != doc.uid || !unchanged(&clip.wb, doc, clip.sheet, clip.range) {
+        if clip.text != marked.text || clip.doc_uid != doc.uid || !unchanged(clip, doc, Some(COMPARED_CELLS), false) {
             return None;
         }
         Some(Copied { sheet: clip.sheet, range: clip.range, cut: clip.cut })
@@ -195,50 +194,4 @@ impl SheetDocument {
         let shown = self.session.doc().ok()?.wb.active_sheet;
         (copied.sheet == shown).then_some(copied.range)
     }
-}
-
-/// Whether `range` of sheet `sheet` holds in `now` what it held in `then`: the same workbook, or
-/// the same cells (values, formulas, formatting), pictures and links in it.
-fn unchanged(then: &Arc<Workbook>, now: &DocState, sheet: usize, range: RangeRef) -> bool {
-    let (Some(old), Some(new)) = (then.sheets.get(sheet), now.wb.sheets.get(sheet)) else { return false };
-    if Arc::ptr_eq(old, new) {
-        return true;
-    }
-    if old.name != new.name {
-        return false;
-    }
-    if !links(old, range).eq(links(new, range)) {
-        return false;
-    }
-    // Two cells with a picture hold the same value whatever the pictures are.
-    let (mut held, mut holds) = (pictures(old, range), pictures(new, range));
-    loop {
-        match (held.next(), holds.next()) {
-            (None, None) => break,
-            // A picture that was copied before its bytes came is still that picture.
-            (Some((at, was)), Some((place, is))) if at == place && CellPicture::same(Some(&now.arrived(was)), Some(is)) => {}
-            _ => return false,
-        }
-    }
-    let mut count = 0usize;
-    for (cell, held) in old.cells.iter_range(range) {
-        count += 1;
-        if count > COMPARED_CELLS {
-            return true;
-        }
-        if new.cell(cell) != Some(held) {
-            return false;
-        }
-    }
-    new.cells.iter_range(range).take(count + 1).count() == count
-}
-
-/// The pictures in the cells of `range`, in order.
-fn pictures(sheet: &Sheet, range: RangeRef) -> impl Iterator<Item = (&CellRef, &Arc<CellPicture>)> {
-    sheet.cell_pictures.range(range.start..=range.end).filter(move |(cell, _)| range.contains(**cell))
-}
-
-/// The links of the cells of `range`, in order.
-fn links(sheet: &Sheet, range: RangeRef) -> impl Iterator<Item = (&CellRef, &Hyperlink)> {
-    sheet.hyperlinks.range(range.start..=range.end).filter(move |(cell, _)| range.contains(**cell))
 }

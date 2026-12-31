@@ -145,3 +145,44 @@ fn advanced_filter_excludes_only_rows_filtered_in_place() {
     s.execute("edit.undo", json!({})).unwrap();
     assert_eq!(totals(&mut s), [350.0; 3]);
 }
+
+#[test]
+fn a_row_revealed_by_its_height_or_outline_can_be_hidden_by_hand() {
+    for (show, args) in [
+        ("row.setHeight", json!({"rows":"3:3","height":20})),
+        ("row.autofitHeight", json!({"rows":"3:3"})),
+        ("data.ungroup", json!({"rows":"3:3"})),
+        ("data.showDetail", json!({"rows":"3:3"})),
+    ] {
+        let mut s = orders();
+        s.execute("data.group", json!({"rows":"3:3"})).unwrap();
+        s.execute("data.filter", json!({"range":"A1:B4"})).unwrap();
+        s.execute("data.filterBy", json!({"column":"A","values":["Paid"]})).unwrap();
+        assert_eq!(totals(&mut s), [150.0, 150.0, 350.0]);
+        s.execute(show, args).unwrap();
+        assert_eq!(totals(&mut s), [350.0; 3], "{show}");
+        s.execute("row.hide", json!({"rows":"3:3"})).unwrap();
+        assert_eq!(totals(&mut s), [350.0, 150.0, 350.0], "hidden again after {show}");
+    }
+}
+
+#[test]
+fn column_commands_and_outline_changes_on_a_zero_height_row_keep_the_filter_exclusion() {
+    let mut s = orders();
+    s.execute("data.group", json!({"rows":"3:3"})).unwrap();
+    s.execute("data.group", json!({"cols":"C:C"})).unwrap();
+    s.execute("data.filter", json!({"range":"A1:B4"})).unwrap();
+    s.execute("data.filterBy", json!({"column":"A","values":["Paid"]})).unwrap();
+    for (cmd, args) in [
+        ("data.showDetail", json!({"cols":"C:C"})),
+        ("data.ungroup", json!({"cols":"C:C"})),
+        ("row.setHeight", json!({"rows":"3:3","height":0})),
+        ("data.showDetail", json!({"rows":"3:3"})),
+        ("row.hide", json!({"rows":"3:3"})),
+        ("data.ungroup", json!({"rows":"3:3"})),
+    ] {
+        s.execute(cmd, args).unwrap();
+        s.execute("formula.calculateNow", json!({})).unwrap();
+        assert_eq!(totals(&mut s), [150.0, 150.0, 350.0], "{cmd}");
+    }
+}

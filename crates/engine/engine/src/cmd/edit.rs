@@ -1034,7 +1034,7 @@ fn copy_impl(s: &mut Session, p: &Json, cut: bool) -> Result<Json> {
     } else {
         None
     };
-    let clip = Clipboard { wb: d.wb.clone(), sheet, range, whole, cut, doc_uid: d.uid, text: text.clone() };
+    let clip = Clipboard { wb: d.wb.clone(), sheet, mark: d.mark_sheet(sheet), range, whole, cut, doc_uid: d.uid, text: text.clone() };
     s.clipboard = Some(clip);
     let mut result = json!({"range": range.a1(), "text": text});
     if let Some(html) = html {
@@ -1133,7 +1133,16 @@ fn clip_from_html(html: &str, text: &str) -> Option<(Clipboard, usize)> {
     });
     // Another workbook's copy: never a move, whatever the source did.
     let left_out = value.pointer("/picturesLeftOut/count").and_then(Json::as_u64).and_then(|n| usize::try_from(n).ok()).unwrap_or(0);
-    let clip = Clipboard { wb: std::sync::Arc::new(wb), sheet: 0, range, whole, cut: false, doc_uid: u64::MAX, text: text.to_owned() };
+    let clip = Clipboard {
+        wb: std::sync::Arc::new(wb),
+        sheet: 0,
+        mark: Default::default(),
+        range,
+        whole,
+        cut: false,
+        doc_uid: u64::MAX,
+        text: text.to_owned(),
+    };
     Some((clip, left_out))
 }
 
@@ -1209,8 +1218,11 @@ pub fn paste_reach(s: &Session, clipboard: Option<&Clipboard>, p: &Json, normal:
     let what = if normal { "all" } else { str_param(p, "what").unwrap_or("all") };
     let brings = matches!(what, "all" | "formats") && !transpose;
     let moves = clip.cut && clip.doc_uid == state.uid && what == "all" && (normal || !bool_param(p, "link").unwrap_or(false));
-    let wb = if moves { &state.wb } else { &clip.wb };
-    let brought = wb.sheet(clip.sheet).filter(|_| brings).map(|sheet| brought_merges(clip, sheet, moves)).unwrap_or_default();
+    // Refused, the paste writes nothing. It is asked for the cell that it names, as no answer stands for the whole sheet.
+    if moves && !unchanged(clip, state, None, normal || is_plain(p)) {
+        return Ok((vec![(dest_sheet, RangeRef::cell(at))], Vec::new()));
+    }
+    let brought = if brings { brought_merges(clip) } else { Vec::new() };
     let repeats = if given.is_none() { tiles(clip, sel, h, w, &brought) } else { (1, 1) };
     let dest = area(repeats.0 * h, repeats.1 * w);
     let dest = if what == "columnWidths" { RangeRef::cols(dest.start.col, dest.end.col) } else { dest };
@@ -1297,14 +1309,131 @@ fn check_merged_paste(cx: &Ctx<'_>, index: usize, area: RangeRef, covering: &[Ra
             if at == merged.start || (cell.formula.is_none() && cell.value.is_empty()) || !cx.changed.contains(&(index, at)) || covered(at) {
                 continue;
             }
-            return Err(EngineError::Other(format!(
-                "The merged cells {} would hide the value at {}. Unmerge them first or choose another destination.",
-                merged.a1(),
-                at.a1()
-            )));
+            return Err(would_hide(merged, at, false));
         }
     }
     Ok(())
+}
+
+/// `brought`: the merged cells come with the paste, so there are none to unmerge yet.
+pub(crate) fn would_hide(merged: &RangeRef, at: CellRef, brought: bool) -> EngineError {
+    let instead = if brought { "Choose another destination." } else { "Unmerge them first or choose another destination." };
+    EngineError::Other(format!("The merged cells {} would hide the value at {}. {instead}", merged.a1(), at.a1()))
+}
+
+/// Refuses merged areas that a paste brings (`landed`) over a value or a formula that a cell holds and the
+/// paste leaves there, under a blank that it skips or past the last copied cell, and over a result that a formula
+/// lays out there. What one of the merged areas there before the paste (`were`) covered already stays covered. Areas
+/// in `landed` that overlap each other, as a damaged file can have them, are not all looked under.
+fn hides_no_more(sheet: &kition_sheet_model::Sheet, landed: &[RangeRef], were: Option<&kition_sheet_model::Sheet>) -> Result<()> {
+    let Some(reach) = landed.iter().copied().reduce(|a, b| a.union(&b)) else { return Ok(()) };
+    let merges = were.map_or(&[][..], |were| &were.merges);
+    let look = |cells: &mut dyn Iterator<Item = CellRef>, first: bool| {
+        let mut over = MergedOver::new(landed.iter());
+        let mut before = MergedOver::new(merges.iter().filter(|m| m.intersects(&reach)));
+        for at in cells {
+            if let Some(merged) = over.at(at).filter(|m| first || at != m.start)
+                && before.at(at).is_none_or(|m| at == m.start)
+                // A damaged file can have areas that overlap, of which the lookup names one.
+                && !merges.iter().any(|m| m.contains(at) && at != m.start)
+            {
+                return Err(would_hide(&merged, at, true));
+            }
+        }
+        Ok(())
+    };
+    look(&mut sheet.cells.iter_range(reach).filter(|(_, cell)| holds(cell)).map(|(at, _)| at), false)?;
+    let results = were.map(|were| still_laid_out(were, sheet, reach)).unwrap_or_default();
+    // With one merged cell among them a formula shows none of its results, so the first cell counts too.
+    if results.is_empty() { Ok(()) } else { look(&mut results.into_iter(), true) }
+}
+
+fn holds(cell: &Cell) -> bool {
+    cell.formula.is_some() || !cell.value.is_empty()
+}
+
+/// The cells within `reach`, row by row, over which the formulas of `were` lay out several results and those of `now`
+/// would too: the formula is there still, also with an operation added to it, and nothing was entered in its way.
+fn still_laid_out(were: &kition_sheet_model::Sheet, now: &kition_sheet_model::Sheet, reach: RangeRef) -> Vec<CellRef> {
+    let text = |sheet: &kition_sheet_model::Sheet, at| sheet.cell(at).and_then(|cell| cell.formula.as_ref()).map(|formula| formula.text.clone());
+    let mut cells = Vec::new();
+    for (&at, area) in &were.spill_ranges {
+        let Some(part) = area.intersection(&reach) else { continue };
+        let stays = matches!((text(were, at), text(now, at)), (Some(old), Some(new)) if new == old || new.starts_with(&format!("({old})")));
+        if stays && !now.cells.iter_range(*area).any(|(c, cell)| c != at && holds(cell)) {
+            cells.extend(part.iter());
+        }
+    }
+    cells.sort_unstable();
+    cells
+}
+
+/// Merged areas, asked for one over a cell, with the cells coming row by row.
+pub(crate) struct MergedOver {
+    /// Those that start further down, the next one last.
+    waiting: Vec<RangeRef>,
+    /// Columns that one of those reached is over, by the first of them, with the last. Where several are, as a
+    /// damaged file can have them, it is the one that goes down furthest.
+    open: std::collections::BTreeMap<u32, (u32, RangeRef)>,
+}
+
+impl MergedOver {
+    pub(crate) fn new<'a>(merges: impl Iterator<Item = &'a RangeRef>) -> Self {
+        let mut waiting: Vec<RangeRef> = merges.copied().collect();
+        waiting.sort_unstable_by_key(|m| std::cmp::Reverse(m.start.row));
+        Self { waiting, open: Default::default() }
+    }
+
+    pub(crate) fn at(&mut self, at: CellRef) -> Option<RangeRef> {
+        while let Some(m) = self.waiting.pop_if(|m| m.start.row <= at.row) {
+            self.reach(m, at.row);
+        }
+        looked();
+        let (_, &(last, m)) = self.open.range(..=at.col).next_back()?;
+        (at.col <= last && at.row <= m.end.row).then_some(m)
+    }
+
+    /// Puts `m` over its columns, but for those that another goes down further over than `m`. Those that end above
+    /// `row` go.
+    fn reach(&mut self, m: RangeRef, row: u32) {
+        looked();
+        let first = self.open.range(..=m.start.col).next_back().map_or(m.start.col, |(first, _)| *first);
+        let met: Vec<(u32, u32, RangeRef)> = self.open.range(first..=m.end.col).map(|(first, (last, over))| (*first, *last, *over)).collect();
+        let mut from = m.start.col;
+        for (first, last, over) in met.into_iter().filter(|(_, last, _)| *last >= m.start.col) {
+            looked();
+            if over.end.row >= row && over.end.row >= m.end.row {
+                if from < first {
+                    self.open.insert(from, (first - 1, m));
+                }
+                from = last + 1;
+                continue;
+            }
+            self.open.remove(&first);
+            if over.end.row >= row {
+                if first < m.start.col {
+                    self.open.insert(first, (m.start.col - 1, over));
+                }
+                if last > m.end.col {
+                    self.open.insert(m.end.col + 1, (last, over));
+                }
+            }
+        }
+        if from <= m.end.col {
+            self.open.insert(from, (m.end.col, m));
+        }
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How often a [`MergedOver`] looked at a merged area.
+    pub(crate) static LOOKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn looked() {
+    #[cfg(test)]
+    LOOKED.set(LOOKED.get() + 1);
 }
 
 fn paste_text(s: &mut Session, p: &Json, text: &str) -> Result<Json> {
@@ -1379,7 +1508,10 @@ fn paste_table(s: &mut Session, p: &Json, table: &crate::html_table::HtmlTable) 
             }
         }
         let sh = cx.sheet_mut(sheet)?;
-        for (i, width) in table.widths.iter().enumerate() {
+        // The cells are what is pasted. Where a protected sheet keeps its columns as they are, the
+        // widths the table came with stay out.
+        let widths = if keeps_columns(sh) { &[][..] } else { &table.widths[..] };
+        for (i, width) in widths.iter().enumerate() {
             if let (Some(width), Some(col)) = (width, at.col.checked_add(i as u32).filter(|c| *c < MAX_COLS)) {
                 let line = sh.cols.entry(col).or_default();
                 line.size = Some(width.clamp(1.0, 1800.0).round());
@@ -1390,6 +1522,11 @@ fn paste_table(s: &mut Session, p: &Json, table: &crate::html_table::HtmlTable) 
         Ok(())
     })?;
     Ok(json!({"rows": table.rows, "cols": table.cols, "merges": table.cells.iter().filter(|c| c.rows > 1 || c.cols > 1).count()}))
+}
+
+/// The sheet is protected and its columns may not be formatted.
+fn keeps_columns(sheet: &kition_sheet_model::Sheet) -> bool {
+    sheet.protection.as_ref().is_some_and(|protection| !protection.format_columns)
 }
 
 /// A pasted HTML cell's formatting over the workbook's default style.
@@ -1490,6 +1627,88 @@ fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
     paste_with(s, p, true, &[])
 }
 
+/// The cell `at`, with the name of its `sheet` if that is given.
+fn on_sheet(sheet: Option<&kition_sheet_model::Sheet>, at: CellRef) -> String {
+    format!("{}{}", sheet.map(|sheet| format!("{}!", kition_sheet_formula::quote_sheet(&sheet.name))).unwrap_or_default(), at.a1())
+}
+
+/// The message for a paste of cut cells, or of a link, that [`stands`] refuses.
+const OTHER_SHEET: &str =
+    "The sheet these cells came from has another name or place now, was deleted, or can't be told from the others. Cut or copy the cells again.";
+
+/// Whether the sheet that `clip` came from, one of `d`'s, is the same one still, under its name and in its place.
+fn stands(d: &crate::DocState, clip: &Clipboard) -> bool {
+    let name = |wb: &Workbook| wb.sheet(clip.sheet).map(|sheet| sheet.name.clone());
+    d.marked_sheet(&clip.mark) == Some(clip.sheet) && name(&d.wb) == name(&clip.wb)
+}
+
+/// The message for a paste of cut cells that hold something else by now ([`unchanged`]).
+const CHANGED: &str = "The cut cells have changed since they were cut. Cut them again.";
+
+/// Whether `edit.pasteSpecial` with `p` does what `edit.paste` does: no blanks skipped, no operation, not turned.
+fn is_plain(p: &Json) -> bool {
+    let on = |key| bool_param(p, key).unwrap_or(false);
+    !on("skipBlanks") && !on("transpose") && str_param(p, "operation").unwrap_or("none") == "none"
+}
+
+/// Whether the cells that `clip` took from `now` still hold what they held then: values, formulas, links and pictures.
+/// Cut cells hold their notes and merged areas too, and whole rows and columns that were cut all that is in them.
+///
+/// The editor, which marks them as long as they do, compares them as they show, formats and results included, and no
+/// more than `shown` of them, as it asks again and again. Before cut cells are moved, `None` compares what was entered in
+/// every one of them. With `plain`, a cell whose picture gave way to another one or to nothing is no other cell: a plain
+/// paste moves it as it is.
+pub fn unchanged(clip: &Clipboard, now: &crate::DocState, shown: Option<usize>, plain: bool) -> bool {
+    use kition_sheet_model::CellPicture;
+    fn within<T>(all: &std::collections::BTreeMap<CellRef, T>, area: RangeRef) -> impl Iterator<Item = (CellRef, &T)> {
+        all.range(area.start..=area.end).map(|(at, one)| (*at, one)).filter(move |(at, _)| area.contains(*at))
+    }
+    let (Some(old), Some(new)) = (clip.wb.sheets.get(clip.sheet), now.wb.sheets.get(clip.sheet)) else { return false };
+    if std::sync::Arc::ptr_eq(old, new) {
+        return true;
+    }
+    let area = if clip.cut { clip.whole } else { clip.range };
+    if old.name != new.name || !within(&old.hyperlinks, area).eq(within(&new.hyperlinks, area)) {
+        return false;
+    }
+    if clip.cut {
+        let said = |(at, note): (CellRef, &Comment)| (at, note.author.clone(), note.text.clone(), note.replies.clone());
+        let merged = |sheet: &kition_sheet_model::Sheet| {
+            let mut all: Vec<RangeRef> = sheet.merges.iter().filter(|m| m.intersects(&area)).copied().collect();
+            all.sort_unstable_by_key(|m| (m.start, m.end));
+            all
+        };
+        if !within(&old.comments, area).map(said).eq(within(&new.comments, area).map(said)) || merged(old) != merged(new) {
+            return false;
+        }
+    }
+    // Every cell with a picture holds the same value, whatever the picture is, and it can be entered without one too.
+    let (mut had, mut has) = (within(&old.cell_pictures, area), within(&new.cell_pictures, area));
+    let pictures = if plain {
+        has.all(|(at, _)| old.cell_pictures.contains_key(&at))
+            && had.all(|(at, _)| new.cell_pictures.contains_key(&at) || !new.cell(at).is_some_and(holds))
+    } else {
+        // A picture that was copied before its bytes came is still that picture.
+        let same = |(at, was)| has.next().is_some_and(|(place, is)| at == place && CellPicture::same(Some(&now.arrived(was)), Some(is)));
+        had.all(same) && has.next().is_none()
+    };
+    if !pictures {
+        return false;
+    }
+    let compared = |(at, cell): &(CellRef, &Cell)| shown.is_some() || holds(cell) && !(plain && old.cell_pictures.contains_key(at));
+    let same = |was: &Cell, is: &Cell| if shown.is_some() { was == is } else { same_content(Some(was), Some(is)) };
+    let (mut held, mut holding) = (old.cells.iter_range(area).filter(compared), new.cells.iter_range(area).filter(compared));
+    let mut left = shown.unwrap_or(usize::MAX);
+    loop {
+        match (held.next(), holding.next()) {
+            (None, None) => return true,
+            (Some(_), _) if left == 0 => return true,
+            (Some((at, was)), Some((place, is))) if at == place && same(was, is) => left -= 1,
+            _ => return false,
+        }
+    }
+}
+
 /// Without `take_along` the block's comments, links and merged areas stay as they are: a drag has
 /// moved them already.
 fn paste_with(s: &mut Session, p: &Json, take_along: bool, came: &[RangeRef]) -> Result<Json> {
@@ -1535,17 +1754,30 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool, came: &[RangeRef]) ->
     let src = clip.range;
     let (h, w) = if transpose { (src.width(), src.height()) } else { (src.height(), src.width()) };
     let with_merges = take_along && matches!(what, What::All | What::Formats) && !transpose;
+    if what == What::ColumnWidths && s.doc()?.wb.sheet(dest_sheet).is_some_and(keeps_columns) {
+        return Err(EngineError::Other(super::PROTECTED.into()));
+    }
     // Tile the copy over a larger destination that is a multiple of its size.
     let same_doc = s.doc()?.uid == clip.doc_uid;
-    let cut = clip.cut && same_doc && (what == What::All || link && !matches!(what, What::Comments | What::ColumnWidths));
-    let from = if cut && !link { &s.doc()?.wb } else { &*clip.wb };
-    let brought = from.sheet(clip.sheet).filter(|_| with_merges).map(|sheet| brought_merges(&clip, sheet, cut && !link)).unwrap_or_default();
+    let links = link && !matches!(what, What::Comments | What::ColumnWidths);
+    let cut = clip.cut && same_doc && (what == What::All || links);
+    // Cut cells move from the sheet they were cut on, and references to them go by its name; a link names the sheet
+    // of the cells it reads. Neither takes another sheet for it.
+    if (cut || links && same_doc) && !stands(s.doc()?, &clip) {
+        return Err(EngineError::Other(OTHER_SHEET.into()));
+    }
+    // What was entered since would go along unseen, or stay where the paste does not look. A drag has taken the cells just now.
+    if cut && !link && take_along && !unchanged(&clip, s.doc()?, None, is_plain(p)) {
+        return Err(EngineError::Other(CHANGED.into()));
+    }
+    let brought = if with_merges { brought_merges(&clip) } else { Vec::new() };
     let (tiles_r, tiles_c) = if cell_param(p, "at").is_none() { tiles(&clip, sel, h, w, &brought) } else { (1, 1) };
     let area = RangeRef::new(at, at.offset_clamped((tiles_r * h) as i64 - 1, (tiles_c * w) as i64 - 1));
     if cut && link && dest_sheet == clip.sheet && area.intersects(&src) {
         return Err(EngineError::Other("Paste Link needs a destination outside the cut cells.".into()));
     }
     let cut_move = cut && !link;
+    let there = s.doc()?.wb.clone();
     let covering = match s.doc()?.wb.sheet(dest_sheet) {
         Some(sheet) if what == What::Formats => sheet.merges.clone(),
         _ => came.to_vec(),
@@ -1578,9 +1810,17 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool, came: &[RangeRef]) ->
             || sheet.cell_pictures.keys().any(lost)
             || sheet.comments.keys().any(lost)
             || sheet.hyperlinks.keys().any(lost)
-            || with_merges && sheet.merges.iter().any(|m| cut_takes(&clip, sheet, m) && lost_area(m))
+            || brought.iter().any(lost_area)
         {
             return Err(EngineError::Other("The cells can't be moved past the edge of the sheet.".into()));
+        }
+        // A file can bring a formula that can't be read. Its references can't be moved, and its last result alone is not it.
+        let unread = |cell: &Cell| cell.formula.as_ref().is_some_and(|formula| formula.expr_arc().is_none());
+        if let Some((at, _)) = sheet.cells.iter_range(src).find(|(_, cell)| unread(cell)) {
+            let at = on_sheet((dest_sheet != clip.sheet).then_some(sheet), at);
+            return Err(EngineError::Other(format!(
+                "The formula in {at} can't be read, so it can't be moved. Correct it, or move the other cells alone."
+            )));
         }
     }
     edit(s, |cx| {
@@ -1597,7 +1837,10 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool, came: &[RangeRef]) ->
         let mut moved_pictures = std::collections::BTreeMap::new();
         let mut moved_comments = std::collections::BTreeMap::new();
         let mut moved_links = std::collections::BTreeMap::new();
-        let mut merges: Vec<RangeRef> = src_sheet.merges.iter().filter(|m| clip.whole.contains_range(m)).copied().collect();
+        // The cut cells that an operation left out, with where it did, and those that landed. The latter are kept only
+        // where an operation meets several copies of a cell: of a cell left out, another one can have landed.
+        let mut landed_from = std::collections::HashSet::new();
+        let mut left_for = std::collections::BTreeMap::new();
         if cut_move {
             // Remove the source first (contents, formats, notes or threads, and links), and fix
             // references to it.
@@ -1609,8 +1852,7 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool, came: &[RangeRef]) ->
                 let kept = std::mem::take(&mut source.hyperlinks);
                 (moved_links, source.hyperlinks) = kept.into_iter().partition(|(c, _)| src.contains(*c));
                 if !transpose {
-                    let kept = std::mem::take(&mut source.merges);
-                    (merges, source.merges) = kept.into_iter().partition(|m| cut_takes(&clip, source, m));
+                    source.merges.retain(|m| !clip.whole.contains_range(m));
                 }
             }
             let taken = source.take_cells(src);
@@ -1652,6 +1894,8 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool, came: &[RangeRef]) ->
                         let old_picture = cx.wb.sheet(dest_sheet).and_then(|sh| sh.cell_pictures.get(&dest)).cloned();
                         let mut new_picture = old_picture.clone();
                         let mut new = old.clone();
+                        // The operation enters neither the source's value nor a result of it.
+                        let mut keeps_old = false;
                         let shift = |cell: &Cell| -> Option<std::sync::Arc<Formula>> {
                             let f = cell.formula.as_ref()?;
                             let e = f.expr()?;
@@ -1737,6 +1981,7 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool, came: &[RangeRef]) ->
                                 if old_picture.is_some() || new_picture.is_some() {
                                     new_picture = None;
                                     new.value = Value::Error(kition_sheet_core::CellError::Value);
+                                    keeps_old = true;
                                 }
                                 let a = old.value.clone();
                                 let b = new.value.clone();
@@ -1761,6 +2006,7 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool, came: &[RangeRef]) ->
                                     };
                                 } else if (a.is_text() || a.is_error()) && (b.is_number() || b.is_empty()) {
                                     new.value = a;
+                                    keeps_old = true;
                                 }
                                 // A formula already there is kept and combined with the pasted number.
                                 if let Some(f) = &old.formula
@@ -1777,7 +2023,19 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool, came: &[RangeRef]) ->
                                     let text = format!("=({}){sym}{}", f.text, kition_sheet_core::number_to_text(y));
                                     new.formula = Some(std::sync::Arc::new(Formula::new(&text)));
                                     new.value = Value::Empty;
+                                    keeps_old = false;
                                 }
+                            }
+                        }
+                        if cut_move && keeps_old {
+                            if src_picture.is_some() || src_cell.as_ref().is_some_and(holds) {
+                                left_for.entry(sc).or_insert(dest);
+                            }
+                        } else if cut_move {
+                            // Moved, a text keeps the formats of its parts.
+                            new.rich = src_cell.as_ref().and_then(|cell| cell.rich.clone());
+                            if op != "none" && (tiles_r, tiles_c) != (1, 1) {
+                                landed_from.insert(sc);
                             }
                         }
                         match what {
@@ -1787,8 +2045,12 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool, came: &[RangeRef]) ->
                                 }
                             }
                             What::ColumnWidths => {
+                                // A hidden column is one without a width. The format and the
+                                // outline level of the column that takes it stay its own.
                                 if let Some(info) = src_sheet.cols.get(&sc.col).copied() {
-                                    cx.sheet_mut(dest_sheet)?.cols.insert(dest.col, info);
+                                    let column = cx.sheet_mut(dest_sheet)?.cols.entry(dest.col).or_default();
+                                    column.size = info.size;
+                                    column.hidden = info.hidden;
                                 }
                             }
                             // Moved, a cell takes its note or thread and its link with it (they
@@ -1823,20 +2085,30 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool, came: &[RangeRef]) ->
                 }
             }
         }
+        // The cells that were cut are empty now: all that they held must have landed.
+        if let Some((from, kept)) = left_for.iter().find(|(from, _)| !landed_from.contains(*from)) {
+            let from = on_sheet(there.sheet(clip.sheet).filter(|_| dest_sheet != clip.sheet), *from);
+            return Err(EngineError::Other(format!(
+                "The value at {from} would be lost: the operation can't combine it with what {} holds. Choose another destination, or paste without the operation.",
+                kept.a1()
+            )));
+        }
         // Merged areas inside the copied block travel with it.
         let mut carried = Vec::new();
         if with_merges {
-            let landed = tiled_merges(&merges, src.start, at, (tiles_r, tiles_c), (h, w));
-            if what == What::All {
-                for m in &landed {
-                    clear_under(cx, dest_sheet, *m, area, skip_blanks)?;
-                }
-            }
-            let sh = cx.sheet_mut(dest_sheet)?;
-            sh.merges.retain(|x| !landed.iter().any(|m| x.intersects(m)));
+            let landed = tiled_merges(&brought, src.start, at, (tiles_r, tiles_c), (h, w));
             // A complete copy preserves the source merge, including any covered values
             // in an imported workbook. A formats-only paste or calculation can hide new data.
-            if what == What::All && !link && !skip_blanks && op == "none" {
+            let complete = what == What::All && !link && !skip_blanks && op == "none";
+            let sh = cx.sheet_mut(dest_sheet)?;
+            if !complete {
+                hides_no_more(sh, &landed, there.sheet(dest_sheet))?;
+            }
+            sh.merges.retain(|x| !landed.iter().any(|m| x.intersects(m)));
+            if complete {
+                for m in &landed {
+                    clear_under(cx, dest_sheet, *m, area)?;
+                }
                 carried = landed;
             } else {
                 sh.merges.extend(landed);
@@ -1871,12 +2143,10 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool, came: &[RangeRef]) ->
 }
 
 /// Clears the values under a pasted merged area `merged` that lie outside the pasted cells `area`:
-/// a merged area shows its upper-left value alone. That one stays with `keep_first`: the copy has
-/// none for it, and blanks are skipped.
-fn clear_under(cx: &mut Ctx, sheet: usize, merged: RangeRef, area: RangeRef, keep_first: bool) -> Result<()> {
+/// a merged area shows its upper-left value alone, and the copy has none for it.
+fn clear_under(cx: &mut Ctx, sheet: usize, merged: RangeRef, area: RangeRef) -> Result<()> {
     let sh = cx.sheet_mut(sheet)?;
-    let goes = |c: &CellRef| !area.contains(*c) && !(keep_first && *c == merged.start);
-    let under: Vec<CellRef> = sh.cells.iter_range(merged).map(|(c, _)| c).filter(goes).collect();
+    let under: Vec<CellRef> = sh.cells.iter_range(merged).map(|(c, _)| c).filter(|c| !area.contains(*c)).collect();
     for c in under {
         let mut cell = cx.sheet_mut(sheet)?.cell(c).cloned().unwrap_or_default();
         cell.value = kition_sheet_core::Value::Empty;
@@ -2679,16 +2949,6 @@ fn move_cells(s: &mut Session, p: &Json) -> Result<Json> {
     Ok(json!({"range": range.a1()}))
 }
 
-/// Whether a paste of `clip`, a cut, takes the merged area `m` of its sheet, `sheet` as it is now: one
-/// of the cut cells, or one past the last value of the cut rows or columns, when it was there as they
-/// were cut and nothing was written in it since.
-fn cut_takes(clip: &Clipboard, sheet: &kition_sheet_model::Sheet, m: &RangeRef) -> bool {
-    clip.range.contains_range(m)
-        || clip.whole.contains_range(m)
-            && clip.wb.sheet(clip.sheet).is_some_and(|then| then.merges.contains(m))
-            && (clip.range.contains(m.start) || sheet.cell(m.start).is_none_or(|cell| cell.formula.is_none() && cell.value.is_empty()))
-}
-
 /// How often a copy of `h` by `w` cells is repeated down and to the right over the selection `sel`,
 /// when that is a multiple of its size. It is not repeated the way in which a merged area that it brings
 /// (`brought`) goes on past the last copied value: the next cells would lie under it.
@@ -2701,10 +2961,11 @@ fn tiles(clip: &Clipboard, sel: RangeRef, h: u32, w: u32, brought: &[RangeRef]) 
     (down, right)
 }
 
-/// The merged areas of `sheet`, the copied one, that a paste of `clip` brings; `moves`: a cut takes them.
-fn brought_merges(clip: &Clipboard, sheet: &kition_sheet_model::Sheet, moves: bool) -> Vec<RangeRef> {
-    let brings = |m: &&RangeRef| if moves { cut_takes(clip, sheet, m) } else { clip.whole.contains_range(m) };
-    sheet.merges.iter().filter(brings).copied().collect()
+/// The merged areas that a paste of `clip` brings: those of its cells, and of whole rows and columns also those past
+/// the last value.
+fn brought_merges(clip: &Clipboard) -> Vec<RangeRef> {
+    let merges = clip.wb.sheet(clip.sheet).map_or(&[][..], |sheet| &sheet.merges);
+    merges.iter().filter(|m| clip.whole.contains_range(m)).copied().collect()
 }
 
 /// The most merged areas one paste repeats; past it only the first repeat has them.

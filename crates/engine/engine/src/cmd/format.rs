@@ -228,6 +228,7 @@ pub(crate) fn apply_style(s: &mut Session, p: &Json, f: impl Fn(&mut Style)) -> 
         return Ok(Json::Null);
     }
     edit(s, |cx| {
+        cx.sets_locks = true;
         let mut cache: std::collections::HashMap<StyleId, StyleId> = std::collections::HashMap::new();
         for r in &ranges {
             let full_rows = r.is_full_rows();
@@ -1393,14 +1394,20 @@ fn row_height(s: &mut Session, p: &Json) -> Result<Json> {
     let lines = line_targets(s, p, true)?;
     edit(s, |cx| {
         let sh = cx.sheet_mut(si)?;
+        let mut turned = false;
         for (a, b) in lines {
             for r in a..=b.min(a.saturating_add(1_048_575)) {
                 let e = sh.rows.entry(r).or_default();
+                turned |= e.hidden != (h == 0.0);
+                if e.hidden && h > 0.0 {
+                    sh.filtered_rows.remove(&r);
+                }
                 e.size = Some(h);
                 e.hidden = h == 0.0;
                 e.custom = true;
             }
         }
+        cx.rows_turned |= turned;
         Ok(Json::Null)
     })
 }
@@ -1509,6 +1516,10 @@ fn autofit_rows(s: &mut Session, p: &Json) -> Result<Json> {
             if let Some(sh) = cx.wb.sheet_mut(si) {
                 for r in a..=b {
                     if let Some(e) = sh.rows.get_mut(&r) {
+                        if e.hidden {
+                            cx.rows_turned = true;
+                            sh.filtered_rows.remove(&r);
+                        }
                         e.custom = false;
                         e.hidden = false;
                     }

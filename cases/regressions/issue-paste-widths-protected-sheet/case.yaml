@@ -1,0 +1,16 @@
+format: 1
+id: regressions/issue-paste-widths-protected-sheet
+feature: sheet.edit.clipboard
+intent: >-
+  On a protected sheet whose columns may not be formatted, pasting widths alone is refused whole, and a table that
+  comes with widths from the system clipboard leaves the columns as they are; its cells are judged by their own
+  locks. A column that takes a pasted width keeps its own format.
+layer: gate
+dimension: function
+source: { kind: synthetic, from: crates/engine/engine/tests/paste_html.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: paste_html, filter: protected_sheet }
+expected:
+  - { actual: out:exit, compare: exit, value: 0 }
+since: "2026-12-30"

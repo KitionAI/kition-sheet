@@ -65,9 +65,14 @@ pub struct Link {
     pub(crate) kdm: Option<SheetSession>,
     /// The version of a KDM state made here, before anything was written to it.
     pub(crate) made: Option<Version>,
+    /// The objects of the sheets the workbook had when that KDM state was made, in their order.
+    first_sheets: Vec<ObjectId>,
     /// The workbook as last written to (or read from) the KDM state.
     pub(crate) synced: Arc<Workbook>,
     pub(crate) resets: u64,
+    /// How many times the objects that tell the sheets apart were lost: the document left its KDM state, or changed,
+    /// was undone or redone while none could be made.
+    lost: u64,
     /// How many undo steps [`DocState::push_undo`] ever pushed (only grows).
     pub(crate) pushed: u64,
     /// [`Link::pushed`] when the bridge last looked.
@@ -79,8 +84,19 @@ pub struct Link {
 
 impl Link {
     pub(crate) fn new(wb: &Arc<Workbook>) -> Self {
-        Self { kdm: None, made: None, synced: wb.clone(), resets: 0, pushed: 0, mark: 0, pending: 0 }
+        Self { kdm: None, made: None, first_sheets: Vec::new(), synced: wb.clone(), resets: 0, lost: 0, pushed: 0, mark: 0, pending: 0 }
     }
+}
+
+/// A sheet of the workbook as it stood once, to be told from the others by [`DocState::marked_sheet`] whatever
+/// it is called and wherever it stands by then.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct SheetMark {
+    index: usize,
+    /// Its object, where the workbook had a KDM state then.
+    object: Option<ObjectId>,
+    /// [`Link::lost`] then.
+    lost: u64,
 }
 
 /// Where the selection was, by object, before an import: the sheets' objects, the active sheet,
@@ -106,6 +122,23 @@ impl DocState {
     /// The document's KDM state, if it has made one.
     pub fn kdm(&self) -> Option<&SheetSession> {
         self.link.kdm.as_ref()
+    }
+
+    /// Marks the sheet at `index`.
+    pub(crate) fn mark_sheet(&self, index: usize) -> SheetMark {
+        let object = self.kdm().and_then(|kdm| kdm.model().ids().sheets.get(index)).map(|sheet| sheet.object.clone());
+        SheetMark { index, object, lost: self.link.lost }
+    }
+
+    /// Where the marked sheet stands now; `None` when the workbook has it no more, or when nothing tells it from
+    /// the others any longer: its number does not, as a new sheet gets that of the last one deleted. A KDM state is
+    /// made for the first change, so while there is none the workbook is as it was marked.
+    pub(crate) fn marked_sheet(&self, mark: &SheetMark) -> Option<usize> {
+        if mark.lost != self.link.lost {
+            return None;
+        }
+        let Some(kdm) = self.kdm() else { return Some(mark.index) };
+        kdm.model().ids().sheet_of(mark.object.as_ref().or_else(|| self.link.first_sheets.get(mark.index))?)
     }
 
     /// Whether the KDM state was written to since it was at `version`; without one, since it was made.
@@ -248,11 +281,13 @@ impl DocState {
                 Ok(kdm) => {
                     self.opened.made(&self.link.synced, &kdm);
                     self.link.made = Some(kdm.version());
+                    self.link.first_sheets = kdm.model().ids().sheets.iter().map(|sheet| sheet.object.clone()).collect();
                     self.link.kdm = Some(kdm);
                 }
                 Err(error) => {
                     log::warn!("the workbook can't be held in a KDM state: {error}");
                     self.link.synced = after;
+                    self.link.lost = self.link.lost.saturating_add(1);
                     return Some(0);
                 }
             }
@@ -285,6 +320,7 @@ impl DocState {
                 Ok(kdm) => {
                     self.opened.made(&self.wb, &kdm);
                     self.link.made = Some(kdm.version());
+                    self.link.first_sheets = kdm.model().ids().sheets.iter().map(|sheet| sheet.object.clone()).collect();
                     self.link.kdm = Some(kdm);
                     self.link.synced = self.wb.clone();
                 }
@@ -306,6 +342,7 @@ impl DocState {
         }
         self.link.kdm = None;
         self.link.resets = self.link.resets.saturating_add(1);
+        self.link.lost = self.link.lost.saturating_add(1);
         self.link.synced = self.wb.clone();
         self.link.pending = 0;
         self.link.mark = self.link.pushed;
@@ -374,6 +411,9 @@ impl DocState {
                 }
             }
             self.wb = Arc::new(wb);
+        } else {
+            // The step's own workbook, whose sheets nothing ties to those that were there until now.
+            self.link.lost = self.link.lost.saturating_add(1);
         }
         self.link.synced = self.wb.clone();
         self.link.mark = self.link.pushed;

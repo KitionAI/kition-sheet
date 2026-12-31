@@ -2618,6 +2618,21 @@ fn clipboard_marks_end_when_a_copied_cells_link_changes() {
     assert_eq!(value(&mut doc, "C1")["value"], json!(null), "Enter only moves");
 }
 
+/// A note and merged cells that come to a cell end its cut, as they would move with it, and not its copy.
+#[test]
+fn clipboard_marks_end_when_a_cut_cells_notes_or_merged_cells_change() {
+    for (command, params) in [("comment.addNote", json!({ "cell": "A1", "body": "Check" })), ("cell.merge", json!({ "range": "A1:A2" }))] {
+        for (take, stays) in [("edit.copy", true), ("edit.cut", false)] {
+            let mut doc = SheetDocument::create("Ants.xlsx", 0, 0).unwrap();
+            doc.execute("cell.set", json!({ "cell": "A1", "input": "7" })).unwrap();
+            doc.execute("select.set", json!({ "range": "A1" })).unwrap();
+            doc.execute(take, json!({})).unwrap();
+            doc.execute(command, params.clone()).unwrap();
+            assert_eq!(get(&doc, "copied").is_object(), stays, "{take}, {command}");
+        }
+    }
+}
+
 /// Another picture in a copied cell ends the copy, though both cells hold the same value; the bytes of the
 /// copied picture coming in from the host change nothing.
 #[test]
