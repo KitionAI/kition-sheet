@@ -31,6 +31,12 @@
   other formats are no such change. A cut picture that another one or nothing took the place of moves as its cell is by
   then; with blanks skipped, an `operation` or `transpose` that counts as a change too. With `link: true` nothing is
   moved, and the links are written whatever changed.
+- In the editor a cut ends as soon as the person changes anything in the workbook, in the cut cells or elsewhere: contents,
+  formats, notes, drawings, groups, or rows, columns or cells inserted or deleted. The dashed frame goes, Paste Special is
+  off, and a paste then moves nothing. The cut stays with a new sheet, with other column widths and row heights, with
+  columns, rows or sheets hidden or shown, and with another zoom. It stays with an undo or a redo, and with what an agent
+  or another person changes, while the cut cells are as they were. Beginning a date or a function in a cell ends a cut or a
+  copy, as typing does.
 - Moving cut cells within a workbook is refused, naming the cell, when what it holds would go nowhere: a value that the
   `operation` can't combine with the text or the picture that is there, or a formula that can't be read, which a file can
   bring. A text that is moved keeps the formats of its parts.

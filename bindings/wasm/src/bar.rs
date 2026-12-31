@@ -148,8 +148,10 @@ impl SheetDocument {
             return;
         };
         // Insert Function's formula is inserted, not typed: it doesn't make a table larger.
+        // It ends the copy as typing in a cell does.
         if self.editing.is_none() {
             self.edit_inserted = true;
+            self.end_copy();
         }
         let formula = self.editing.as_ref().is_some_and(|e| e.chars().first() == Some(&'='));
         match (self.editing.as_mut(), text.strip_prefix('=')) {

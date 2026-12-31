@@ -151,6 +151,8 @@ pub struct DocState {
     /// The saves the host has not answered for yet ([`saved`]).
     saves: saved::Saves,
     pub revision: u64,
+    /// How often the person changed the workbook's cells ([`DocState::persons_changes`]).
+    persons: u64,
     pub uid: u64,
     pub title: String,
     /// Per-sheet selection memory.
@@ -163,6 +165,29 @@ pub struct DocState {
 
 static NEXT_UID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 const UNDO_LIMIT: usize = 100;
+
+/// Whether the command `id` leaves every cell of the workbook as it is: it shows or hides them, gives them another size,
+/// or makes a new sheet. A command that is not named here counts as one that changes them.
+fn leaves_cells(id: &str) -> bool {
+    const SHOWN: [&str; 15] = [
+        "sheet.insert",
+        "sheet.hide",
+        "sheet.unhide",
+        "sheet.tabColor",
+        "row.hide",
+        "row.show",
+        "row.setHeight",
+        "row.autofitHeight",
+        "column.hide",
+        "column.show",
+        "column.setWidth",
+        "column.autofitWidth",
+        "column.setDefaultWidth",
+        "data.hideDetail",
+        "data.showDetail",
+    ];
+    id.starts_with("view.") || SHOWN.contains(&id)
+}
 
 impl DocState {
     pub fn new(wb: Workbook, path: Option<String>, title: String) -> DocState {
@@ -224,6 +249,7 @@ impl DocState {
             password: None,
             opened: Default::default(),
             revision: 1,
+            persons: 0,
             uid: NEXT_UID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             title,
             sheet_selections: vec![],
@@ -243,6 +269,11 @@ impl DocState {
         self.undo.drain(..excess);
         self.redo.retain(|u| u.scope != scope);
         self.link.pushed = self.link.pushed.saturating_add(1);
+    }
+    /// How often the person changed the workbook's cells. It only grows: undoing or redoing a change is none, and
+    /// neither is a command that [`leaves_cells`] as they are.
+    pub fn persons_changes(&self) -> u64 {
+        self.persons
     }
     /// The structural edits (row and column inserts and deletes, cell inserts and deletes, cut
     /// and paste moves) the commands committed since the last
@@ -535,6 +566,7 @@ impl Session {
             } else if !captured {
                 if let Some(scope) = scope {
                     d.push_undo(HistoryEntry { label: label.to_string(), wb, selection, steps: 0, scope });
+                    d.persons += u64::from(scope == UndoScope::Person);
                 }
                 d.revision += 1;
             }
@@ -653,6 +685,7 @@ impl Session {
                 // A temporary switch to the target sheet belongs only to this call.
                 let (wb, sel) = undo_view.unwrap_or((wb, sel));
                 d.push_undo(HistoryEntry { label: spec.label.trim_end_matches('…').to_string(), wb, selection: sel, steps: 0, scope });
+                d.persons += u64::from(scope == UndoScope::Person && !leaves_cells(id));
             }
             d.revision += 1;
         }

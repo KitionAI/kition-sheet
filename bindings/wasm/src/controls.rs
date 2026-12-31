@@ -83,6 +83,8 @@ impl SheetDocument {
             // A symbol is inserted, not typed: entered, it leaves a table beside it as it is.
             self.edit_inserted = true;
         } else {
+            // As typing in a cell does.
+            self.end_copy();
             self.editing = Some(Edit::new("", None, false));
             self.edit_inserted = false;
         }

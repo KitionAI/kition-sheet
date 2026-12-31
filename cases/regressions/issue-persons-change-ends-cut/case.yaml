@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-persons-change-ends-cut
+feature: sheet.edit.clipboard
+intent: >-
+  In the editor a cut ends as soon as the person changes anything in the workbook: the contents or the format of a cut
+  cell or another one, a note, grouped rows or a row that is inserted. A text, a date or a function that is begun and given
+  up ends it too. Paste Special is off then, a paste and Enter move nothing, and every value stays where it is. Undo and
+  redo of an earlier step, another zoom, a column's width, a row's height, columns and rows hidden and shown, a new sheet
+  and what an agent changes in another cell leave the cut, which is then pasted on the new sheet. Another workbook's copy
+  that is pasted after a cut is what Paste Special takes.
+layer: gate
+dimension: data-safety
+source: { kind: synthetic, from: bindings/wasm/src/tests.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-kit, filter: clipboard_marks_end_a_cut_when_the_person_changes_any_cell }
+  - cargo-test: { package: kition-sheet-kit, filter: clipboard_marks_end_no_cut_when_the_person_changes_no_cell }
+  - cargo-test: { package: kition-sheet-kit, filter: clipboard_marks_end_with_another_workbooks_copy }
+expected:
+  - { actual: out:exit, compare: exit, value: 0 }
+timeout_s: 60
+since: "2026-12-31"

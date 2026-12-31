@@ -215,6 +215,8 @@ pub struct SheetDocument {
     validation_skip: bool,
     /// The person's copy the grid marks (`copying`): its marching ants, Enter pastes it.
     copy_mark: Option<kition_sheet_engine::Clipboard>,
+    /// How often the person had changed the workbook's cells when they copied or cut it.
+    copy_changes: u64,
     /// The person's copy that ended (Escape, Enter's paste, typing): a paste of it
     /// pastes nothing, while the system clipboard keeps it for other applications.
     copy_spent: Option<kition_sheet_engine::Clipboard>,
@@ -773,6 +775,7 @@ impl SheetDocument {
             tab_run: None,
             validation_skip: false,
             copy_mark: None,
+            copy_changes: 0,
             copy_spent: None,
             border_press: None,
             preedit: None,
@@ -3301,6 +3304,8 @@ impl KitDocument for SheetDocument {
     }
 
     fn commands(&self) -> Vec<KitCommand> {
+        // The clipboard holds a cut that ended until the next paste (`disabled_commands`).
+        let ended = self.cut_ended();
         let mut commands: Vec<kition_kit::KitCommand> = {
             let mut commands: Vec<KitCommand> = self
                 .session
@@ -3315,7 +3320,7 @@ impl KitDocument for SheetDocument {
                         shortcut: info.shortcut.map(str::to_owned),
                         params: Some(info.params.to_owned()),
                         mutates: changes_document(info.id, spec.is_some_and(|spec| spec.undoable)),
-                        enabled: info.enabled,
+                        enabled: info.enabled && !(ended && info.id == "edit.pasteSpecial"),
                         ..Default::default()
                     }
                     .with_kit_schema()
@@ -3401,9 +3406,11 @@ impl KitDocument for SheetDocument {
     }
 
     fn disabled_commands(&self) -> Vec<String> {
+        // The clipboard holds a cut that ended until the next paste.
+        let ended = self.cut_ended();
         kition_sheet_engine::command_specs()
             .iter()
-            .filter(|spec| (spec.enabled)(&self.session, &Json::Null).is_err())
+            .filter(|spec| (spec.enabled)(&self.session, &Json::Null).is_err() || ended && spec.id == "edit.pasteSpecial")
             .map(|spec| spec.id.to_owned())
             .collect()
     }

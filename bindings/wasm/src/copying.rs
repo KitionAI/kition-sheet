@@ -1,9 +1,11 @@
 //! The copy the person sees: after Cmd+C (Cmd+X) the
 //! copied cells' frame is a dashed one; pasting leaves it there, so the cells paste again, unless
 //! they were cut (a cut pastes once). Enter on the target pastes once and ends the copy; Escape
-//! ends it, typing in a cell ends it, and so does a change to the copied cells. Ending it leaves
-//! the system clipboard as it is, but a Cmd+V of
-//! that same text then pastes nothing.
+//! ends it, typing in a cell ends it, and so does a change to the copied cells. Whatever the person
+//! changes in the workbook ends a cut, in whichever cell it is. Undoing and redoing do not, as long as
+//! the cut cells stay as they were, nor do a new sheet, the size of columns and rows, hiding and showing
+//! them and the zoom, nor what others change elsewhere. Ending it leaves the system clipboard as it is,
+//! but a Cmd+V of that same text then pastes nothing.
 //!
 //! The clipboard is the person's. A call through the tools, an agent's or a host's steps, has one of
 //! its own ([`CallClipboard`]), put in the session's place while one of its commands runs, so it
@@ -110,12 +112,15 @@ impl SheetDocument {
     }
 
     /// The person's copy while it is still marked: the clipboard holds it, from this workbook, and
-    /// its cells hold what they held when copied.
+    /// its cells hold what they held when copied. A cut, while the person has changed no cell since.
     pub(crate) fn copy_live(&self) -> Option<Copied> {
         let marked = self.copy_mark.as_ref()?;
         let clip = self.session.clipboard.as_ref()?;
         let doc = self.session.doc().ok()?;
-        if clip.text != marked.text || clip.doc_uid != doc.uid || !unchanged(clip, doc, Some(COMPARED_CELLS), false) {
+        if clip.text != marked.text || clip.doc_uid != doc.uid || clip.cut && doc.persons_changes() != self.copy_changes {
+            return None;
+        }
+        if !unchanged(clip, doc, Some(COMPARED_CELLS), false) {
             return None;
         }
         Some(Copied { sheet: clip.sheet, range: clip.range, cut: clip.cut })
@@ -124,6 +129,7 @@ impl SheetDocument {
     /// The person copied (cut): the grid marks it.
     pub(crate) fn copy_marked(&mut self) {
         self.copy_mark = self.session.clipboard.clone();
+        self.copy_changes = self.session.doc().map_or(0, |doc| doc.persons_changes());
         self.copy_spent = None;
         self.edits += 1;
     }
@@ -141,11 +147,11 @@ impl SheetDocument {
     }
 
     /// Whether a person's paste of `params` would paste the copy that ended (Escape, Enter's paste,
-    /// a cut pasted once, typing): nothing is pasted then. A copy whose cells changed ends here.
+    /// a cut pasted once, typing): nothing is pasted then. A copy whose cells changed ends here, and
+    /// a cut after which the person changed a cell.
     pub(crate) fn paste_ended(&mut self, params: &Json) -> bool {
-        if self.copy_mark.is_some() && self.copy_live().is_none() {
-            if self.session.clipboard.as_ref().is_some_and(|clip| self.copy_mark.as_ref().is_some_and(|marked| marked.text == clip.text)) {
-                // The copied cells changed: the copy ended.
+        if let Some(marked) = self.copy_mark.as_ref().filter(|_| self.copy_live().is_none()) {
+            if marked.cut || self.session.clipboard.as_ref().is_some_and(|clip| marked.text == clip.text) {
                 self.end_copy();
             } else {
                 // The person's own edit emptied the clipboard (rows inserted, cells moved): the
@@ -161,11 +167,17 @@ impl SheetDocument {
     }
 
     /// Before the person's Paste Special: a cut whose cells changed since (an agent inserted a row
-    /// above them) ended, as [`Self::paste_ended`] has it, rather than move what is there now.
+    /// above them), or after which the person changed any cell, ended, as [`Self::paste_ended`] has
+    /// it, rather than move what is there now.
     pub(crate) fn end_changed_cut(&mut self) {
-        if self.copy_mark.is_some() && self.copy_live().is_none() && self.session.clipboard.as_ref().is_some_and(|clip| clip.cut) {
+        if self.cut_ended() {
             self.end_copy();
         }
+    }
+
+    /// Whether the person's cut ended since the grid marked it, and the clipboard holds a cut still.
+    pub(crate) fn cut_ended(&self) -> bool {
+        self.session.clipboard.as_ref().is_some_and(|clip| clip.cut) && self.copy_mark.is_some() && self.copy_live().is_none()
     }
 
     /// After the person's paste: a cut's paste moved the cells and emptied the clipboard, which

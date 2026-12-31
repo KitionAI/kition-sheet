@@ -2633,6 +2633,110 @@ fn clipboard_marks_end_when_a_cut_cells_notes_or_merged_cells_change() {
     }
 }
 
+/// Whatever the person changes in a cell after they cut ends the cut, in whichever cell it is: a paste, Paste Special
+/// and Enter then leave every value where it is.
+#[test]
+fn clipboard_marks_end_a_cut_when_the_person_changes_any_cell() {
+    type Change = fn(&mut SheetDocument);
+    let changes: [(&str, Change); 10] = [
+        ("a value elsewhere", |doc| drop(doc.execute("cell.set", json!({ "cell": "J7", "input": "7" })).unwrap())),
+        ("a format elsewhere", |doc| drop(doc.execute("format.bold", json!({ "range": "J7" })).unwrap())),
+        ("a deletion elsewhere", |doc| {
+            click(doc, centre(3, 8), false);
+            doc.key("Delete", ToolMods::default(), 1.0).unwrap();
+        }),
+        ("a format of the cut cell", |doc| drop(doc.execute("format.bold", json!({ "range": "A1" })).unwrap())),
+        ("rows grouped", |doc| drop(doc.execute("data.group", json!({ "rows": "20:22" })).unwrap())),
+        ("a note elsewhere", |doc| drop(doc.execute("comment.addNote", json!({ "cell": "J7", "body": "Check" })).unwrap())),
+        ("a row below", |doc| drop(doc.execute("row.insert", json!({ "rows": "20:20" })).unwrap())),
+        ("typing that is given up", |doc| {
+            click(doc, centre(3, 5), false);
+            KitTools::text(doc, "x", 1.0).unwrap();
+            doc.key("Escape", ToolMods::default(), 1.0).unwrap();
+        }),
+        ("a date that is given up", |doc| {
+            click(doc, centre(3, 5), false);
+            doc.execute("editor.insertText", json!({ "text": "2026-12-31" })).unwrap();
+            doc.key("Escape", ToolMods::default(), 1.0).unwrap();
+        }),
+        ("a function that is given up", |doc| {
+            click(doc, centre(3, 5), false);
+            doc.begin_edit(Some("=SUM()"));
+            doc.key("Escape", ToolMods::default(), 1.0).unwrap();
+        }),
+    ];
+    let can_paste_special = |doc: &SheetDocument| !doc.disabled_commands().iter().any(|id| id == "edit.pasteSpecial");
+    for (what, change) in changes {
+        for paste in ["edit.paste", "edit.pasteSpecial", "Enter"] {
+            let mut doc = SheetDocument::create("Cut.xlsx", 0, 0).unwrap();
+            doc.execute("range.setValues", json!({ "range": "A1", "values": [["cut", null]] })).unwrap();
+            doc.execute("cell.set", json!({ "cell": "D9", "input": "9" })).unwrap();
+            doc.execute("select.set", json!({ "range": "A1:B1" })).unwrap();
+            let text = doc.execute("edit.cut", json!({})).unwrap()["text"].clone();
+            assert!(can_paste_special(&doc), "cut");
+            change(&mut doc);
+            assert_eq!((get(&doc, "copied"), can_paste_special(&doc)), (Json::Null, false), "{what}");
+            click(&mut doc, centre(5, 3), false);
+            match paste {
+                "Enter" => drop(doc.key("Enter", ToolMods::default(), 1.0).unwrap()),
+                "edit.paste" => assert_eq!(doc.execute(paste, json!({ "text": text })).unwrap()["pasted"], Json::Null, "{what}"),
+                _ => drop(doc.execute(paste, json!({ "what": "all" })).unwrap_err()),
+            }
+            assert_eq!(["A1", "F4"].map(|cell| value(&mut doc, cell)["value"].clone()), [json!("cut"), Json::Null], "{what}, {paste}");
+        }
+    }
+}
+
+/// What leaves the cells as they are leaves the cut too: other sizes, hiding and showing, another zoom, a new sheet and
+/// going to it, and the person's undo and redo of what they did before. So does what an agent changes elsewhere.
+#[test]
+fn clipboard_marks_end_no_cut_when_the_person_changes_no_cell() {
+    let mut doc = SheetDocument::create("Cut.xlsx", 0, 0).unwrap();
+    doc.execute("cell.set", json!({ "cell": "A1", "input": "cut" })).unwrap();
+    doc.execute("cell.set", json!({ "cell": "J7", "input": "7" })).unwrap();
+    doc.execute("select.set", json!({ "range": "A1" })).unwrap();
+    doc.execute("edit.cut", json!({})).unwrap();
+    doc.execute("edit.undo", json!({})).unwrap();
+    assert_eq!(value(&mut doc, "J7")["value"], Json::Null, "undone");
+    assert!(get(&doc, "copied").is_object(), "after an undo");
+    doc.execute("edit.redo", json!({})).unwrap();
+    let agent = kition_sheet_engine::Origin::agent("agent:test");
+    doc.execute_as("range.setValues", json!({ "range": "K7", "values": [[8]] }), &agent).unwrap();
+    doc.execute("view.zoom", json!({ "zoom": 1.5 })).unwrap();
+    doc.execute("column.setWidth", json!({ "cols": "J:J", "width": 90 })).unwrap();
+    doc.execute("row.setHeight", json!({ "rows": "7:7", "height": 30 })).unwrap();
+    doc.execute("column.hide", json!({ "cols": "H:H" })).unwrap();
+    doc.execute("row.hide", json!({ "rows": "20:20" })).unwrap();
+    doc.execute("column.show", json!({ "cols": "G:I" })).unwrap();
+    doc.execute("sheet.insert", json!({ "name": "Other" })).unwrap();
+    doc.execute("sheet.activate", json!({ "sheet": "Other" })).unwrap();
+    doc.execute("select.set", json!({ "range": "B2" })).unwrap();
+    doc.execute("edit.paste", json!({})).unwrap();
+    assert_eq!(value(&mut doc, "B2")["value"], json!("cut"), "moved to the new sheet");
+    assert_eq!(value(&mut doc, "Sheet1!A1")["value"], Json::Null);
+}
+
+/// Another workbook's copy, pasted after a cut, is what the clipboard holds from then on: Paste Special takes it.
+#[test]
+fn clipboard_marks_end_with_another_workbooks_copy() {
+    let with = |text: &str| {
+        let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
+        doc.execute("cell.set", json!({ "cell": "A1", "input": text })).unwrap();
+        doc.execute("select.set", json!({ "range": "A1" })).unwrap();
+        doc
+    };
+    let mut doc = with("cut");
+    doc.execute("edit.cut", json!({})).unwrap();
+    let copy = with("other").execute("edit.copy", json!({ "html": true })).unwrap();
+    doc.execute("select.set", json!({ "range": "C1" })).unwrap();
+    doc.execute("edit.paste", json!({ "text": copy["text"], "html": copy["html"] })).unwrap();
+    assert!(!doc.disabled_commands().iter().any(|id| id == "edit.pasteSpecial"), "another workbook's copy");
+    doc.execute("select.set", json!({ "range": "E1" })).unwrap();
+    doc.execute("edit.pasteSpecial", json!({ "what": "values" })).unwrap();
+    let values = ["A1", "C1", "E1"].map(|cell| value(&mut doc, cell)["value"].clone());
+    assert_eq!(values, [json!("cut"), json!("other"), json!("other")]);
+}
+
 /// Another picture in a copied cell ends the copy, though both cells hold the same value; the bytes of the
 /// copied picture coming in from the host change nothing.
 #[test]
