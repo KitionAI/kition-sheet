@@ -45,6 +45,8 @@
 - A whole row or column brings its merged cells with `what: "all"`, unless it is transposed. With blanks skipped, with an
   `operation` or as a link, the paste is refused where one of them would hide a value that the paste leaves in its cell,
   or one of the results that a formula lays out over several cells. The message names the merged cells and that cell.
+- SEARCH and SEARCHB return positions in the original text when lowercasing expands a letter such as İ.
+  A question mark in a search or criterion still matches exactly one character (#49).
 
 ## 0.2.2026123020
 

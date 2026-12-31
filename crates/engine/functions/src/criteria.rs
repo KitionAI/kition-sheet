@@ -181,8 +181,22 @@ fn tokenize(pattern: &str) -> Vec<Tok> {
     out
 }
 
-fn lower_chars(s: &str) -> Vec<char> {
-    s.chars().flat_map(char::to_lowercase).collect()
+/// Lowercase literals can expand, but positions and wildcards refer to the original characters.
+struct Folded {
+    ch: char,
+    first: bool,
+}
+
+fn lower_chars(s: &str) -> Vec<Folded> {
+    s.chars().flat_map(|c| c.to_lowercase().enumerate().map(|(i, ch)| Folded { ch, first: i == 0 })).collect()
+}
+
+fn next_character(t: &[Folded], mut i: usize) -> usize {
+    i += 1;
+    while t.get(i).is_some_and(|c| !c.first) {
+        i += 1;
+    }
+    i
 }
 
 /// Whether the pattern contains an unescaped wildcard.
@@ -199,7 +213,7 @@ pub(crate) fn wildcard_match(pattern: &str, text: &str) -> bool {
 
 /// Greedy-free matcher: returns the matched length of `t` when `p` matches a prefix of `t`
 /// (or all of `t` when `whole`). Iterative with backtracking on the last star (linear-ish).
-fn match_from(p: &[Tok], t: &[char], whole: bool) -> Option<usize> {
+fn match_from(p: &[Tok], t: &[Folded], whole: bool) -> Option<usize> {
     let (mut pi, mut ti) = (0usize, 0usize);
     let mut star: Option<(usize, usize)> = None;
     loop {
@@ -212,8 +226,12 @@ fn match_from(p: &[Tok], t: &[char], whole: bool) -> Option<usize> {
                 pi += 1;
                 continue;
             }
-            (Some(Tok::Any), Some(_)) => true,
-            (Some(Tok::Char(c)), Some(x)) => c == x,
+            (Some(Tok::Any), Some(x)) if x.first => {
+                pi += 1;
+                ti = next_character(t, ti);
+                continue;
+            }
+            (Some(Tok::Char(c)), Some(x)) => *c == x.ch,
             _ => false,
         };
         if step {
@@ -223,9 +241,9 @@ fn match_from(p: &[Tok], t: &[char], whole: bool) -> Option<usize> {
         }
         match star {
             Some((sp, st)) if st < t.len() => {
-                star = Some((sp, st + 1));
+                ti = next_character(t, st);
+                star = Some((sp, ti));
                 pi = sp + 1;
-                ti = st + 1;
             }
             _ => return None,
         }
@@ -236,11 +254,12 @@ fn match_from(p: &[Tok], t: &[char], whole: bool) -> Option<usize> {
 /// the wildcard pattern matches, case-insensitively.
 pub(crate) fn wildcard_find(pattern: &str, text: &str, start: usize) -> Option<usize> {
     let p = tokenize(pattern);
-    let t = lower_chars(text);
     if p.is_empty() {
-        return if start <= t.len() { Some(start) } else { None };
+        return (start <= text.chars().count()).then_some(start);
     }
-    (start..t.len()).find(|&i| t.get(i..).is_some_and(|rest| match_from(&p, rest, false).is_some()))
+    let t = lower_chars(text);
+    let starts = t.iter().enumerate().filter_map(|(i, c)| c.first.then_some(i));
+    starts.enumerate().skip(start).find_map(|(pos, i)| match_from(&p, &t[i..], false).map(|_| pos))
 }
 
 /// Exact-or-wildcard equality used by MATCH/VLOOKUP/XLOOKUP exact modes: text with wildcards
@@ -314,5 +333,22 @@ mod tests {
         assert_eq!(wildcard_find("z", "abcd", 0), None);
         assert!(has_wildcards("a*"));
         assert!(!has_wildcards("abc"));
+    }
+
+    #[test]
+    fn search_and_wildcards_count_original_characters() {
+        // Lowercasing the initial letter of İzmir expands it to two code points.
+        assert_eq!(wildcard_find("r", "İzmir", 0), Some(4));
+        assert_eq!(wildcard_find("r", "İzmir", 4), Some(4));
+        assert_eq!(wildcard_find("z", "İzmir", 2), None);
+        assert!(wildcard_match("?zmir", "İzmir"));
+        assert!(wildcard_match("?????", "İzmir"));
+        assert!(!wildcard_match("??zmir", "İzmir"));
+        assert!(wildcard_match("İ?~*", "İ南*"));
+        assert!(wildcard_match("i\u{307}zmir", "İzmir"));
+        assert!(wildcard_match("*?mir", "İzmir"));
+        assert!(wildcard_match("*zmir", "İzmir"));
+        assert!(!wildcard_match("i?", "İ"));
+        assert_eq!(wildcard_find("İ", "İİ", 1), Some(1));
     }
 }

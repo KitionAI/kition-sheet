@@ -1108,6 +1108,15 @@ mod tests {
     }
 
     #[test]
+    fn search_offsets_follow_the_original_text() {
+        close(ev("SEARCH", vec![t("r"), t("İzmir")]), 5.0);
+        close(ev("SEARCH", vec![t("z"), t("İzmir"), n(2.0)]), 2.0);
+        is_err(ev("SEARCH", vec![t("z"), t("İzmir"), n(3.0)]), CellError::Value);
+        close(ev("SEARCHB", vec![t("x"), t("İx")]), 3.0);
+        close(ev("SEARCH", vec![t("?r"), t("İzmir")]), 4.0);
+    }
+
+    #[test]
     fn codes() {
         is_text(ev("CHAR", vec![n(65.0)]), "A");
         is_text(ev("CHAR", vec![n(128.0)]), "€");
