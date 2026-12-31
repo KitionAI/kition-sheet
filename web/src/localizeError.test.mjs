@@ -68,6 +68,7 @@ test('a refused paste of cut cells says what to do in both languages', () => {
       "The formula in 'My Data'!B1 can't be read, so it can't be moved. Correct it, or move the other cells alone.",
       "'My Data'!B1 的公式无法识别，因此不能移动。请改正公式，或只移动其他单元格。",
     ],
+    ['The cut cells have changed since they were cut. Cut them again.', '剪切的单元格在剪切之后有改动。请重新剪切。'],
     [
       "The sheet these cells came from has another name or place now, was deleted, or can't be told from the others. Cut or copy the cells again.",
       '这些单元格所在的工作表已改名、换了位置、被删除，或无法与其他工作表区分。请重新剪切或复制。',

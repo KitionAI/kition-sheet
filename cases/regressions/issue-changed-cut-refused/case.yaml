@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-changed-cut-refused
+feature: sheet.edit.clipboard
+intent: >-
+  Cut cells are pasted while they hold what was cut. Once a value, a formula, a link, a note, a picture or merged cells
+  are entered in one of them, or anywhere in the whole rows or columns that were cut, the paste is refused, nothing
+  changes, and the message asks to cut them again; it asks to reserve no more than the cell it names. Other results of
+  formulas and other formats are no such change, and with the entry undone the same cut is pasted. A cut picture that
+  another one or nothing took the place of moves as its cell is in a plain paste, and in no other.
+layer: gate
+dimension: data-safety
+source: { kind: synthetic, from: crates/engine/engine/tests/cross_sheet_cut.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: cross_sheet_cut, filter: changed_cut }
+  - cargo-test: { package: kition-sheet-engine, filter: a_merged_area_past_the_last_value_is_neither_lost_nor_put_over_a_value }
+  - cargo-test: { package: kition-sheet-kit, filter: clipboard_marks_end }
+expected:
+  - { actual: out:exit, compare: exit, value: 0 }
+timeout_s: 60
+since: "2026-12-30"

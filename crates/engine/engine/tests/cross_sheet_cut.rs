@@ -1,4 +1,5 @@
 use kition_sheet_core::{CellRef, Value};
+use kition_sheet_engine::cmd::edit::paste_areas;
 use kition_sheet_engine::io::{open_bytes, save_bytes};
 use kition_sheet_engine::{DocState, Session};
 use kition_sheet_model::{Cell, Formula, Workbook};
@@ -518,5 +519,197 @@ fn a_whole_row_brings_no_merged_area_over_a_value_that_the_paste_leaves() {
         let left = if take == "edit.copy" { Value::Empty } else { Value::Number(900.0) };
         assert_eq!((value(&s, "Sheet2", at), value(&s, "Sheet2", "B5")), (Value::Number(1.0), left), "{take}");
         assert_eq!(s.doc().unwrap().wb.active().unwrap().merges.len(), 1, "{take}");
+    }
+}
+
+const CHANGED: &str = "The cut cells have changed since they were cut. Cut them again.";
+
+/// The paste is refused because the cut cells are not what was cut any more, and nothing changes.
+fn changed(s: &mut Session, params: Json) {
+    let before = s.doc().unwrap().wb.clone();
+    let error = s.execute("edit.pasteSpecial", params.clone()).unwrap_err().to_string();
+    assert_eq!(error, CHANGED, "{params}");
+    assert_eq!(*s.doc().unwrap().wb, *before, "{params} changed the workbook");
+}
+
+/// Whatever was entered in the cut cells since, no paste moves them, and once it is undone the same cut is pasted.
+#[test]
+fn a_changed_cut_is_refused_whatever_was_entered() {
+    let set_to = |cell: &str, input: &str| ("cell.set", json!({"cell": cell, "input": input}));
+    let changes = [
+        ("A1:C1", set_to("A1", "2")),
+        ("A1:C1", set_to("B1", "=A1+2")),
+        ("A1:C1", set_to("C1", "5")),
+        ("A1:C1", ("edit.clearContents", json!({"range": "A1"}))),
+        ("A1:C1", ("comment.addNote", json!({"cell": "C1", "body": "Check"}))),
+        ("A1:C1", ("link.insert", json!({"cell": "A1", "target": "https://example.com"}))),
+        ("A1:C1", ("cell.merge", json!({"range": "C1:C2"}))),
+        ("A1:C1", ("image.insert", json!({"placement": "cell", "at": "C1", "base64": PNG, "altText": "Dot"}))),
+        // Of whole rows and columns all counts, past the last value too.
+        ("1:1", set_to("H1", "5")),
+        ("1:1", ("cell.merge", json!({"range": "H1:I1"}))),
+        ("A:A", set_to("A90", "5")),
+        ("A:A", ("comment.addNote", json!({"cell": "A90", "body": "Check"}))),
+    ];
+    for (range, (command, params)) in changes {
+        let mut s = workbook();
+        for (cell, input) in [("A1", "1"), ("B1", "=A1+1"), ("D5", "900")] {
+            set(&mut s, cell, input);
+        }
+        run(&mut s, "edit.cut", json!({"range": range}));
+        run(&mut s, command, params.clone());
+        let at = if range == "A:A" { "F1" } else { "A7" };
+        for more in [json!({}), json!({"skipBlanks": true}), json!({"operation": "add"}), json!({"transpose": true})] {
+            let mut paste = json!({"at": at, "what": "all"});
+            paste.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            changed(&mut s, paste);
+        }
+        run(&mut s, "edit.undo", json!({}));
+        run(&mut s, "edit.paste", json!({"at": at}));
+        let cells = ["A1", at, "D5"].map(|cell| value(&s, "Sheet1", cell));
+        assert_eq!(cells, [Value::Empty, Value::Number(1.0), Value::Number(900.0)], "{range}: {command} {params}, undone");
+    }
+}
+
+/// What the cut cells show and how they look is not entered in them: the cut stays good.
+#[test]
+fn no_changed_cut_is_one_with_other_results_or_formats() {
+    let mut s = workbook();
+    for (cell, input) in [("A2", "5"), ("C2", "=F9*2"), ("B4", "9"), ("F9", "1")] {
+        set(&mut s, cell, input);
+    }
+    run(&mut s, "edit.cut", json!({"range": "A2:C2"}));
+    set(&mut s, "F9", "4");
+    // Its second result comes to stand in B2, a blank of the cut cells.
+    set(&mut s, "B1", "=SEQUENCE(2)");
+    run(&mut s, "format.set", json!({"range": "A2:B2", "style": {"font": {"bold": true}}}));
+    run(&mut s, "edit.pasteSpecial", json!({"at": "A4", "what": "all", "skipBlanks": true}));
+    assert_eq!(["A2", "B2", "C2"].map(|cell| value(&s, "Sheet1", cell)), [Value::Empty, Value::Number(2.0), Value::Empty]);
+    assert_eq!(["A4", "B4", "C4"].map(|cell| value(&s, "Sheet1", cell)), [5.0, 9.0, 8.0].map(Value::Number));
+    assert_eq!(formula(&s, "Sheet1", "C4"), "F9*2");
+}
+
+/// Every cut cell is looked at, however many there are.
+#[test]
+fn a_changed_cut_of_many_cells_is_refused() {
+    let mut s = workbook();
+    let rows = 25_000;
+    run(&mut s, "range.setValues", json!({"range": "A1", "values": (1..=rows).map(|n| json!([n])).collect::<Vec<_>>()}));
+    run(&mut s, "edit.cut", json!({"range": format!("A1:A{rows}")}));
+    set(&mut s, &format!("A{rows}"), "7");
+    changed(&mut s, json!({"at": "C1", "what": "all"}));
+}
+
+/// Moved as they are by now, the cells would take the place of other values, or a formula would read those. Each of
+/// them stays as it is.
+#[test]
+fn a_changed_cut_leaves_what_it_would_have_reached() {
+    let sheet = |cells: &[(&str, &str)]| {
+        let mut s = workbook();
+        for (cell, input) in cells {
+            set(&mut s, cell, input);
+        }
+        s
+    };
+    let skip = json!({"at": "A4", "what": "all", "skipBlanks": true});
+    // D1 would read the value at C4.
+    let mut s = sheet(&[("A1", "1"), ("B1", "=SEQUENCE(1,2)"), ("D1", "=SUM(A1:C1)"), ("C4", "900")]);
+    for range in ["A1:B1", "A4:B4", "D1"] {
+        run(&mut s, "cell.lock", json!({"range": range, "locked": false}));
+    }
+    run(&mut s, "sheet.protect", json!({}));
+    run(&mut s, "edit.cut", json!({"range": "A1:C1"}));
+    run(&mut s, "edit.clearContents", json!({"range": "B1"}));
+    changed(&mut s, skip.clone());
+    assert_eq!((formula(&s, "Sheet1", "D1"), value(&s, "Sheet1", "D1")), ("SUM(A1:C1)".into(), Value::Number(1.0)));
+
+    // The value at D4 lies past where the cut cells of a row go.
+    let mut s = sheet(&[("A1", "1"), ("B1", "2")]);
+    run(&mut s, "edit.cut", json!({"range": "1:1"}));
+    set(&mut s, "C1", "5");
+    set(&mut s, "D4", "900");
+    run(&mut s, "select.set", json!({"range": "A4:I4"}));
+    changed(&mut s, json!({"what": "all"}));
+    // D2 would read the value at B4, with the row turned, and with its blanks skipped.
+    let mut s = sheet(&[("A1", "1"), ("B4", "900"), ("D2", "=B1+1")]);
+    run(&mut s, "edit.cut", json!({"range": "1:1"}));
+    set(&mut s, "B1", "5");
+    changed(&mut s, json!({"at": "A4", "what": "all", "transpose": true}));
+    assert_eq!((formula(&s, "Sheet1", "D2"), value(&s, "Sheet1", "D2")), ("B1+1".into(), Value::Number(6.0)));
+    let mut s = sheet(&[("A1", "1"), ("B4", "900"), ("D2", "=SUM(B1:C1)")]);
+    run(&mut s, "edit.cut", json!({"range": "1:1"}));
+    set(&mut s, "C1", "5");
+    changed(&mut s, skip);
+    assert_eq!((formula(&s, "Sheet1", "D2"), value(&s, "Sheet1", "D2")), ("SUM(B1:C1)".into(), Value::Number(5.0)));
+}
+
+/// A cut picture that gave way to another one or to nothing goes as its cell is by now, in a plain paste. With blanks
+/// skipped, an operation or the block turned, the cut is refused, and so it is wherever a value took its place.
+#[test]
+fn a_changed_cut_picture_moves_in_a_plain_paste_alone() {
+    let picture = |s: &mut Session, name: &str| {
+        run(s, "image.insert", json!({"placement": "cell", "at": "B1", "base64": PNG, "altText": name}));
+    };
+    let cut = |locked: bool| {
+        let mut s = workbook();
+        for (cell, input) in [("A1", "1"), ("B4", "900"), ("D1", "=B1+1")] {
+            set(&mut s, cell, input);
+        }
+        picture(&mut s, "Dot");
+        if locked {
+            for range in ["A1:B1", "A4", "D1"] {
+                run(&mut s, "cell.lock", json!({"range": range, "locked": false}));
+            }
+            run(&mut s, "sheet.protect", json!({}));
+        }
+        run(&mut s, "edit.cut", json!({"range": "A1:B1"}));
+        s
+    };
+    let others = [json!({"skipBlanks": true}), json!({"operation": "add"}), json!({"transpose": true})];
+    let others = others.map(|mut more| {
+        more["at"] = json!("A4");
+        more
+    });
+    // Taken out. Moved with its blank left behind, D1 would read the 900.
+    for locked in [false, true] {
+        let mut s = cut(locked);
+        run(&mut s, "edit.clearContents", json!({"range": "B1"}));
+        for params in &others {
+            changed(&mut s, params.clone());
+            let asked = paste_areas(&s, s.clipboard.as_ref(), params, false).unwrap();
+            assert_eq!(asked.iter().map(|(sheet, area)| (*sheet, area.a1())).collect::<Vec<_>>(), [(0, "A4".to_string())], "{params}");
+        }
+        assert_eq!((formula(&s, "Sheet1", "D1"), value(&s, "Sheet1", "D1")), ("B1+1".into(), Value::Number(1.0)));
+        assert_eq!(value(&s, "Sheet1", "B4"), Value::Number(900.0));
+        if locked {
+            assert!(s.execute("edit.paste", json!({"at": "A4"})).is_err(), "B4 is locked");
+            assert_eq!(value(&s, "Sheet1", "B4"), Value::Number(900.0));
+            continue;
+        }
+        run(&mut s, "edit.paste", json!({"at": "A4"}));
+        assert_eq!(["A1", "A4", "B4"].map(|cell| value(&s, "Sheet1", cell)), [Value::Empty, Value::Number(1.0), Value::Empty]);
+        assert_eq!((formula(&s, "Sheet1", "D1"), value(&s, "Sheet1", "D1")), ("B4+1".into(), Value::Number(1.0)));
+    }
+    // Replaced by another one.
+    let mut s = cut(false);
+    picture(&mut s, "Ring");
+    for params in &others {
+        changed(&mut s, params.clone());
+    }
+    run(&mut s, "edit.pasteSpecial", json!({"at": "A4", "what": "all"}));
+    let pictures = &s.doc().unwrap().wb.active().unwrap().cell_pictures;
+    let named: Vec<_> = pictures.iter().map(|(at, picture)| (at.a1(), picture.alt.clone())).collect();
+    assert_eq!(named, [("B4".to_string(), "Ring".to_string())]);
+    // Replaced by a value, also by the error that a formula reads from a picture.
+    for entered in ["#VALUE!", "5", "=1+1"] {
+        let mut s = cut(false);
+        run(&mut s, "edit.clearContents", json!({"range": "B4"}));
+        set(&mut s, "B1", entered);
+        for params in others.iter().cloned().chain([json!({"at": "A4"})]) {
+            changed(&mut s, params);
+        }
+        let input = |cell: &str| s.doc().unwrap().wb.active().unwrap().input_text(CellRef::parse(cell).unwrap());
+        assert_eq!(["A1", "B1", "A4", "B4"].map(input), ["1", entered, "", ""]);
+        assert_eq!(formula(&s, "Sheet1", "D1"), "B1+1");
     }
 }

@@ -1788,6 +1788,7 @@ export const PHRASES: Record<string, Record<string, string>> = {
     "The cells can't be moved past the edge of the sheet.": '不能将单元格移出工作表的边界。',
     "The consolidated data doesn't fit below and right of the destination.": '合并计算的数据超出了目标位置右下方的范围。',
     'The copied sheet no longer exists.': '复制的工作表已不存在。',
+    'The cut cells have changed since they were cut. Cut them again.': '剪切的单元格在剪切之后有改动。请重新剪切。',
     "The sheet these cells came from has another name or place now, was deleted, or can't be told from the others. Cut or copy the cells again.": '这些单元格所在的工作表已改名、换了位置、被删除，或无法与其他工作表区分。请重新剪切或复制。',
     "The extract range can't overlap the list range.": '复制到的区域不能与列表区域重叠。',
     'The file is empty.': '文件是空的。',

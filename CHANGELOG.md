@@ -25,6 +25,12 @@
 - Within a workbook, cut cells are moved, and `link: true` writes links to cells that were cut or copied, only while the
   sheet they came from is there under the same name and in the same place. Otherwise the paste is refused, nothing changes,
   and the message asks to cut or copy the cells again.
+- Within a workbook, cut cells are moved only while they hold what was cut. When a value, a formula, a link, a note or
+  merged cells in one of them changed since, or a picture came to one, the paste is refused, nothing changes, and the
+  message asks to cut them again. Of whole rows and columns that were cut every cell counts. Other results of formulas and
+  other formats are no such change. A cut picture that another one or nothing took the place of moves as its cell is by
+  then; with blanks skipped, an `operation` or `transpose` that counts as a change too. With `link: true` nothing is
+  moved, and the links are written whatever changed.
 - Moving cut cells within a workbook is refused, naming the cell, when what it holds would go nowhere: a value that the
   `operation` can't combine with the text or the picture that is there, or a formula that can't be read, which a file can
   bring. A text that is moved keeps the formats of its parts.
