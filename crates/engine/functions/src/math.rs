@@ -7,7 +7,8 @@ use kition_sheet_core::{Array, CellError, Value, round15, sum_numbers};
 
 use crate::criteria::Criterion;
 use crate::util::{
-    A, MAX_CELLS, R, S, array_val, as_array, check_size, has, num, num_val, numbers, opt_num, round_half_away, text, text_val, to_sig_digits,
+    A, MAX_CELLS, R, S, array_val, as_array, check_size, has, left_out, num, num_val, numbers, opt_num, round_half_away, text, text_val,
+    to_sig_digits,
 };
 use crate::{Arg, Ctx, FnSpec, VAR};
 
@@ -91,7 +92,11 @@ fn sumsq(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
 }
 
 fn product(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    let v = numbers(a)?;
+    // An argument left out multiplies nothing.
+    let mut v = Vec::new();
+    for one in a.iter().filter(|one| !left_out(one)) {
+        v.extend(numbers(std::slice::from_ref(one))?);
+    }
     if v.is_empty() {
         return Ok(Value::Number(0.0));
     }
@@ -99,6 +104,9 @@ fn product(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
 }
 
 fn sumproduct(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
+    if let Some(Value::Error(e)) = a.iter().map(|x| &x.value).find(|v| v.is_error()) {
+        return Err(*e);
+    }
     let arrays: Vec<_> = a.iter().map(|x| as_array(&x.value)).collect();
     let Some(first) = arrays.first() else { return Err(CellError::Value) };
     let (rows, cols) = (first.rows, first.cols);
@@ -421,10 +429,7 @@ fn fact(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
 }
 fn factdouble(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let n = num(a, 0)?.trunc();
-    if n < -1.0 {
-        return Err(CellError::Num);
-    }
-    if n > 300.0 {
+    if !(-1.0..=300.0).contains(&n) {
         return Err(CellError::Num);
     }
     let mut f = 1.0f64;
@@ -516,7 +521,11 @@ fn gcd(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     num_val(v.iter().fold(0u64, |acc, &x| gcd2(acc, x)) as f64)
 }
 fn lcm(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    let v = integer_args(a)?;
+    let mut v = integer_args(a)?;
+    // An argument left out is 0.
+    if a.iter().any(left_out) {
+        v.push(0);
+    }
     let mut acc = 1f64;
     for &x in &v {
         if x == 0 {

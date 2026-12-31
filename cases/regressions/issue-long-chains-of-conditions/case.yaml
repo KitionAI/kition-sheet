@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-long-chains-of-conditions
+feature: sheet.formulas.references
+intent: >-
+  Formulas with many conditions in IFS and SWITCH, each reading the one above, are worked out
+  however long the chain is.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: crates/engine/calc/tests/recalculation.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-calc
+      test: recalculation
+      filter: many_conditions_in_a_chain_of_formulas_are_worked_out
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-31"

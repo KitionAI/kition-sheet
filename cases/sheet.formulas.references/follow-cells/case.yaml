@@ -1,0 +1,23 @@
+format: 1
+id: sheet.formulas.references/follow-cells
+feature: sheet.formulas.references
+intent: >-
+  Every kind of reference (a cell, a range, whole rows and columns, on this sheet and on another,
+  with every place of the dollar signs) goes where its cells go when rows, columns and cells are
+  inserted, deleted and moved, and moves what is not fixed when a formula is copied or filled.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/references_follow_cells.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: references_follow_cells
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-31"

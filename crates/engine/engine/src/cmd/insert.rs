@@ -3188,7 +3188,7 @@ const ICON_SETS: &[&str] = &[
 
 /// Refuses a rule's formula with a wrong argument count, which Excel cannot open.
 fn check_cf_arguments(formula: &str) -> Result<()> {
-    match kition_sheet_formula::parse(formula).ok().and_then(|e| kition_sheet_calc::argument_count_error(&e)) {
+    match kition_sheet_formula::parse(formula).ok().and_then(|e| kition_sheet_calc::argument_error(&e)) {
         Some(reason) => Err(bad("conditionalFormat.apply", reason)),
         None => Ok(()),
     }

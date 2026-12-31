@@ -1,0 +1,30 @@
+format: 1
+id: regressions/issue-function-results-by-argument
+feature: sheet.formulas.results
+intent: >-
+  What a function answers for an argument that is left out, blank, text, TRUE or past its end: a
+  list of constants where cells are wanted (COUNTIF, SUMIF, RANK, SUBTOTAL) is not taken, a
+  payment left out keeps its period in NPV, criteria with a label alone are #VALUE!, a
+  depreciation is never negative, text in a comparison is ordered by its letters before its
+  hyphens, 12:30.5 is 12 minutes 30.5 seconds, full-width digits are numbers, a
+  blank cell that MAP or REDUCE gives on is no argument left out, ISFORMULA answers for each cell
+  of a range, GROUPBY and PIVOTBY give subtotals, shares of a total and groups sorted within
+  groups, a blank that XLOOKUP looks for is a blank cell, a LAMBDA with more or fewer parameters
+  than values is #VALUE!, and INDIRECT with FALSE reads R1C1 style alone.
+layer: gate
+dimension: fidelity
+source:
+  kind: synthetic
+  from: crates/engine/calc/tests/data
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-calc
+      test: function_tables
+      filter: every_formula_of_the_tables_gives_its_result
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-31"

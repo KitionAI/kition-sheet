@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-redo-after-deleted-lines
+feature: sheet.formulas.references
+intent: >-
+  What was typed into an inserted row or column comes back when the edits are undone and redone,
+  also where other rows and columns were deleted before.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/redo_after_deleted_lines.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: redo_after_deleted_lines
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-31"

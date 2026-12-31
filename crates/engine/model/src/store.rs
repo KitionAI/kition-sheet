@@ -116,6 +116,27 @@ impl CellStore {
         }
         Some(RangeRef::new(CellRef::new(r0, c0), CellRef::new(r1, c1)))
     }
+    /// The last row of `r` that has a value or a formula in it.
+    pub fn last_row_in(&self, r: RangeRef) -> Option<u32> {
+        let has = |cell: &Cell| !cell.value.is_empty() || cell.formula.is_some();
+        let bands = self.bands.range(r.start.row / BAND..=r.end.row / BAND).rev();
+        bands
+            .flat_map(|(_, band)| band.rows.range(r.start.row..=r.end.row).rev())
+            .find(|(_, cols)| cols.range(r.start.col..=r.end.col).any(|(_, cell)| has(cell)))
+            .map(|(row, _)| *row)
+    }
+    /// The last column of `r` that has a value or a formula in it.
+    pub fn last_col_in(&self, r: RangeRef) -> Option<u32> {
+        let has = |cell: &Cell| !cell.value.is_empty() || cell.formula.is_some();
+        let rows = self.bands.range(r.start.row / BAND..=r.end.row / BAND).flat_map(|(_, band)| band.rows.range(r.start.row..=r.end.row));
+        rows.fold(None, |last: Option<u32>, (_, cols)| {
+            let from = last.map_or(r.start.col, |last| last + 1);
+            if from > r.end.col {
+                return last;
+            }
+            cols.range(from..=r.end.col).rev().find(|(_, cell)| has(cell)).map(|(col, _)| *col).or(last)
+        })
+    }
     /// Last stored row in column `col` at or above `below_or_at` (for Ctrl+arrow navigation).
     pub fn has(&self, c: CellRef) -> bool {
         self.get(c).is_some_and(|cell| !cell.value.is_empty() || cell.formula.is_some())

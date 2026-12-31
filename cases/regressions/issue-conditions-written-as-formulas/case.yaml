@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-conditions-written-as-formulas
+feature: sheet.formulas.references
+intent: >-
+  A database function whose condition is a formula about the first record is calculated again when
+  a cell of any record changes.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: crates/engine/calc/tests/recalculation.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-calc
+      test: recalculation
+      filter: a_condition_written_as_a_formula_follows_every_record
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-31"

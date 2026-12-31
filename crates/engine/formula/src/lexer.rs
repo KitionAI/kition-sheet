@@ -179,6 +179,25 @@ pub fn tokenize_locale(src: &str, locale: crate::FormulaLocale) -> Result<Vec<To
                 i = j;
             }
             c if c.is_ascii_digit() || (c == locale.decimal_separator() && ch(i + 1).is_some_and(|d| d.is_ascii_digit())) => {
+                // The name of a sheet may begin with a digit: `1月!A1`, `2026!A1`, `1月:3月!A1`.
+                let word_end = |from: usize| (from..).find(|k| !ch(*k).is_some_and(is_word_char)).unwrap_or(from);
+                let text = |from: usize, to: usize| -> String { chars.get(from..to).map(|s| s.iter().map(|c| c.1).collect()).unwrap_or_default() };
+                let end = word_end(i);
+                let last = if ch(end) == Some(':') { word_end(end + 1) } else { end };
+                let of_a_sheet = out.last().is_some_and(|t: &Token| t.end == start && matches!(t.tok, Tok::Sheet(..)));
+                if ch(last) == Some('!') && !of_a_sheet && last != end + 1 && (last == end || !text(i, end).bytes().all(|b| b.is_ascii_digit())) {
+                    // `2019-01!A1` is no difference: the name of a sheet with `-` stands in quotation marks.
+                    if let [.., Token { tok: Tok::Number(_), end: number, .. }, Token { tok: Tok::Op("-"), start: minus, end: after }] =
+                        out.as_slice()
+                        && number == minus
+                        && *after == start
+                    {
+                        return Err(LexError { msg: "a sheet name with `-` needs quotation marks".into(), pos: start });
+                    }
+                    push(&mut out, Tok::Sheet(text(i, end), (last > end).then(|| text(end + 1, last))), last + 1);
+                    i = last + 1;
+                    continue;
+                }
                 // Number, unless it is a row range like 1:3 (handled by parser via Word) — numbers
                 // followed by ':' and digits are row refs: lex as Word.
                 let mut j = i;
@@ -296,7 +315,11 @@ pub fn tokenize_locale(src: &str, locale: crate::FormulaLocale) -> Result<Vec<To
                     while ch(k).is_some_and(|c| is_word_char(c) && !(array_depth > 0 && c == locale.array_column_separator())) {
                         k += 1;
                     }
-                    k > j + 1 && ch(k) == Some('!')
+                    let to: String = chars.get(j + 1..k).map(|s| s.iter().map(|c| c.1).collect()).unwrap_or_default();
+                    // In Sheet1!A1:Sheet1!A3 and A1:Sheet1!A3 the word before the colon is a cell.
+                    let cell = |w: &str| kition_sheet_core::CellRef::parse(w).is_some();
+                    let of_a_sheet = out.last().is_some_and(|t: &Token| t.end == start && matches!(t.tok, Tok::Sheet(..)));
+                    !to.is_empty() && ch(k) == Some('!') && !of_a_sheet && !w.contains('$') && (!cell(&w) || cell(&to))
                 } {
                     let mut k = j + 1;
                     while ch(k).is_some_and(|c| is_word_char(c) && !(array_depth > 0 && c == locale.array_column_separator())) {

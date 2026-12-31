@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+- An ordinary formula of an Excel workbook that reads a range where one value is wanted, such as `=$A$1:$A$3*2` or
+  `=IF(A:A>1,…)`, takes the cell of its own row or column, now also after an edit. It is shown with `@` before the range
+  and saved as the ordinary formula it was.
+- The cells of a circular reference show 0, and a formula that only reads them is calculated with that 0. Error Checking
+  and the workbook check list the cells of the circle alone.
+- A formula with a list of constants where cells are wanted, as in `=COUNTIF({1,2},1)` or `=RANK(1,{1,2})`, is not taken
+  when it is entered, and the message says so.
+- `=Sheet1!A1:Sheet1!B2` is a range, and a sheet whose name begins with a digit needs no quotes: `=1月!A1`.
+- Full-width digits and signs (`１２％`) are read as numbers, and a time may be written `0:90` or, with minutes, seconds and
+  tenths, `12:30.5`.
+- An argument left out between its commas counts as 0, as in `=AVERAGE(1,,3)` or `=NPV(8%,,2000,3000)`.
+- Text is sorted and compared by its letters before its hyphens and apostrophes.
+- Results of depreciation, bond, database and lookup functions with unusual arguments follow their documentation: one left
+  out, blank, text, TRUE, or at the end of what it may be.
+- GROUPBY and PIVOTBY give subtotals (`total_depth` 2 and more), sort groups within groups and by a column of values,
+  and refuse an argument past its end. A function of two parameters gives shares, as in
+  `=GROUPBY(A2:A9,B2:B9,LAMBDA(x,y,SUM(x)/SUM(y)))`; `relative_to` of PIVOTBY says of what: a column, a row or everything.
+- XLOOKUP and XMATCH with a blank to look for, or none, find the first blank cell.
+- `=INDIRECT("C8",FALSE)` is column 8 and `=INDIRECT("R3",FALSE)` row 3: with FALSE a text is read in R1C1 style alone.
+- `=ISFORMULA(A1:A10)` answers for each cell, so `=SUMPRODUCT(--ISFORMULA(A1:A10))` counts the formulas of a range.
+- `=A:A*2`, `=SORT(A:A)` and other formulas over a whole column follow an array in it that gets shorter.
+- Merging cells under an array shows `#SPILL!` at once, and taking the merge apart lays the array out again.
+- REGEXTEST, REGEXEXTRACT, REGEXREPLACE, ENCODEURL, NETWORKDAYS.INTL and WORKDAY.INTL are saved to `.xlsx` under the names
+  Excel knows them by.
+- Undo and redo bring back what was typed into an inserted row or column, also after other rows or columns were deleted.
+
 - A paste that skips blanks, or gives formats alone, and brings merged cells that do not overlap each other is refused where
   they would newly hide a value or a formula that the paste leaves in its cell. The message names the merged cells and that
   cell, and asks for another destination.

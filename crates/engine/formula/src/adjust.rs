@@ -34,11 +34,31 @@ fn shift_line(v: u32, abs: bool, d: i64, max: u32) -> Option<u32> {
 fn shift_ref(r: &Reference, dr: i64, dc: i64) -> Option<Reference> {
     let kind = match &r.kind {
         RefKind::Cell(a) => RefKind::Cell(shift_anchor(a, dr, dc)?),
-        RefKind::Range(a, b) => RefKind::Range(shift_anchor(a, dr, dc)?, shift_anchor(b, dr, dc)?),
-        RefKind::Rows(r0, a0, r1, a1) => RefKind::Rows(shift_line(*r0, *a0, dr, MAX_ROWS)?, *a0, shift_line(*r1, *a1, dr, MAX_ROWS)?, *a1),
-        RefKind::Cols(c0, a0, c1, a1) => RefKind::Cols(shift_line(*c0, *a0, dc, MAX_COLS)?, *a0, shift_line(*c1, *a1, dc, MAX_COLS)?, *a1),
+        RefKind::Range(a, b) => {
+            let (a, b) = (shift_anchor(a, dr, dc)?, shift_anchor(b, dr, dc)?);
+            let ((r0, r0_abs), (r1, r1_abs)) = in_order((a.row, a.row_abs), (b.row, b.row_abs));
+            let ((c0, c0_abs), (c1, c1_abs)) = in_order((a.col, a.col_abs), (b.col, b.col_abs));
+            RefKind::Range(
+                Anchor { row: r0, row_abs: r0_abs, col: c0, col_abs: c0_abs },
+                Anchor { row: r1, row_abs: r1_abs, col: c1, col_abs: c1_abs },
+            )
+        }
+        RefKind::Rows(r0, a0, r1, a1) => {
+            let ((r0, a0), (r1, a1)) = in_order((shift_line(*r0, *a0, dr, MAX_ROWS)?, *a0), (shift_line(*r1, *a1, dr, MAX_ROWS)?, *a1));
+            RefKind::Rows(r0, a0, r1, a1)
+        }
+        RefKind::Cols(c0, a0, c1, a1) => {
+            let ((c0, a0), (c1, a1)) = in_order((shift_line(*c0, *a0, dc, MAX_COLS)?, *a0), (shift_line(*c1, *a1, dc, MAX_COLS)?, *a1));
+            RefKind::Cols(c0, a0, c1, a1)
+        }
     };
     Some(Reference { sheet: r.sheet.clone(), kind })
+}
+
+/// The first line of a range and the last, each with its `$`: one that is fixed and one that is not may
+/// pass each other (`A$2:A2` copied to the row above is `A1:A$2`).
+fn in_order(a: (u32, bool), b: (u32, bool)) -> ((u32, bool), (u32, bool)) {
+    if a.0 > b.0 { (b, a) } else { (a, b) }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

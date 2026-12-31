@@ -1,0 +1,28 @@
+format: 1
+id: regressions/issue-range-between-cells-of-a-sheet
+feature: sheet.formulas.references
+intent: >-
+  Sheet1!A1:Sheet1!B2 is the range Sheet1!A1:B2 and no span of sheets, a sheet whose name begins
+  with a digit (1月!A1) is read without quotes, and a range copied so that its corners change
+  places is written with its first corner first.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: crates/engine/formula/tests/print_and_parse.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-formula
+      test: print_and_parse
+      filter: a_colon_between_cells_of_a_sheet_is_a_range
+  - cargo-test:
+      package: kition-sheet-engine
+      test: references_follow_cells
+      filter: copied_and_filled_formulas_move_what_is_not_fixed
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-31"

@@ -1,0 +1,28 @@
+format: 1
+id: sheet.formulas.results/language-tables
+feature: sheet.formulas.results
+intent: >-
+  4,190 formulas for what is around the functions: the order of operators, text, dates, times,
+  percentages and full-width digits read as numbers, the order of numbers, text and TRUE in a
+  comparison, 15 digits, errors, every kind of reference, arrays, and blank cells. A formula
+  printed and read again is the same formula, and no text, however broken, stops the parser.
+layer: gate
+dimension: fidelity
+source:
+  kind: synthetic
+  from: crates/engine/calc/tests/data/language
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-calc
+      test: function_tables
+      filter: every_formula_of_the_tables_gives_its_result
+  - cargo-test:
+      package: kition-sheet-formula
+      test: print_and_parse
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-31"

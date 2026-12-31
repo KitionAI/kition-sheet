@@ -43,7 +43,7 @@ use kition_sheet_core::{Array, CellError, CellRef, RangeRef, Value};
 use kition_sheet_formula::{BinOp, Expr};
 use kition_sheet_model::{CalcMode, Workbook};
 
-use crate::eval::{Area, Ev, Evaluator, Host, precedents};
+use crate::eval::{Area, Ev, Evaluator, Host, Long, is_long, precedents, sheet_extent};
 
 pub type Key = (usize, CellRef);
 
@@ -380,13 +380,114 @@ impl Default for Calc {
 const MAX_NESTED: usize = 200;
 const FORMULA_NESTS: usize = 4;
 
+/// A formula met in a pass and not settled yet: it is being evaluated, waits for one it reads
+/// ([`PassHost::settle`]), or is evaluated and part of a circle whose first formula is not.
+#[derive(Clone, Copy)]
+struct Met {
+    /// Its number among the formulas met.
+    number: u32,
+    /// The least number of an unsettled formula it leads to.
+    low: u32,
+    /// Something it reads reads it.
+    again: bool,
+}
+
+/// Arrays by the cells they take, to find those over a cell or a range among many.
+#[derive(Default)]
+struct Places {
+    all: Vec<(Key, RangeRef)>,
+    /// The arrays, by their number in `all`, in each block of cells they reach into.
+    blocks: HashMap<(usize, u32, u32), Vec<usize>>,
+    /// Those that reach into very many.
+    large: Vec<usize>,
+}
+
+impl Places {
+    /// The rows and the columns of a block.
+    const BLOCK: (u32, u32) = (32, 8);
+
+    /// Those that are laid out in a workbook.
+    fn of(wb: &Workbook) -> Places {
+        let mut all = Places::default();
+        for (i, sheet) in wb.sheets.iter().enumerate() {
+            sheet.spill_ranges.iter().for_each(|(at, r)| all.insert((i, *at), *r));
+        }
+        all
+    }
+
+    fn blocks(range: &RangeRef) -> (std::ops::RangeInclusive<u32>, std::ops::RangeInclusive<u32>, usize) {
+        let rows = range.start.row / Self::BLOCK.0..=range.end.row / Self::BLOCK.0;
+        let cols = range.start.col / Self::BLOCK.1..=range.end.col / Self::BLOCK.1;
+        let count = (rows.end() - rows.start() + 1) as usize * (cols.end() - cols.start() + 1) as usize;
+        (rows, cols, count)
+    }
+
+    fn insert(&mut self, k: Key, range: RangeRef) {
+        let number = self.all.len();
+        self.all.push((k, range));
+        let (rows, cols, count) = Self::blocks(&range);
+        if count > 256 {
+            self.large.push(number);
+            return;
+        }
+        for r in rows {
+            for c in cols.clone() {
+                self.blocks.entry((k.0, r, c)).or_default().push(number);
+            }
+        }
+    }
+
+    /// The arrays over a cell of `range`, the first formula by rows first.
+    fn over(&self, sheet: usize, range: RangeRef) -> Vec<(Key, RangeRef)> {
+        if self.all.is_empty() {
+            return Vec::new();
+        }
+        let there = |(k, r): &(Key, RangeRef)| k.0 == sheet && r.intersects(&range);
+        let (rows, cols, count) = Self::blocks(&range);
+        let mut found: Vec<(Key, RangeRef)> = if count > self.all.len() {
+            self.all.iter().filter(|x| there(x)).copied().collect()
+        } else {
+            let near = rows.flat_map(|r| cols.clone().map(move |c| (sheet, r, c))).filter_map(|block| self.blocks.get(&block)).flatten();
+            near.chain(&self.large).filter_map(|i| self.all.get(*i)).filter(|x| there(x)).copied().collect()
+        };
+        found.sort_unstable_by_key(|(k, r)| (*k, r.end));
+        found.dedup();
+        found
+    }
+}
+
+/// What the rounds of a calculation have found out about its arrays ([`Calc::run`]).
+#[derive(Default)]
+struct Found {
+    /// Arrays whose cells are read as the round before left them.
+    loose: HashSet<Key>,
+    /// Which of two arrays that meet goes first where it is not the one that stands first by rows.
+    first: HashSet<(Key, Key)>,
+}
+
+impl Found {
+    /// Whether the array of `a` is laid out where it meets that of `b`.
+    fn goes_first(&self, a: Key, b: Key) -> bool {
+        self.first.contains(&(a, b)) || (a < b && !self.first.contains(&(b, a)))
+    }
+}
+
 struct PassHost<'a> {
     wb: &'a Workbook,
     exprs: &'a HashMap<Key, std::sync::Arc<Expr>>,
+    /// The formulas' references, where they are known.
+    graph: Option<&'a Graph>,
     results: HashMap<Key, Value>,
     pending: HashSet<Key>,
-    /// The formulas being evaluated, and those waiting for one they read ([`PassHost::settle`]).
-    in_progress: HashSet<Key>,
+    /// The formulas met and not settled, by their numbers in `line`.
+    open: HashMap<Key, Met>,
+    line: Vec<Key>,
+    met: u32,
+    /// The least number of an unsettled formula that the one being evaluated has led to.
+    low: u32,
+    /// The formula [`PassHost::settle`] evaluates now, and those that wait for one they read.
+    first: Option<Key>,
+    waits: HashSet<Key>,
     /// A formula met too deep, and what else the ranges being read then hold: the evaluation under
     /// way is given up, and gives no results, until these have their values.
     put_off: Vec<Key>,
@@ -394,42 +495,119 @@ struct PassHost<'a> {
     queued: HashSet<Key>,
     /// New spills found during the pass: anchor → array.
     spills: HashMap<Key, std::sync::Arc<Array>>,
-    /// Used range per sheet: the workbook doesn't change during a pass, and working it out walks
+    /// Where those are.
+    new: Places,
+    /// Where the arrays of this pass's formulas were until now: a cell there is read after its formula.
+    laid: Places,
+    /// Where all arrays were, once that is asked for.
+    every: Option<Places>,
+    found: Option<&'a Found>,
+    /// The formula being evaluated, and those that read what their references do not say.
+    now_at: Key,
+    volatile: Vec<Key>,
+    /// How far each sheet goes: the workbook doesn't change during a pass, and working it out walks
     /// every row, so once per sheet rather than once per range read.
-    used: HashMap<usize, Option<RangeRef>>,
-    rng: &'a mut u64,
+    extents: HashMap<usize, (u32, u32)>,
+    /// The last row and the last column of long references with something in them.
+    last_rows: HashMap<(Area, Option<CellRef>), Option<u32>>,
+    last_cols: HashMap<(Area, Option<CellRef>), Option<u32>>,
+    /// What the random numbers of a calculation come from: a formula evaluated twice in it has the
+    /// same ones.
+    seed: u64,
+    rng: u64,
     now: f64,
-    cycle: bool,
-    cycles: Vec<Key>,
+    /// The formulas in circular references, those that lead to one another together.
+    circles: Vec<Vec<Key>>,
     /// Expressions entered and not left yet (see [`MAX_NESTED`]).
     nested: usize,
     /// Iterative calculation: a formula met again while it is being evaluated reads the value it
-    /// had at the previous iteration instead of failing.
+    /// had at the previous iteration.
     iterate: bool,
 }
 
-/// Whether an array result at `k` can't spill: it is in a table, or its area runs off the sheet,
-/// overlaps merged cells, holds other cells, or another formula's spill (unless that formula is
-/// recalculated in this pass, and so may spill elsewhere now).
-fn spill_blocked(host: &PassHost<'_>, (sheet, anchor): Key, a: &Array) -> bool {
-    let Some(sh) = host.wb.sheet(sheet) else { return false };
+/// The cells an array laid out at `anchor` takes, and whether they are cells of the sheet.
+fn laid_out(anchor: CellRef, a: &Array) -> (RangeRef, bool) {
     let end =
         CellRef::new(anchor.row.saturating_add((a.rows as u32).saturating_sub(1)), anchor.col.saturating_add((a.cols as u32).saturating_sub(1)));
-    let range = RangeRef::new(anchor, end);
-    let own = sh.spill_ranges.get(&anchor);
-    let spilled_over = |c: CellRef| {
-        !own.is_some_and(|o| o.contains(c))
-            && sh.spill_ranges.iter().any(|(o, r)| *o != anchor && r.contains(c) && !host.exprs.contains_key(&(sheet, *o)))
-    };
-    end.row >= kition_sheet_core::MAX_ROWS
-        || end.col >= kition_sheet_core::MAX_COLS
-        || sh.merges.iter().any(|m| m.intersects(&range))
-        || sh.tables.iter().any(|t| t.range.contains(anchor))
-        || sh.cells.iter_range(range).any(|(c, cell)| c != anchor && (!cell.value.is_empty() || cell.formula.is_some()))
-        || sh.spill.range(range.start..=range.end).any(|(c, _)| range.contains(*c) && spilled_over(*c))
+    (RangeRef::new(anchor, end), end.row < kition_sheet_core::MAX_ROWS && end.col < kition_sheet_core::MAX_COLS)
 }
 
-impl PassHost<'_> {
+/// Whether something of the sheet's own stands where an array is to be laid out: other cells, merged
+/// cells, or a table around its formula.
+fn obstructed(sheet: &kition_sheet_model::Sheet, anchor: CellRef, range: RangeRef) -> bool {
+    sheet.merges.iter().any(|m| m.intersects(&range))
+        || sheet.tables.iter().any(|t| t.range.contains(anchor))
+        || sheet.cells.iter_range(range).any(|(c, cell)| c != anchor && (!cell.value.is_empty() || cell.formula.is_some()))
+}
+
+/// Whether an array result at `k` can't spill: its area runs off the sheet, something of the sheet
+/// stands in it, or the array of a formula before it (by rows) does. That of a formula after it gives
+/// way, so where arrays meet depends on where their formulas are, not on which was entered first.
+fn spill_blocked(host: &mut PassHost<'_>, (sheet, anchor): Key, a: &Array) -> bool {
+    let Some(sh) = host.wb.sheet(sheet) else { return false };
+    let (range, fits) = laid_out(anchor, a);
+    if !fits || obstructed(sh, anchor, range) {
+        return true;
+    }
+    let first = |o: CellRef| match host.found {
+        Some(found) => found.goes_first((sheet, o), (sheet, anchor)),
+        None => o < anchor,
+    };
+    if !sh.spill.range(range.start..=range.end).any(|(c, _)| range.contains(*c)) {
+        return false;
+    }
+    let wb = host.wb;
+    let every = host.every.get_or_insert_with(|| Places::of(wb));
+    every.over(sheet, range).into_iter().filter(|(o, _)| o.1 != anchor && first(o.1)).any(|(o, _)| match host.results.contains_key(&o) {
+        true => host.spills.get(&o).is_some_and(|a| laid_out(o.1, a).0.intersects(&range)),
+        false => true,
+    })
+}
+
+/// What a pass over the formulas gives.
+struct Passed {
+    results: HashMap<Key, Value>,
+    spills: HashMap<Key, std::sync::Arc<Array>>,
+    circles: Vec<Vec<Key>>,
+    /// Those that read what their references do not say.
+    volatile: Vec<Key>,
+}
+
+impl<'a> PassHost<'a> {
+    fn new(wb: &'a Workbook, exprs: &'a HashMap<Key, std::sync::Arc<Expr>>, now: f64) -> Self {
+        PassHost {
+            wb,
+            exprs,
+            graph: None,
+            results: HashMap::with_capacity_and_hasher(exprs.len(), Default::default()),
+            pending: HashSet::default(),
+            open: HashMap::default(),
+            line: vec![],
+            met: 0,
+            low: u32::MAX,
+            first: None,
+            waits: HashSet::default(),
+            put_off: vec![],
+            queued: HashSet::default(),
+            spills: HashMap::default(),
+            new: Places::default(),
+            laid: Places::default(),
+            every: None,
+            found: None,
+            now_at: (0, CellRef::default()),
+            volatile: vec![],
+            extents: HashMap::default(),
+            last_rows: HashMap::default(),
+            last_cols: HashMap::default(),
+            seed: 0,
+            rng: 0x1234_5678_9ABC_DEF0,
+            now,
+            circles: vec![],
+            nested: 0,
+            iterate: false,
+        }
+    }
+
     /// Gives `k` its value, whatever it reads. A formula's precedents are evaluated as it reads them,
     /// nested in it; where that gets too deep the evaluation is given up, the formula met there is
     /// evaluated on its own, and then the first one again, which finds that value. So a chain of any
@@ -437,19 +615,26 @@ impl PassHost<'_> {
     fn settle(&mut self, k: Key) {
         let mut waiting = vec![k];
         while let Some(&k) = waiting.last() {
-            self.in_progress.remove(&k);
-            self.compute(k);
+            let done = self.results.contains_key(&k) || (self.open.contains_key(&k) && !self.waits.contains(&k));
+            let Some(expr) = self.exprs.get(&k).filter(|_| !done).cloned() else {
+                waiting.pop();
+                continue;
+            };
+            self.waits.remove(&k);
+            (self.first, self.low) = (Some(k), u32::MAX);
+            self.work_out(k, &expr);
             if self.put_off.is_empty() {
                 waiting.pop();
             } else {
                 // Met again before it has its value, `k` is part of a circle.
-                self.in_progress.insert(k);
+                self.waits.insert(k);
                 // The one met too deep first.
                 waiting.extend(self.put_off.drain(..).rev());
             }
         }
     }
 
+    /// The value of a formula that another one reads, or of any other cell.
     fn compute(&mut self, k: Key) -> Value {
         if let Some(v) = self.results.get(&k) {
             return v.clone();
@@ -460,45 +645,113 @@ impl PassHost<'_> {
         let Some(expr) = self.exprs.get(&k) else {
             return self.wb.sheet(k.0).map(|s| s.value(k.1)).unwrap_or_default();
         };
-        if self.in_progress.contains(&k) {
-            self.cycle = true;
-            self.cycles.push(k);
-            if self.iterate {
-                return match self.wb.sheet(k.0).map(|s| s.value(k.1)) {
-                    Some(Value::Empty) | None => Value::Number(0.0),
-                    Some(v) => v,
-                };
-            }
-            return Value::Error(CellError::Circ);
+        if let Some(met) = self.open.get_mut(&k) {
+            met.again = true;
+            self.low = self.low.min(met.low);
+            // A circular reference is 0, for those that read it too.
+            let before = || self.wb.sheet(k.0).map(|s| s.value(k.1)).filter(|v| !v.is_empty());
+            return if self.iterate { before().unwrap_or(Value::Number(0.0)) } else { Value::Number(0.0) };
         }
         if self.nested > MAX_NESTED {
             self.put_off.push(k);
             return Value::Empty;
         }
-        self.in_progress.insert(k);
-        self.nested += FORMULA_NESTS;
         let expr = std::sync::Arc::clone(expr);
-        let v = {
-            let mut ev = Evaluator::new(self, k.0, k.1);
-            ev.value(&expr)
+        self.work_out(k, &expr)
+    }
+
+    /// Evaluates `k`. The formulas that lead back to one another are found on the way as the strongly
+    /// connected parts of what reads what (Tarjan), so which are in a circle does not depend on
+    /// where the calculation starts.
+    fn work_out(&mut self, k: Key, expr: &std::sync::Arc<Expr>) -> Value {
+        let number = match self.open.get(&k) {
+            Some(met) => met.number,
+            None => {
+                self.met += 1;
+                self.open.insert(k, Met { number: self.met, low: self.met, again: false });
+                self.line.push(k);
+                self.met
+            }
         };
+        let outer = std::mem::replace(&mut self.low, number);
+        let drawn = std::mem::replace(&mut self.rng, seeded(self.seed, k));
+        self.nested += FORMULA_NESTS;
+        let before = std::mem::replace(&mut self.now_at, k);
+        let (v, read) = {
+            let long = self.graph.and_then(|g| g.nodes.get(&k)).map(|node| Long::of(&node.areas, node.dynamic, expr));
+            let mut ev = Evaluator::new(self, k.0, k.1);
+            ev.long = long.unwrap_or_default();
+            let v = ev.value(expr);
+            (v, ev.read)
+        };
+        self.now_at = before;
         self.nested -= FORMULA_NESTS;
-        self.in_progress.remove(&k);
+        self.rng = drawn;
+        let low = std::mem::replace(&mut self.low, outer);
         if self.given_up() {
+            // It is met again, and so is what it led to and is not settled.
+            self.forget_after(k);
+            if self.first != Some(k) {
+                self.line.pop();
+                self.open.remove(&k);
+            }
             return Value::Empty;
         }
+        self.low = outer.min(low);
+        if low < number && !self.iterate {
+            if let Some(met) = self.open.get_mut(&k) {
+                met.low = low;
+            }
+            return Value::Number(0.0);
+        }
+        let from = self.line.iter().rposition(|x| *x == k).unwrap_or(0);
+        let part = self.line.split_off(from);
+        let again = self.open.get(&k).is_some_and(|met| met.again);
+        for k in &part {
+            self.open.remove(k);
+            self.pending.remove(k);
+        }
+        if again {
+            self.circles.push(part.clone());
+            if !self.iterate {
+                self.results.extend(part.into_iter().map(|k| (k, Value::Number(0.0))));
+                return Value::Number(0.0);
+            }
+        }
+        let v = self.finished(k, expr, v, &read);
+        self.results.insert(k, v.clone());
+        v
+    }
+
+    /// Lets go of the unsettled formulas met after `k`.
+    fn forget_after(&mut self, k: Key) {
+        while let Some(last) = self.line.last().copied().filter(|last| *last != k) {
+            self.line.pop();
+            self.open.remove(&last);
+        }
+    }
+
+    /// The value of the cell of a formula that has read `read` and gives `v`, whose array is noted.
+    fn finished(&mut self, k: Key, expr: &Expr, v: Value, read: &[RangeRef]) -> Value {
         // A legacy array formula fills the range it was entered in.
         let legacy = self.wb.sheet(k.0).and_then(|s| s.cell(k.1)).and_then(|c| c.formula.as_ref()).and_then(|f| f.array);
         let v = match legacy {
             Some(range) => fit_to_range(v, range),
-            None => v,
+            None => {
+                // The array of whole columns is as long as a column, however much of it is read.
+                let array = matches!(v, Value::Array(_)) && k.1 != CellRef::default();
+                let (rows, cols) = if array { crate::eval::endless(self.wb, k.0, expr) } else { (false, false) };
+                if (rows && k.1.row > 0) || (cols && k.1.col > 0) {
+                    return Value::Error(CellError::Spill);
+                }
+                v
+            }
         };
-        self.pending.remove(&k);
         // A blank cell shows as 0 in a formula's result, inside an array as well (`=A1:A3`,
         // FILTER or SORT of a range with blanks). GROUPBY and PIVOTBY lay out blank cells
         // of their own, which stay blank.
-        let keep_blanks = matches!(&*expr, Expr::Call(n, _) if matches!(n.as_str(), "GROUPBY" | "PIVOTBY"));
-        let v = match v {
+        let keep_blanks = matches!(expr, Expr::Call(n, _) if matches!(n.as_str(), "GROUPBY" | "PIVOTBY"));
+        match v {
             Value::Array(a) => {
                 let a = if keep_blanks || !a.data.iter().any(|x| matches!(x, Value::Empty)) {
                     a
@@ -507,24 +760,46 @@ impl PassHost<'_> {
                     Array::new(a.rows, a.cols, data).map(std::sync::Arc::new).unwrap_or(a)
                 };
                 if a.rows > 1 || a.cols > 1 {
+                    // Laid out over cells that the formula reads, it is a circular reference.
+                    let over = laid_out(k.1, &a).0;
+                    if legacy.is_none() && !self.iterate && read.iter().any(|r| r.intersects(&over)) {
+                        self.circles.push(vec![k]);
+                        return Value::Number(0.0);
+                    }
+                    // An array that can't spill is #SPILL! for the formulas evaluated after it in this pass too.
+                    if spill_blocked(self, k, &a) {
+                        return Value::Error(CellError::Spill);
+                    }
                     self.spills.insert(k, a.clone());
+                    self.new.insert(k, over);
                 }
                 a.data.first().cloned().unwrap_or_default()
             }
             Value::Empty => Value::Number(0.0),
             v => v,
-        };
-        // An array that can't spill is #SPILL! for the formulas evaluated after it in this pass too.
-        let v = match self.spills.get(&k) {
-            Some(a) if spill_blocked(self, k, a) => {
-                self.spills.remove(&k);
-                Value::Error(CellError::Spill)
-            }
-            _ => v,
-        };
-        self.results.insert(k, v.clone());
-        v
+        }
     }
+
+    /// Evaluates the formulas of this pass whose arrays were in `range`, and says where those were.
+    fn lift(&mut self, sheet: usize, range: RangeRef) -> Vec<RangeRef> {
+        let mut there = self.laid.over(sheet, range);
+        if let Some(found) = self.found.filter(|found| !found.loose.is_empty()) {
+            there.retain(|(k, _)| !found.loose.contains(k) || self.results.contains_key(k));
+        }
+        for (k, _) in &there {
+            self.compute(*k);
+        }
+        there.into_iter().map(|(_, r)| r).collect()
+    }
+}
+
+/// The first random number of a formula in a calculation.
+fn seeded(seed: u64, (sheet, c): Key) -> u64 {
+    let place = ((sheet as u64) << 40) ^ (u64::from(c.row) << 16) ^ u64::from(c.col);
+    let mut x = seed ^ place.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    (x ^ (x >> 31)) | 1
 }
 
 /// A legacy (Ctrl+Shift+Enter) array formula's result fitted to the range it was entered in: a single row or column repeats across the range, a single value fills it, cells
@@ -561,34 +836,22 @@ impl Host for PassHost<'_> {
         }
         // Recalculated in this pass: its new array, unless something blocks it (#SPILL!).
         self.compute(k);
-        let arr = self.spills.get(&k)?;
-        let end = CellRef::new(
-            anchor.row.saturating_add((arr.rows as u32).saturating_sub(1)),
-            anchor.col.saturating_add((arr.cols as u32).saturating_sub(1)),
-        );
-        let range = RangeRef::new(anchor, end);
-        let sh = self.wb.sheet(sheet)?;
-        let blocked = end.row >= kition_sheet_core::MAX_ROWS
-            || end.col >= kition_sheet_core::MAX_COLS
-            || sh.cells.iter_range(range).any(|(c, cell)| c != anchor && (cell.formula.is_some() || !cell.value.is_empty()))
-            || sh.merges.iter().any(|m| m.intersects(&range));
-        (!blocked).then_some(range)
+        self.spills.get(&k).map(|a| laid_out(anchor, a).0)
     }
     fn cell_value(&mut self, sheet: usize, c: CellRef) -> Value {
         let k = (sheet, c);
         if self.pending.contains(&k) || self.results.contains_key(&k) {
             return self.compute(k);
         }
+        let was = !self.lift(sheet, RangeRef::cell(c)).is_empty();
         // A cell covered by a spill computed in this pass.
-        for (anchor, arr) in &self.spills {
-            if anchor.0 == sheet && c.row >= anchor.1.row && c.col >= anchor.1.col {
-                let (dr, dc) = ((c.row - anchor.1.row) as usize, (c.col - anchor.1.col) as usize);
-                if dr < arr.rows && dc < arr.cols {
-                    return arr.get(dr, dc).cloned().unwrap_or_default();
-                }
-            }
+        if let Some((anchor, _)) = self.new.over(sheet, RangeRef::cell(c)).first()
+            && let Some(arr) = self.spills.get(anchor)
+        {
+            return arr.get((c.row - anchor.1.row) as usize, (c.col - anchor.1.col) as usize).cloned().unwrap_or_default();
         }
-        self.wb.sheet(sheet).map(|s| s.value(c)).unwrap_or_default()
+        let Some(sh) = self.wb.sheet(sheet) else { return Value::Empty };
+        if was { sh.cells.get(c).map(|cell| cell.value.clone()).unwrap_or_default() } else { sh.value(c) }
     }
     fn range_values(&mut self, sheet: usize, range: RangeRef) -> Vec<Value> {
         let (h, w) = (range.height() as usize, range.width() as usize);
@@ -598,6 +861,10 @@ impl Host for PassHost<'_> {
             return out;
         }
         let Some(sh) = self.wb.sheet(sheet) else { return out };
+        let were = self.lift(sheet, range);
+        if self.given_up() {
+            return out;
+        }
         // Sparse walk: only stored cells; formula cells that are (or were) dirty go through
         // `compute`, constants are copied straight from the store.
         let mut formulas: Vec<(usize, CellRef)> = Vec::new();
@@ -609,14 +876,23 @@ impl Host for PassHost<'_> {
                 *slot = cell.value.clone();
             }
         }
-        for (c, v) in sh.spill.range(range.start..=range.end) {
-            if range.contains(*c) {
-                let i = (c.row - range.start.row) as usize * w + (c.col - range.start.col) as usize;
-                if let Some(slot) = out.get_mut(i)
-                    && slot.is_empty()
-                {
-                    *slot = v.clone();
+        let place = |c: CellRef| (c.row - range.start.row) as usize * w + (c.col - range.start.col) as usize;
+        // The cells of the arrays that are worked out in this pass.
+        let mut lifted = vec![false; if were.is_empty() { 0 } else { h * w }];
+        for r in were.iter().filter_map(|r| r.intersection(&range)) {
+            for c in r.iter() {
+                if let Some(there) = lifted.get_mut(place(c)) {
+                    *there = true;
                 }
+            }
+        }
+        for (c, v) in sh.spill.range(range.start..=range.end) {
+            if range.contains(*c)
+                && lifted.get(place(*c)) != Some(&true)
+                && let Some(slot) = out.get_mut(place(*c))
+                && slot.is_empty()
+            {
+                *slot = v.clone();
             }
         }
         for &(i, c) in &formulas {
@@ -624,7 +900,7 @@ impl Host for PassHost<'_> {
             if self.given_up() {
                 // The rest of the range is evaluated before it is read again, so a range whose every
                 // cell ends a long chain is read twice, not once for each of them.
-                let rest = formulas.iter().map(|(_, c)| (sheet, *c)).filter(|k| self.pending.contains(k) && !self.in_progress.contains(k));
+                let rest = formulas.iter().map(|(_, c)| (sheet, *c)).filter(|k| self.pending.contains(k) && !self.open.contains_key(k));
                 let rest: Vec<Key> = rest.filter(|k| self.queued.insert(*k)).collect();
                 self.put_off.extend(rest);
                 return out;
@@ -633,38 +909,32 @@ impl Host for PassHost<'_> {
                 *slot = v;
             }
         }
-        if !self.spills.is_empty() {
-            let new: Vec<(usize, Value)> = self
-                .spills
-                .iter()
-                .filter(|(a, _)| a.0 == sheet)
-                .flat_map(|(a, arr)| {
-                    let mut v = Vec::new();
-                    for r in 0..arr.rows {
-                        for cc in 0..arr.cols {
-                            let c = CellRef::new(a.1.row.saturating_add(r as u32), a.1.col.saturating_add(cc as u32));
-                            if c != a.1 && range.contains(c) {
-                                v.push((
-                                    (c.row - range.start.row) as usize * w + (c.col - range.start.col) as usize,
-                                    arr.get(r, cc).cloned().unwrap_or_default(),
-                                ));
-                            }
-                        }
-                    }
-                    v
-                })
-                .collect();
-            for (i, v) in new {
+        // Where two meet, the first by rows is written last.
+        for (anchor, over) in self.new.over(sheet, range).into_iter().rev() {
+            let (Some(arr), Some(there)) = (self.spills.get(&anchor), over.intersection(&range)) else { continue };
+            for c in there.iter().filter(|c| *c != anchor.1) {
+                let i = (c.row - range.start.row) as usize * w + (c.col - range.start.col) as usize;
                 if let Some(slot) = out.get_mut(i) {
-                    *slot = v;
+                    *slot = arr.get((c.row - anchor.1.row) as usize, (c.col - anchor.1.col) as usize).cloned().unwrap_or_default();
                 }
             }
         }
         out
     }
-    fn used_range(&mut self, sheet: usize) -> Option<RangeRef> {
+    fn note_volatile(&mut self) {
+        self.volatile.push(self.now_at);
+    }
+    fn extent(&mut self, sheet: usize) -> (u32, u32) {
         let wb = self.wb;
-        *self.used.entry(sheet).or_insert_with(|| wb.sheet(sheet).and_then(|s| s.used_range()))
+        *self.extents.entry(sheet).or_insert_with(|| sheet_extent(wb, sheet))
+    }
+    fn last_row(&mut self, a: &Area, except: Option<CellRef>) -> Option<u32> {
+        let wb = self.wb;
+        *self.last_rows.entry((*a, except)).or_insert_with(|| wb.sheet(a.sheet).and_then(|s| s.last_row_in(a.range, except)))
+    }
+    fn last_col(&mut self, a: &Area, except: Option<CellRef>) -> Option<u32> {
+        let wb = self.wb;
+        *self.last_cols.entry((*a, except)).or_insert_with(|| wb.sheet(a.sheet).and_then(|s| s.last_col_in(a.range, except)))
     }
     fn enter(&mut self) {
         self.nested += 1;
@@ -680,11 +950,11 @@ impl Host for PassHost<'_> {
     }
     fn random(&mut self) -> f64 {
         // xorshift64*
-        let mut x = *self.rng;
+        let mut x = self.rng;
         x ^= x >> 12;
         x ^= x << 25;
         x ^= x >> 27;
-        *self.rng = x;
+        self.rng = x;
         (x.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 11) as f64 / (1u64 << 53) as f64
     }
 }
@@ -706,7 +976,7 @@ impl Calc {
                 if let Some(f) = &cell.formula
                     && let Some(e) = f.expr()
                 {
-                    let (areas, dynamic) = precedents(wb, si, &e);
+                    let (areas, dynamic) = precedents(wb, si, c, &e);
                     self.graph.insert((si, c), Node { areas, dynamic });
                 }
             }
@@ -739,7 +1009,7 @@ impl Calc {
             let formula = wb.sheet(k.0).and_then(|s| s.cell(k.1)).and_then(|c| c.formula.clone());
             match formula.and_then(|f| f.expr()) {
                 Some(e) => {
-                    let (areas, dynamic) = precedents(wb, k.0, &e);
+                    let (areas, dynamic) = precedents(wb, k.0, k.1, &e);
                     self.graph.insert(k, Node { areas, dynamic });
                 }
                 None => {
@@ -774,45 +1044,25 @@ impl Calc {
             return;
         }
         let mut seeds: Vec<Key> = changed.to_vec();
-        let mut emptied: Vec<Key> = Vec::new();
-        // Typing into (or clearing) a cell a dynamic array spills over (or would spill over)
-        // re-evaluates the anchor, which may now be blocked or unblocked.
+        // Where cells were emptied, up to its last row and column on each sheet.
+        let mut emptied: HashMap<usize, CellRef> = HashMap::default();
+        // Typing into (or clearing) a cell a dynamic array spills over re-evaluates the anchor, which
+        // may now be blocked or unblocked.
+        let arrays = Places::of(wb);
         for &k in changed {
-            if let Some(sh) = wb.sheet(k.0) {
-                for (anchor, r) in &sh.spill_ranges {
-                    if *anchor != k.1 && r.contains(k.1) {
-                        seeds.push((k.0, *anchor));
-                    }
-                }
-                for (c, cell) in sh.cells.iter_range(RangeRef::new(CellRef::new(k.1.row.saturating_sub(64), k.1.col.saturating_sub(64)), k.1)) {
-                    if c != k.1 && cell.value == Value::Error(CellError::Spill) {
-                        seeds.push((k.0, c));
-                    }
-                }
-                if !sh.cells.has(k.1) {
-                    match emptied.iter_mut().find(|x| x.0 == k.0) {
-                        Some(x) => x.1 = CellRef::new(x.1.row.max(k.1.row), x.1.col.max(k.1.col)),
-                        None => emptied.push(k),
-                    }
-                }
-            }
-        }
-        // An emptied cell can unblock an anchor any distance above or to the left of it.
-        for (si, end) in emptied {
-            for &(s, c) in self.graph.nodes.keys() {
-                if s == si && c.row <= end.row && c.col <= end.col && wb.sheet(s).is_some_and(|sh| sh.value(c) == Value::Error(CellError::Spill)) {
-                    seeds.push((s, c));
-                }
-            }
-        }
-        // Spill areas of changed anchors also change.
-        for &k in changed {
-            if let Some(r) = wb.sheet(k.0).and_then(|s| s.spill_ranges.get(&k.1)) {
-                seeds.extend(r.iter().take(65536).map(|c| (k.0, c)));
+            seeds.extend(arrays.over(k.0, RangeRef::cell(k.1)).into_iter().map(|(anchor, _)| anchor).filter(|anchor| *anchor != k));
+            if wb.sheet(k.0).is_some_and(|sh| !sh.cells.has(k.1)) {
+                further(&mut emptied, k.0, k.1);
             }
         }
         for (si, r) in &cleared {
-            seeds.extend(r.iter().take(65536).map(|c| (*si, c)));
+            self.graph.dependents_of_range(*si, *r, &mut seeds);
+            further(&mut emptied, *si, r.end);
+        }
+        self.blocked_before(wb, &emptied, &mut seeds);
+        // An array in a circle has no place on the sheet, which shows nothing of what is in its way.
+        for (si, sheet) in wb.sheets.iter().enumerate() {
+            seeds.extend(sheet.circular.iter().map(|c| (si, *c)));
         }
         let t0 = prof_now();
         let dirty = self.dirty_closure(wb, &seeds);
@@ -831,84 +1081,88 @@ impl Calc {
         self.run(wb, cells, true);
     }
 
-    fn dirty_closure(&self, _wb: &Workbook, seeds: &[Key]) -> Vec<Key> {
+    /// The formulas of `seeds`, those that read them or the cells their arrays spill over, and so on.
+    fn dirty_closure(&self, wb: &Workbook, seeds: &[Key]) -> Vec<Key> {
         let mut seen: HashSet<Key> = HashSet::default();
         let mut queue: VecDeque<Key> = VecDeque::new();
-        for k in seeds {
-            if self.graph.nodes.contains_key(k) && seen.insert(*k) {
-                queue.push_back(*k);
-            }
-            let mut deps = Vec::new();
-            self.graph.dependents(k.0, k.1, &mut deps);
-            for d in deps {
-                if seen.insert(d) {
-                    queue.push_back(d);
-                }
-            }
-        }
-        for k in &self.graph.dynamic {
-            if seen.insert(*k) {
-                queue.push_back(*k);
-            }
-        }
         let mut deps = Vec::new();
-        while let Some(k) = queue.pop_front() {
-            deps.clear();
+        for k in seeds {
+            if self.graph.nodes.contains_key(k) {
+                deps.push(*k);
+            }
             self.graph.dependents(k.0, k.1, &mut deps);
-            for d in deps.drain(..) {
-                if seen.insert(d) {
-                    queue.push_back(d);
-                }
+        }
+        deps.extend(self.graph.dynamic.iter().copied());
+        loop {
+            queue.extend(deps.drain(..).filter(|d| seen.insert(*d)));
+            let Some(k) = queue.pop_front() else { break };
+            self.graph.dependents(k.0, k.1, &mut deps);
+            if let Some(r) = wb.sheet(k.0).and_then(|s| s.spill_ranges.get(&k.1)) {
+                self.graph.dependents_of_range(k.0, *r, &mut deps);
             }
         }
         seen.into_iter().collect()
     }
 
+    /// The formulas that are #SPILL! above and to the left of a cell of `emptied`: their arrays may
+    /// have room now, at any distance.
+    fn blocked_before(&self, wb: &Workbook, emptied: &HashMap<usize, CellRef>, out: &mut Vec<Key>) {
+        if emptied.is_empty() {
+            return;
+        }
+        let near = |(s, c): &Key| emptied.get(s).is_some_and(|end| c.row <= end.row && c.col <= end.col);
+        let blocked = |(s, c): &Key| wb.sheet(*s).is_some_and(|sh| sh.value(*c) == Value::Error(CellError::Spill));
+        out.extend(self.graph.nodes.keys().filter(|k| near(k) && blocked(k)));
+    }
+
     /// One evaluation of the formulas in `exprs` (in `dirty`'s order): their values, the arrays
     /// they spill, and the cells found in circular references.
-    #[allow(clippy::type_complexity)]
-    fn pass(
-        &mut self,
-        wb: &Workbook,
-        exprs: &HashMap<Key, std::sync::Arc<Expr>>,
-        dirty: &[Key],
-        iterate: bool,
-    ) -> (HashMap<Key, Value>, HashMap<Key, std::sync::Arc<Array>>, Vec<Key>) {
-        let now = self.now(wb);
-        let mut rng = self.rng;
-        let out = {
-            let mut host = PassHost {
-                wb,
-                exprs,
-                results: HashMap::with_capacity_and_hasher(dirty.len(), Default::default()),
-                pending: exprs.keys().copied().collect(),
-                in_progress: HashSet::default(),
-                put_off: vec![],
-                queued: HashSet::default(),
-                spills: HashMap::default(),
-                used: HashMap::default(),
-                rng: &mut rng,
-                now,
-                cycle: false,
-                cycles: vec![],
-                nested: 0,
-                iterate,
-            };
-            for k in dirty {
-                host.settle(*k);
+    fn pass(&self, wb: &Workbook, exprs: &HashMap<Key, std::sync::Arc<Expr>>, dirty: &[Key], found: &Found, (now, iterate): (f64, bool)) -> Passed {
+        let mut host = PassHost::new(wb, exprs, now);
+        host.graph = Some(&self.graph);
+        host.seed = self.rng;
+        host.iterate = iterate;
+        host.pending = exprs.keys().copied().collect();
+        host.found = Some(found);
+        for (i, sheet) in wb.sheets.iter().enumerate() {
+            for (at, r) in sheet.spill_ranges.iter().filter(|(at, _)| exprs.contains_key(&(i, **at))) {
+                host.laid.insert((i, *at), *r);
             }
-            (host.results, host.spills, host.cycles)
-        };
-        self.rng = rng;
-        out
+        }
+        for k in dirty {
+            host.settle(*k);
+        }
+        Passed { results: host.results, spills: host.spills, circles: host.circles, volatile: host.volatile }
     }
 
     /// Evaluates the dirty set and writes results (and spills) back, then what reads the cells that
     /// spilled, or, with `alone`, only the formulas of the set among it.
     fn run(&mut self, wb: &mut Workbook, mut dirty: Vec<Key>, alone: bool) {
         let asked: Option<HashSet<Key>> = alone.then(|| dirty.iter().copied().collect());
-        let mut dynamic_again = !self.graph.dynamic.is_empty();
-        for _round in 0..8 {
+        self.rng = seeded(self.rng, (0, CellRef::default()));
+        let now = self.now(wb);
+        // Arrays that read one another's cells come and go. The second time they do, each reads those of
+        // the others as the round before left them, until nothing changes: it may be that none is then
+        // over a cell that another one reads. Those that still are, or go on changing, are a circle.
+        let mut left: HashSet<Key> = HashSet::default();
+        let mut found = Found::default();
+        let (mut tried, mut turns): (HashSet<Key>, usize) = Default::default();
+        let mut circular: HashSet<Key> = HashSet::default();
+        // How often an array gave way to another one.
+        let mut lost: HashMap<(Key, Key), usize> = HashMap::default();
+        // An array is known to those that read its cells once it is laid out, so each round goes one
+        // array further. The end is for arrays that change one another without end.
+        for _round in 0..200 {
+            dirty.retain(|k| !circular.contains(k));
+            turns += usize::from(!found.loose.is_empty());
+            if dirty.is_empty() || turns > 24 {
+                turns = 0;
+                let loose: Vec<Key> = found.loose.drain().filter(|k| !circular.contains(k)).collect();
+                tried.extend(&loose);
+                dirty.extend(loose);
+                dirty.sort_unstable();
+                dirty.dedup();
+            }
             if dirty.is_empty() {
                 break;
             }
@@ -922,7 +1176,8 @@ impl Calc {
             }
             let tp = prof_now();
             let iterative = wb.calc.iterative;
-            let (mut results, mut spills, cycles) = self.pass(wb, &exprs, &dirty, iterative);
+            let Passed { mut results, mut spills, circles: cycles, volatile } = self.pass(wb, &exprs, &dirty, &found, (now, iterative));
+            self.graph.dynamic.extend(volatile.into_iter().filter(|k| self.graph.nodes.contains_key(k)));
             // Iterative calculation (File › Options › Formulas, `calcPr iterate`): a circular
             // reference is evaluated again from the values of the previous round, up to the
             // maximum number of iterations or until no value moves by more than the maximum change.
@@ -943,7 +1198,7 @@ impl Calc {
                     if delta <= max_change {
                         break;
                     }
-                    (results, spills, _) = self.pass(wb, &exprs, &dirty, true);
+                    Passed { results, spills, .. } = self.pass(wb, &exprs, &dirty, &found, (now, true));
                 }
             }
             if std::env::var_os("KITION_SHEET_PROFILE").is_some() {
@@ -951,106 +1206,189 @@ impl Calc {
             }
             let tw = prof_now();
             self.last_recalc_cells = results.len();
-            self.circular = cycles;
-            // Write back.
-            let mut spill_changes: Vec<Key> = Vec::new();
-            let mut freed: Vec<(usize, RangeRef)> = Vec::new();
+            let in_circles: HashSet<Key> = if iterative { HashSet::default() } else { cycles.iter().flatten().copied().collect() };
+            if iterative {
+                self.circular = cycles.iter().flatten().copied().collect();
+            }
+            // Write back. A circular reference shows 0, its cells remembered for the warning and for
+            // diagnostics.
             for (k, v) in results {
                 let Some(sheet) = wb.sheet_mut(k.0) else { continue };
-                // A circular reference shows 0, its cells remembered for the
-                // warning and for diagnostics.
-                let v = if v == Value::Error(CellError::Circ) {
+                if in_circles.contains(&k) {
                     sheet.circular.insert(k.1);
-                    Value::Number(0.0)
                 } else {
                     sheet.circular.remove(&k.1);
-                    v
-                };
+                }
                 if let Some(cell) = sheet.cells.get_mut(k.1)
                     && cell.value != v
                 {
                     cell.value = v;
                 }
             }
-            for k in &dirty {
-                let new = spills.get(k);
-                let Some(sheet) = wb.sheet_mut(k.0) else { continue };
-                let old = sheet.spill_ranges.get(&k.1).copied();
-                if old.is_none() && new.is_none() {
-                    continue;
-                }
-                if let Some(r) = old {
-                    for c in r.iter() {
-                        sheet.spill.remove(&c);
-                    }
-                    sheet.spill_ranges.remove(&k.1);
-                }
-                let mut changed_range = old;
-                if let Some(arr) = new {
-                    let end = CellRef::new(k.1.row.saturating_add(arr.rows as u32 - 1), k.1.col.saturating_add(arr.cols as u32 - 1));
-                    let range = RangeRef::new(k.1, end);
-                    let blocked = end.row >= kition_sheet_core::MAX_ROWS
-                        || end.col >= kition_sheet_core::MAX_COLS
-                        || range.iter().any(|c| c != k.1 && (sheet.cells.has(c) || sheet.spill.contains_key(&c)))
-                        || sheet.merges.iter().any(|m| m.intersects(&range))
-                        || sheet.tables.iter().any(|t| t.range.contains(k.1));
-                    if blocked {
-                        if let Some(cell) = sheet.cells.get_mut(k.1) {
-                            cell.value = Value::Error(CellError::Spill);
-                        }
-                    } else {
-                        for (i, c) in range.iter().enumerate() {
-                            if c != k.1 {
-                                sheet.spill.insert(c, arr.data.get(i).cloned().unwrap_or_default());
-                            }
-                        }
-                        sheet.spill_ranges.insert(k.1, range);
-                        changed_range = Some(changed_range.map_or(range, |o| o.union(&range)));
-                    }
-                }
-                if let Some(r) = changed_range {
-                    let mut deps = Vec::new();
-                    self.graph.dependents_of_range(k.0, r, &mut deps);
-                    spill_changes.extend(deps.into_iter().filter(|d| d != k));
-                }
-                if let Some(o) = old
-                    && !sheet.spill_ranges.get(&k.1).is_some_and(|n| n.contains(o.start) && n.contains(o.end))
-                {
-                    freed.push((k.0, o));
+            let (mut again, gone) = self.lay_out(wb, &dirty, &spills, &mut found, &mut lost);
+            for part in cycles.iter().filter(|_| !iterative) {
+                // All of them, whichever array it was that left.
+                if part.iter().any(|k| tried.contains(k)) {
+                    circular.extend(part);
+                } else if part.iter().any(|k| gone.contains(k) && left.contains(k)) {
+                    found.loose.extend(part);
                 }
             }
-            // Formulas with references only known while evaluating (INDIRECT, OFFSET) may have read
-            // a spill area before it was laid out: they are evaluated once more.
-            if dynamic_again && !spills.is_empty() {
-                dynamic_again = false;
-                spill_changes.extend(self.graph.dynamic.iter().copied());
-            }
-            // An area a formula no longer spills over may unblock another formula's array.
-            for (si, o) in freed {
-                for &(s, c) in self.graph.nodes.keys() {
-                    if s == si
-                        && c.row <= o.end.row
-                        && c.col <= o.end.col
-                        && wb.sheet(s).is_some_and(|sh| sh.value(c) == Value::Error(CellError::Spill))
-                    {
-                        spill_changes.push((s, c));
-                    }
-                }
-            }
+            left.extend(gone.into_iter().filter(|k| in_circles.contains(k)));
             if std::env::var_os("KITION_SHEET_PROFILE").is_some() {
                 eprintln!("  write-back {:.1} ms", prof_now() - tw);
             }
-            spill_changes.sort_by_key(|(s, c)| (*s, c.row, c.col));
-            spill_changes.dedup();
-            if spill_changes.is_empty() {
-                break;
-            }
-            dirty = self.dirty_closure(wb, &spill_changes);
+            again.sort_by_key(|(s, c)| (*s, c.row, c.col));
+            again.dedup();
+            dirty = if again.is_empty() { Vec::new() } else { self.dirty_closure(wb, &again) };
             if let Some(asked) = &asked {
                 dirty.retain(|k| asked.contains(k));
             }
         }
+        if !wb.calc.iterative {
+            self.circular = wb.sheets.iter().enumerate().flat_map(|(i, s)| s.circular.iter().map(move |c| (i, *c))).collect();
+        }
     }
+
+    /// Lays out the arrays of the formulas in `dirty` (in order), and answers the formulas to evaluate
+    /// again: those that read a cell an array is over now or no more, and those whose arrays gave way
+    /// or have room now. And the formulas whose arrays went.
+    fn lay_out(
+        &self,
+        wb: &mut Workbook,
+        dirty: &[Key],
+        spills: &HashMap<Key, std::sync::Arc<Array>>,
+        found: &mut Found,
+        lost: &mut HashMap<(Key, Key), usize>,
+    ) -> (Vec<Key>, HashSet<Key>) {
+        let mut again: Vec<Key> = Vec::new();
+        let mut gone: HashSet<Key> = HashSet::default();
+        let mut old: HashMap<Key, RangeRef> = HashMap::default();
+        // What was in the cells of the arrays that others read before they are worked out again.
+        let mut held: HashMap<Key, Vec<Value>> = HashMap::default();
+        for k in dirty {
+            if wb.sheet(k.0).is_some_and(|s| s.spill_ranges.contains_key(&k.1))
+                && let Some(sheet) = wb.sheet_mut(k.0)
+                && let Some(r) = sheet.spill_ranges.remove(&k.1)
+            {
+                let values: Vec<Value> = r.iter().filter_map(|c| sheet.spill.remove(&c)).collect();
+                if found.loose.contains(k) {
+                    held.insert(*k, values);
+                }
+                old.insert(*k, r);
+            }
+        }
+        let mut freed: HashMap<usize, CellRef> = HashMap::default();
+        let mut changed: Vec<(usize, RangeRef)> = Vec::new();
+        let mut shorter: Vec<(usize, RangeRef)> = Vec::new();
+        for k in dirty {
+            let before = old.remove(k);
+            let Some(arr) = spills.get(k) else {
+                if let Some(r) = before {
+                    further(&mut freed, k.0, r.end);
+                    changed.push((k.0, r));
+                    gone.insert(*k);
+                }
+                continue;
+            };
+            let Some(sheet) = wb.sheet(k.0) else { continue };
+            let (range, fits) = laid_out(k.1, arr);
+            let mut blocked = !fits || obstructed(sheet, k.1, range);
+            let mut others: Vec<(CellRef, RangeRef)> = Vec::new();
+            if !blocked && sheet.spill.range(range.start..=range.end).any(|(c, _)| range.contains(*c)) {
+                others = sheet.spill_ranges.iter().filter(|(_, r)| r.intersects(&range)).map(|(o, r)| (*o, *r)).collect();
+                for (o, r) in &others {
+                    let o = (k.0, *o);
+                    let (winner, loser, r) = if found.goes_first(o, *k) { (o, *k, range) } else { (*k, o, *r) };
+                    let times = lost.entry((loser, winner)).or_default();
+                    *times += 1;
+                    // An array that takes the place of one it depends on takes away its own ground.
+                    if *times > 1 && !found.first.contains(&(winner, loser)) && self.leads_to(wb, (loser, r), winner) {
+                        found.first.insert((loser, winner));
+                    }
+                }
+            }
+            let Some(sheet) = wb.sheet_mut(k.0) else { continue };
+            if !others.is_empty() {
+                blocked = others.iter().any(|(o, _)| found.goes_first((k.0, *o), *k));
+                for (o, r) in others.into_iter().filter(|_| !blocked) {
+                    sheet.spill_ranges.remove(&o);
+                    for c in r.iter() {
+                        sheet.spill.remove(&c);
+                    }
+                    again.push((k.0, o));
+                    further(&mut freed, k.0, r.end);
+                    changed.push((k.0, r));
+                }
+            }
+            if blocked {
+                if let Some(cell) = sheet.cells.get_mut(k.1) {
+                    cell.value = Value::Error(CellError::Spill);
+                }
+                // Those evaluated in this pass read the array.
+                changed.push((k.0, range));
+                if let Some(r) = before {
+                    further(&mut freed, k.0, r.end);
+                    changed.push((k.0, r));
+                }
+                continue;
+            }
+            for (i, c) in range.iter().enumerate().skip(1) {
+                sheet.spill.insert(c, arr.data.get(i).cloned().unwrap_or_default());
+            }
+            sheet.spill_ranges.insert(k.1, range);
+            // What reads the cells it was over has read it as it is now, or as it was.
+            let same = |held: &Vec<Value>| before == Some(range) && held.iter().eq(arr.data.iter().skip(1));
+            if !before.is_some_and(|r| r.contains(range.end)) || held.get(k).is_some_and(|held| !same(held)) {
+                changed.push((k.0, range));
+                changed.extend(before.filter(|_| held.contains_key(k)).map(|r| (k.0, r)));
+            }
+            if let Some(r) = before.filter(|r| !range.contains(r.end)) {
+                further(&mut freed, k.0, r.end);
+                shorter.push((k.0, r));
+            }
+        }
+        for (sheet, r) in &changed {
+            self.graph.dependents_of_range(*sheet, *r, &mut again);
+        }
+        // A long reference was read as far as the array went, which is less now.
+        let mut far = Vec::new();
+        for (sheet, r) in &shorter {
+            self.graph.dependents_of_range(*sheet, *r, &mut far);
+        }
+        again.extend(far.into_iter().filter(|k| self.graph.nodes.get(k).is_some_and(|node| node.areas.iter().any(|a| is_long(&a.range)))));
+        // Formulas with references only known while evaluating (INDIRECT, OFFSET) may have read it.
+        if !changed.is_empty() || !shorter.is_empty() {
+            again.extend(self.graph.dynamic.iter().copied());
+        }
+        self.blocked_before(wb, &freed, &mut again);
+        (again, gone)
+    }
+}
+
+impl Calc {
+    /// Whether a formula reads another one, or its array in these cells, directly or through others.
+    fn leads_to(&self, wb: &Workbook, (from, over): (Key, RangeRef), to: Key) -> bool {
+        let mut seen: HashSet<Key> = HashSet::default();
+        let mut next = Vec::new();
+        self.graph.dependents_of_range(from.0, over, &mut next);
+        while let Some(k) = next.pop() {
+            if k == to {
+                return true;
+            }
+            if seen.insert(k) {
+                let over = wb.sheet(k.0).and_then(|s| s.spill_ranges.get(&k.1)).copied().unwrap_or(RangeRef::cell(k.1));
+                self.graph.dependents_of_range(k.0, over, &mut next);
+            }
+        }
+        false
+    }
+}
+
+/// Keeps the last row and the last column of the cells given for each sheet.
+fn further(ends: &mut HashMap<usize, CellRef>, sheet: usize, c: CellRef) {
+    let end = ends.entry(sheet).or_insert(c);
+    *end = CellRef::new(end.row.max(c.row), end.col.max(c.col));
 }
 
 /// Evaluates a formula in the context of a cell without storing it (conditional formats, data
@@ -1062,7 +1400,11 @@ pub fn evaluate(wb: &Workbook, sheet: usize, at: CellRef, formula: &str) -> Valu
 }
 
 pub fn evaluate_expr(wb: &Workbook, sheet: usize, at: CellRef, expr: &Expr) -> Value {
-    evaluated(wb, sheet, at, |ev| ev.value(expr))
+    evaluated(wb, sheet, at, |ev| {
+        let (areas, dynamic) = precedents(wb, sheet, at, expr);
+        ev.long = Long::of(&areas, dynamic, expr);
+        ev.value(expr)
+    })
 }
 
 /// The blocks of cells a formula gives (`OFFSET(A1,0,0,COUNTA(A:A),5)`, `(A1:B9,Extra)`). One of
@@ -1087,24 +1429,7 @@ pub fn evaluate_areas(wb: &Workbook, sheet: usize, at: CellRef, formula: &str) -
 
 fn evaluated<T>(wb: &Workbook, sheet: usize, at: CellRef, read: impl FnOnce(&mut Evaluator<'_>) -> T) -> T {
     let exprs = HashMap::default();
-    let mut rng = 0x1234_5678_9ABC_DEF0u64;
-    let mut host = PassHost {
-        wb,
-        exprs: &exprs,
-        results: HashMap::default(),
-        pending: HashSet::default(),
-        in_progress: HashSet::default(),
-        put_off: vec![],
-        queued: HashSet::default(),
-        spills: HashMap::default(),
-        used: HashMap::default(),
-        rng: &mut rng,
-        now: now_serial(wb.date_system),
-        cycle: false,
-        cycles: vec![],
-        nested: 0,
-        iterate: false,
-    };
+    let mut host = PassHost::new(wb, &exprs, now_serial(wb.date_system));
     read(&mut Evaluator::new(&mut host, sheet, at))
 }
 

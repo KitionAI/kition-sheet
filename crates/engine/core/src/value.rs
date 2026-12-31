@@ -321,12 +321,14 @@ pub fn round15(x: f64) -> f64 {
     if !x.is_finite() || x == 0.0 { x } else { format!("{x:.14e}").parse().unwrap_or(x) }
 }
 
-/// `a + b` as a spreadsheet adds: a result that is only binary noise next to the operands
-/// (smaller than 2^-49 of the larger one) is exactly 0, so `0.1+0.2-0.3` is 0 and
-/// `1+1E-15-1` is 0 while `1+2E-15-1` keeps its value (the rule for a final subtraction).
+/// `a + b` as a spreadsheet adds: a result that is only binary noise next to `a` (less than 8 times
+/// its last binary digit) is exactly 0, so `0.1+0.2-0.3` is 0 and `1+1E-15-1` is 0 while `1+2E-15-1`
+/// keeps its value (the rule for a final subtraction).
 pub fn add_numbers(a: f64, b: f64) -> f64 {
     let r = a + b;
-    if r != 0.0 && r.is_finite() && r.abs() < a.abs().max(b.abs()) * NOISE { 0.0 } else { r }
+    // The power of two that `a` has, without its other digits.
+    let power = f64::from_bits(a.to_bits() & f64::INFINITY.to_bits());
+    if r != 0.0 && r.is_finite() && power.is_finite() && r.abs() < power * NOISE { 0.0 } else { r }
 }
 
 /// 2^-49: how close to cancelling an addition must come to count as exactly zero.
@@ -337,18 +339,49 @@ pub fn sum_numbers<'a>(xs: impl IntoIterator<Item = &'a f64>) -> f64 {
     xs.into_iter().fold(0.0, |acc, x| add_numbers(acc, *x))
 }
 
-/// Case-insensitive text order (Unicode lowercase).
+/// The order of text, whatever its case: spaces and signs, then digits, then letters, then other
+/// scripts by their code points. Hyphens and apostrophes only settle the order of texts that are
+/// otherwise the same (`coop`, `co-op`, `coops`).
 pub fn compare_text(a: &str, b: &str) -> Ordering {
-    let mut ai = a.chars().flat_map(char::to_lowercase);
-    let mut bi = b.chars().flat_map(char::to_lowercase);
+    let mut ai = a.chars().flat_map(char::to_lowercase).filter(|c| !aside(*c));
+    let mut bi = b.chars().flat_map(char::to_lowercase).filter(|c| !aside(*c));
     loop {
         match (ai.next(), bi.next()) {
-            (None, None) => return Ordering::Equal,
+            (None, None) => break,
             (None, Some(_)) => return Ordering::Less,
             (Some(_), None) => return Ordering::Greater,
-            (Some(x), Some(y)) if x != y => return x.cmp(&y),
+            (Some(x), Some(y)) if x != y => return place(x).cmp(&place(y)),
             _ => {}
         }
+    }
+    if !a.contains(aside) && !b.contains(aside) {
+        return Ordering::Equal;
+    }
+    // Each of the signs set aside, with how many characters come before it.
+    let set_aside = |s: &str| {
+        let mut before = 0;
+        let each = s.chars().filter_map(|c| {
+            before += usize::from(!aside(c));
+            aside(c).then_some((before, c))
+        });
+        each.collect::<Vec<_>>()
+    };
+    set_aside(a).cmp(&set_aside(b))
+}
+
+/// Signs that count only between texts otherwise the same.
+fn aside(c: char) -> bool {
+    matches!(c, '-' | '\'')
+}
+
+/// Where a lowercase character stands among the others, each with a place of its own.
+fn place(c: char) -> u32 {
+    const SIGNS: &str = " !\"#$%&()*,./:;?@[\\]^_`{|}~+<=>";
+    match c {
+        '0'..='9' | 'a'..='z' => 256 + c as u32,
+        c if !c.is_ascii() => 512 + c as u32,
+        // Control characters come before everything.
+        c => SIGNS.find(c).map_or(c as u32, |i| 128 + i as u32),
     }
 }
 

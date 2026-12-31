@@ -4,7 +4,7 @@ use kition_sheet_core::date::{DateTime, datetime_from_serial, days_in_month, day
 use kition_sheet_core::parse::parse_input;
 use kition_sheet_core::{CellError, DateSystem, Value};
 
-use crate::util::{R, S, arg, as_array, has, num, num_val, opt_bool, opt_num, scalar, text, to_int};
+use crate::util::{R, S, arg, as_array, has, left_out, num, num_val, opt_bool, opt_num, scalar, text, to_int};
 use crate::{Arg, Ctx, FnSpec};
 
 const MAX_SERIAL: f64 = 2_958_465.0;
@@ -129,7 +129,7 @@ fn isoweek(sys: DateSystem, s: i64) -> R<i64> {
 fn weeknum(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
     let sys = c.date_system();
     let s = day_arg(a, 0)?;
-    let t = to_int(opt_num(a, 1, 1.0)?)?;
+    let t = if has(a, 1) { to_int(num(a, 1)?)? } else { 1 };
     let start = match t {
         1 | 17 => 0,
         2 | 11 => 1,
@@ -164,7 +164,7 @@ fn edate(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
     if !(1900..=9999).contains(&y) {
         return Err(CellError::Num);
     }
-    let dd = (d.day.max(1) as i64).min(days_in_month_in(sys, y as i32, mo as u32) as i64);
+    let dd = (d.day as i64).min(days_in_month_in(sys, y as i32, mo as u32) as i64);
     num_val(ymd_serial(sys, y, mo, dd)? as f64)
 }
 
@@ -286,7 +286,7 @@ fn days360_core(d1: &DateTime, d2: &DateTime, european: bool) -> i64 {
 fn weekend_mask(v: Option<&Arg>) -> R<[bool; 7]> {
     let Some(arg) = v else { return Ok([true, false, false, false, false, false, true]) };
     match scalar(arg) {
-        Value::Empty if !arg.from_ref => Ok([true, false, false, false, false, false, true]),
+        Value::Empty if arg.left_out => Ok([true, false, false, false, false, false, true]),
         Value::Text(t) => {
             let b = t.as_bytes();
             if b.len() != 7 || !b.iter().all(|c| *c == b'0' || *c == b'1') || b.iter().all(|c| *c == b'1') {
@@ -323,6 +323,7 @@ fn holidays(v: Option<&Arg>) -> R<Vec<i64>> {
             match x {
                 Value::Empty => {}
                 Value::Error(e) => return Err(*e),
+                Value::Bool(_) => return Err(CellError::Value),
                 other => {
                     let n = other.to_number()?;
                     if !(0.0..MAX_SERIAL + 1.0).contains(&n) {
@@ -356,6 +357,15 @@ fn count_workdays(sys: DateSystem, a: i64, b: i64, mask: &[bool; 7]) -> i64 {
 
 fn networkdays_core(a: &[Arg], c: &mut dyn Ctx, mask: [bool; 7], hol: Option<&Arg>) -> R<Value> {
     let sys = c.date_system();
+    // A date left out is no date, and TRUE is none either.
+    for one in a.iter().take(2) {
+        if left_out(one) {
+            return Err(CellError::NA);
+        }
+        if matches!(one.value, Value::Bool(_)) {
+            return Err(CellError::Value);
+        }
+    }
     let s = day_arg(a, 0)?;
     let e = day_arg(a, 1)?;
     let hs = holidays(hol)?;

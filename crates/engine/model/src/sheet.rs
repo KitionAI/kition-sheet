@@ -282,6 +282,20 @@ impl Sheet {
         }
         r
     }
+    /// The last row of `range` with something in it: a value, a formula, a spilled value or a picture.
+    /// The array of the formula at `except` counts for nothing.
+    pub fn last_row_in(&self, range: RangeRef, except: Option<CellRef>) -> Option<u32> {
+        self.cells.last_row_in(range).into_iter().chain(self.held_in(range, except).map(|r| r.end.row)).max()
+    }
+    /// The last column of `range` with something in it.
+    pub fn last_col_in(&self, range: RangeRef, except: Option<CellRef>) -> Option<u32> {
+        self.cells.last_col_in(range).into_iter().chain(self.held_in(range, except).map(|r| r.end.col)).max()
+    }
+    /// The spilled values and pictures in `range`, as far as they are in it.
+    fn held_in(&self, range: RangeRef, except: Option<CellRef>) -> impl Iterator<Item = RangeRef> + '_ {
+        let arrays = self.spill_ranges.iter().filter(move |(at, _)| Some(**at) != except).map(|(_, r)| *r);
+        arrays.chain(self.cell_pictures.keys().map(|c| RangeRef::cell(*c))).filter_map(move |r| r.intersection(&range))
+    }
     pub fn is_protected(&self) -> bool {
         self.protection.is_some()
     }

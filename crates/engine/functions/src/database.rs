@@ -14,6 +14,20 @@ use crate::criteria::Criterion;
 use crate::util::{A, R, as_array, has, num_val};
 use crate::{Arg, Ctx, FnSpec};
 
+/// Whether `name` is a function of a database, its field and its criteria.
+pub fn is_database(name: &str) -> bool {
+    matches!(name, "DAVERAGE" | "DCOUNT" | "DCOUNTA" | "DGET" | "DMAX" | "DMIN" | "DPRODUCT" | "DSTDEV" | "DSTDEVP" | "DSUM" | "DVAR" | "DVARP")
+}
+
+/// The column of `db` that carries the label of a criteria column.
+pub fn column_labelled(db: &Array, label: &Value) -> Option<usize> {
+    match label {
+        Value::Text(t) => find_column(db, t),
+        Value::Number(n) => find_column(db, &kition_sheet_core::number_to_text(*n)),
+        _ => None,
+    }
+}
+
 /// Column index of a label in the header row.
 fn find_column(db: &Array, label: &str) -> Option<usize> {
     let label = label.trim();
@@ -39,9 +53,9 @@ fn field_index(db: &Array, a: &[Arg]) -> R<Option<usize>> {
             Ok(Some(i as usize - 1))
         }
         Value::Text(t) => find_column(db, &t).map(Some).ok_or(CellError::Value),
-        Value::Bool(_) => Err(CellError::Value),
-        Value::Error(e) => Err(e),
-        _ => Ok(None),
+        // TRUE is the first column.
+        Value::Bool(true) => Ok(Some(0)),
+        _ => Err(CellError::Value),
     }
 }
 
@@ -66,32 +80,37 @@ fn cell_criterion(v: &Value) -> Option<Criterion> {
 
 /// Rows (1-based within the database, excluding the header) of matching records.
 fn matching_records(db: &Array, crit: &Array) -> Vec<usize> {
-    // Per criteria row: list of (database column or None when the label is unknown, criterion).
-    let mut rows: Vec<Vec<(Option<usize>, Criterion)>> = Vec::new();
+    // Per criteria row: its conditions, each of a database column or, under a label that is no
+    // column, settled for every record.
+    enum Condition {
+        Of(usize, Criterion),
+        Settled(bool),
+    }
+    let mut rows: Vec<Vec<Condition>> = Vec::new();
     for r in 1..crit.rows {
         let mut conds = Vec::new();
         for c in 0..crit.cols {
             let Some(cell) = crit.get(r, c) else { continue };
             let Some(cr) = cell_criterion(cell) else { continue };
-            let col = match crit.get(0, c) {
-                Some(Value::Text(t)) => find_column(db, t),
-                Some(Value::Number(n)) => find_column(db, &kition_sheet_core::number_to_text(*n)),
-                _ => None,
-            };
-            conds.push((col, cr));
+            conds.push(match crit.get(0, c).and_then(|label| column_labelled(db, label)) {
+                Some(col) => Condition::Of(col, cr),
+                None => Condition::Settled(match cell {
+                    Value::Bool(b) => *b,
+                    Value::Number(n) => *n != 0.0,
+                    _ => false,
+                }),
+            });
         }
         rows.push(conds);
     }
-    let all_match = rows.is_empty();
     (1..db.rows)
         .filter(|&r| {
-            all_match
-                || rows.iter().any(|conds| {
-                    conds.iter().all(|(col, cr)| match col {
-                        Some(c) => cr.matches(db.get(r, *c).unwrap_or(&Value::Empty)),
-                        None => false,
-                    })
+            rows.iter().any(|conds| {
+                conds.iter().all(|condition| match condition {
+                    Condition::Of(c, cr) => cr.matches(db.get(r, *c).unwrap_or(&Value::Empty)),
+                    Condition::Settled(holds) => *holds,
                 })
+            })
         })
         .collect()
 }
@@ -113,6 +132,10 @@ fn select(a: &[Arg]) -> R<Selection<'_>> {
     }
     let db = as_array(dbv);
     let crit = as_array(critv);
+    // The criteria are labels with at least one row of conditions below them.
+    if crit.rows < 2 {
+        return Err(CellError::Value);
+    }
     let field = field_index(&db, a)?;
     let records = matching_records(&db, &crit);
     Ok(Selection { db, field, records })
@@ -351,8 +374,9 @@ mod tests {
         close(ev("DSUM", vec![rf(db()), t("Yield"), rf(c(vec![Value::Empty, nv(18.0)]))]), 14.0);
         close(ev("DSUM", vec![rf(db()), t("Yield"), rf(c(vec![Value::Empty, Value::Empty]))]), 57.0);
         close(ev("DSUM", vec![rf(db()), t("Yield"), rf(c(vec![tv("*e*"), tv("<10")]))]), 14.0);
-        // Header only: every record matches.
-        close(ev("DCOUNTA", vec![rf(db()), t("tree"), rf(arr(vec![vec![tv("Tree")]]))]), 6.0);
+        // Criteria need a row of conditions below their labels; a blank one matches every record.
+        is_err(ev("DCOUNTA", vec![rf(db()), t("tree"), rf(arr(vec![vec![tv("Tree")]]))]), CellError::Value);
+        close(ev("DCOUNTA", vec![rf(db()), t("tree"), rf(arr(vec![vec![tv("Tree")], vec![Value::Empty]]))]), 6.0);
         // Unknown criteria label never matches.
         close(ev("DCOUNT", vec![rf(db()), t("Age"), rf(arr(vec![vec![tv("Color")], vec![tv("red")]]))]), 0.0);
     }

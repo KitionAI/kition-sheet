@@ -1703,7 +1703,7 @@ fn validation_bound(wb: &Workbook, sheet: usize, at: CellRef, (word, kind): (&st
         return Ok(number.to_string());
     }
     let expr = kition_sheet_formula::parse(&body).map_err(|_| unread())?;
-    if let Some(reason) = kition_sheet_calc::argument_count_error(&expr) {
+    if let Some(reason) = kition_sheet_calc::argument_error(&expr) {
         return Err(bad(CMD, format!("`{key}`: {reason}")));
     }
     if matches!(kind, ValidationKind::List | ValidationKind::Custom) {
@@ -1771,7 +1771,7 @@ fn validation(s: &mut Session, p: &Json) -> Result<Json> {
         bound_param(p, "secondValue")?.map(|text| text.trim_start_matches('=').to_string())
     };
     // The file has the second bound also where the rule does not compare with it.
-    if let Some(reason) = f2.as_deref().and_then(|f2| kition_sheet_calc::argument_count_error(&kition_sheet_formula::parse(f2).ok()?)) {
+    if let Some(reason) = f2.as_deref().and_then(|f2| kition_sheet_calc::argument_error(&kition_sheet_formula::parse(f2).ok()?)) {
         return Err(bad(CMD, format!("`secondValue`: {reason}")));
     }
     let dv = Validation {

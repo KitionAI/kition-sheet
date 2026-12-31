@@ -8,7 +8,7 @@ pub mod eval;
 pub mod manual;
 pub mod recalc;
 
-pub use arity::argument_count_error;
+pub use arity::argument_error;
 pub use eval::{Area, SPECIAL_FUNCTIONS, is_known_function};
 pub use recalc::{Calc, Key, evaluate, evaluate_areas};
 

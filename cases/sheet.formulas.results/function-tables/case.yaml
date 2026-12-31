@@ -1,0 +1,26 @@
+format: 1
+id: sheet.formulas.results/function-tables
+feature: sheet.formulas.results
+intent: >-
+  All 501 functions, argument by argument, in 15,346 formulas: ordinary use, each optional
+  argument left out, a blank cell, text, text that is a number, TRUE, an error, 0 and a negative
+  number in the place of an argument, ranges with blanks and text among the numbers, and the
+  ends of what an argument may be. A function without a formula that answers and one that gives
+  an error, or with an argument that is the same in every formula (the first two, where it takes
+  any number of them), fails the case.
+layer: gate
+dimension: fidelity
+source:
+  kind: synthetic
+  from: crates/engine/calc/tests/data/functions
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-calc
+      test: function_tables
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-31"

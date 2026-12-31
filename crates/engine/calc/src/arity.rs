@@ -1,14 +1,14 @@
-//! The argument counts Excel takes. It refuses a formula with another count as it is typed, and
-//! cannot open a workbook that holds one.
+//! The arguments Excel takes: how many, and which are cells. It refuses a formula with others as it
+//! is typed, and cannot open a workbook that holds one.
 
-use kition_sheet_formula::{Expr, given};
+use kition_sheet_formula::{BinOp, Expr, UnOp, given};
 
 /// The most arguments a function call takes.
 const MOST: usize = 255;
 
 /// Why Excel would refuse `expr`: it calls a function with a number of arguments the function
-/// does not take. `None` when every count is right.
-pub fn argument_count_error(expr: &Expr) -> Option<String> {
+/// does not take, or gives it a value where it takes cells. `None` when every call is right.
+pub fn argument_error(expr: &Expr) -> Option<String> {
     let mut error = None;
     expr.walk(&mut |part| {
         if let Expr::Call(name, args) = part
@@ -19,7 +19,45 @@ pub fn argument_count_error(expr: &Expr) -> Option<String> {
         }
     });
     // A name that LET or LAMBDA gives may be a function's, and is called as what it was given there.
-    error.or_else(|| given::of_others(expr, &given::unknown).iter().find_map(|(name, called)| call_error(name, (*called)?)))
+    let functions = given::of_others(expr, &given::unknown);
+    error.or_else(|| functions.iter().find_map(|(name, called)| call_error(name, (*called)?))).or_else(|| {
+        let mut error = None;
+        expr.walk(&mut |part| {
+            if let Expr::Call(name, args) = part
+                && error.is_none()
+                && let Some(i) = args.iter().enumerate().position(|(i, arg)| takes_cells(name, i) && !may_be_cells(arg))
+                && functions.iter().any(|(own, called)| own == name && called.is_some())
+            {
+                error = Some(format!("{name} takes a range of cells as argument {}, not a value", i + 1));
+            }
+        });
+        error
+    })
+}
+
+/// Whether argument `i` of the function `name`, counted from 0, has to be cells.
+fn takes_cells(name: &str, i: usize) -> bool {
+    match name {
+        "AREAS" | "COLUMN" | "COUNTBLANK" | "COUNTIF" | "FORMULATEXT" | "ISFORMULA" | "OFFSET" | "ROW" => i == 0,
+        "AVERAGEIF" | "SUMIF" => i != 1,
+        "AVERAGEIFS" | "MAXIFS" | "MINIFS" | "SUMIFS" => i == 0 || i % 2 == 1,
+        "COUNTIFS" => i.is_multiple_of(2),
+        "RANK" | "RANK.AVG" | "RANK.EQ" => i == 1,
+        "SUBTOTAL" => i > 0,
+        _ => i == 0 && kition_sheet_functions::is_database(name),
+    }
+}
+
+/// Whether `expr` may give cells: a reference does, and a name or a function that gives one does.
+fn may_be_cells(expr: &Expr) -> bool {
+    match expr {
+        Expr::Number(_) | Expr::Text(_) | Expr::Bool(_) | Expr::Array(_) | Expr::Missing => false,
+        Expr::Paren(inner) | Expr::Unary(UnOp::At, inner) => may_be_cells(inner),
+        Expr::Unary(op, _) => *op == UnOp::Spill,
+        Expr::Binary(op, ..) => matches!(op, BinOp::Range | BinOp::Union | BinOp::Intersect),
+        // A reference that was deleted leaves its error.
+        Expr::Error(_) | Expr::Ref(_) | Expr::Name(_) | Expr::Struct(_) | Expr::Call(..) | Expr::Invoke(..) => true,
+    }
 }
 
 /// The fewest and the most arguments of `name`; `None` for a name that is no function's.

@@ -33,7 +33,8 @@
   F2 (`edit.beginEdit`) edits the active cell in place.
 - Escape cancels; a misspelt function shows `#NAME?`; the formula bar shows the formula while the
   cell shows its value; text from an input method (Chinese) goes through the editor's text sink.
-- A circular reference shows 0; Formulas › Error Checking lists its cells. With iterative
+- The cells of a circular reference show 0; Formulas › Error Checking lists them. A formula that
+  only reads one of them is calculated with that 0 and is not listed. With iterative
   calculation on (`formula.calculationOptions` `iterative`, `maxIterations`, `maxChange`, saved in
   the file's `calcPr`) it settles to a number.
 - Not yet: a dialog on a new circular reference, a 函数参数 (Function Arguments) dialog after

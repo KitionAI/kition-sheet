@@ -235,6 +235,21 @@ impl fmt::Display for RangeRef {
     }
 }
 
+/// Whether a sheet name stands in quotation marks in a reference: it has more in it than letters,
+/// digits, `_` and `.`, begins with a digit, or reads as a cell (`A1`, `R1C1`, `C`) or as TRUE or FALSE.
+pub fn sheet_name_needs_quotes(name: &str) -> bool {
+    let plain = |c: char| c.is_alphanumeric() || matches!(c, '_' | '.');
+    if name.is_empty() || name.starts_with(|c: char| c.is_ascii_digit()) || !name.chars().all(plain) {
+        return true;
+    }
+    let digits = |s: &str| s.trim_start_matches(|c: char| c.is_ascii_digit()).to_string();
+    let upper = name.to_ascii_uppercase();
+    let row = upper.strip_prefix('R').map(digits);
+    let column = row.as_deref().unwrap_or(&upper).strip_prefix('C').map(digits);
+    let by_numbers = column.or(row).is_some_and(|rest| rest.is_empty());
+    by_numbers || CellRef::parse(name).is_some() || upper == "TRUE" || upper == "FALSE"
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -248,6 +263,16 @@ mod tests {
         assert_eq!(letters_to_col("XFE"), None);
         assert_eq!(letters_to_col(""), None);
         assert_eq!(letters_to_col("A1"), None);
+    }
+
+    #[test]
+    fn a_sheet_name_that_reads_as_something_else_needs_quotes() {
+        for plain in ["Sheet1", "Data_2.b", "Rate", "Car", "R1C1x", "RX7R", "\u{8868}\u{683c}"] {
+            assert!(!sheet_name_needs_quotes(plain), "{plain}");
+        }
+        for name in ["", "2026", "My Sheet", "It's", "A-1", "A1", "xfd9", "R", "c", "R1", "C7", "RC", "r1c1", "R2C", "RC3", "true", "FALSE"] {
+            assert!(sheet_name_needs_quotes(name), "{name}");
+        }
     }
 
     #[test]

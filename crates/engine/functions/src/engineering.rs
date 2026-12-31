@@ -794,6 +794,9 @@ const MAX_BESSEL_POINTS: f64 = 4_000_000.0;
 /// J_n(x) for integer n ≥ 0 via Bessel's integral, J_n(x) = (1/2π)∫₀^{2π} cos(nτ − x sin τ) dτ,
 /// evaluated with the trapezoid rule, which converges exponentially for periodic integrands.
 fn bessel_j(n: u32, x: f64) -> Option<f64> {
+    if x == 0.0 {
+        return Some(if n == 0 { 1.0 } else { 0.0 });
+    }
     let pts = (2.0 * (x.abs() + n as f64) + 64.0).ceil();
     if pts > MAX_BESSEL_POINTS {
         return if x.abs() > 1e6 { hankel(n, x.abs()).map(|(j, _)| if x < 0.0 && n % 2 == 1 { -j } else { j }) } else { None };

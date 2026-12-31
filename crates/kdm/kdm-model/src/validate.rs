@@ -5,7 +5,8 @@
 //!   the same line objects), are removed; the first entry stays, where the reader reads it.
 //! - A name scoped to a deleted sheet becomes a workbook name.
 //! - A deleted row or column loses its cells, links and notes. Threads keep their last address,
-//!   including threads another writer started while the line was being deleted.
+//!   including threads another writer started while the line was being deleted. The cells of one whose
+//!   insertion was undone stay, in no place of the sheet, for the redo that brings the line back.
 //! - Of two threads on one cell, made at the same time, the first by its object stays there; the other
 //!   is a thread without a cell.
 //! - A workbook left without sheets gets one, under an id derived from the state, so KDM states
@@ -131,13 +132,17 @@ pub(crate) fn validate_known(tx: &mut Tx<'_>, changed: &BTreeSet<ObjectId>, view
         if !any_gone || !(sheet_changed || threads_changed) {
             continue;
         }
-        let [rows, cols] =
-            lines.map(|axis| axis.into_iter().filter(|(_, gone)| !gone).map(|(line, _)| line.as_str().to_owned()).collect::<HashSet<String>>());
-        let (rows, cols) = (&rows, &cols);
+        let of = |gone: bool| {
+            lines
+                .each_ref()
+                .map(|axis| axis.iter().filter(|line| line.1 == gone).map(|(line, _)| line.as_str().to_owned()).collect::<HashSet<String>>())
+        };
+        let [rows, cols] = &of(false);
         if sheet_changed {
+            let [gone_rows, gone_cols] = &of(true);
             for field in ["cells", "hyperlinks"] {
                 for (key, v) in tx.map_entries(sheet, field)? {
-                    if !valid_key(&key, rows, cols) {
+                    if in_line_of(&key, gone_rows, gone_cols) {
                         // A cell's `Cell` object goes with its entry.
                         if field == "cells"
                             && let Some(cell) = crate::cells::object_of(tx, &v)
@@ -225,6 +230,14 @@ fn live_token(token: &str, live: &HashSet<String>) -> bool {
 fn valid_key(key: &str, rows: &HashSet<String>, cols: &HashSet<String>) -> bool {
     key.match_indices(':').any(|(i, _)| match (key.get(..i), key.get(i + 1..)) {
         (Some(r), Some(c)) => live_token(r, rows) && live_token(c, cols),
+        _ => false,
+    })
+}
+
+/// Whether a cell key (`<row>:<col>`) names a line of `rows` or of `cols`.
+fn in_line_of(key: &str, rows: &HashSet<String>, cols: &HashSet<String>) -> bool {
+    key.match_indices(':').any(|(i, _)| match (key.get(..i), key.get(i + 1..)) {
+        (Some(r), Some(c)) => rows.contains(r) || cols.contains(c),
         _ => false,
     })
 }

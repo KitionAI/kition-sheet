@@ -6,7 +6,7 @@
 use kition_sheet_core::date::{datetime_from_serial, days_in_month, serial_from_ymd};
 use kition_sheet_core::{CellError, DateSystem, Value};
 
-use crate::util::{R, S, array_numbers, as_array, flatten, has, num, num_val, numbers, opt_bool, opt_num};
+use crate::util::{R, S, array_numbers, as_array, flatten, has, left_out, num, num_val, numbers, opt_bool, opt_num};
 use crate::{Arg, Ctx, FnSpec, VAR};
 
 // ---------------------------------------------------------------------------------------------
@@ -116,18 +116,22 @@ fn cumulative(a: &[Arg], principal: bool) -> R<Value> {
     if rate <= 0.0 || np_i <= 0.0 || pv <= 0.0 || start < 1.0 || end < start || end > np_i || (typ != 0.0 && typ != 1.0) {
         return Err(CellError::Num);
     }
-    if end - start > 1e7 || np_i > 1e15 {
+    if np_i > 1e15 {
         return Err(CellError::Num);
     }
+    // Principal repaid by the end of period k is pv ((1+r)^k - 1) / ((1+r)^n - 1). Payments at the
+    // start of each period repay one period sooner: the first is all principal, the others 1/(1+r)
+    // of what the same payment at the end repays.
+    let unit = rate.ln_1p();
+    let share = |from: f64, to: f64| ((to - np_i) * unit).exp() * ((from - to) * unit).exp_m1() / (-np_i * unit).exp_m1();
     let p = pmt_calc(rate, np_i, pv, 0.0, typ);
-    let mut sum = 0.0;
-    let mut per = start;
-    while per <= end {
-        let i = ipmt_calc(rate, per, np_i, pv, 0.0, typ);
-        sum += if principal { p - i } else { i };
-        per += 1.0;
-    }
-    num_val(sum)
+    let repaid = if typ == 0.0 {
+        -pv * share(start - 1.0, end)
+    } else {
+        let first = if start == 1.0 { p } else { 0.0 };
+        first - pv * share(start.max(2.0) - 1.0, end) / (1.0 + rate)
+    };
+    num_val(if principal { repaid } else { p * (end - start + 1.0) - repaid })
 }
 
 fn cumipmt(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
@@ -169,6 +173,10 @@ fn newton(f: impl Fn(f64) -> f64, guess: f64) -> Option<f64> {
 /// Tries Newton from the guess and a few fallback starting points; then bisection over a
 /// bracket if one can be found.
 fn solve_rate(f: impl Fn(f64) -> f64, guess: f64) -> R<f64> {
+    // Everything would be lost.
+    if guess <= -1.0 {
+        return Err(CellError::Value);
+    }
     let check = |r: f64| f(r).is_finite() && f(r).abs() < 1e-7 * (1.0 + f(guess).abs().min(1e12));
     for g in [guess, 0.1, 0.01, 0.5, -0.5, 1.0, 0.001, 5.0, -0.9, 10.0] {
         if let Some(r) = newton(&f, g)
@@ -186,7 +194,8 @@ fn solve_rate(f: impl Fn(f64) -> f64, guess: f64) -> R<f64> {
             _ => continue,
         };
         let (flo, fhi) = (f(lo), f(hi));
-        if !(flo.is_finite() && fhi.is_finite()) || flo * fhi > 0.0 {
+        // By sign, not by the product: a function that fades to 0 has no root there.
+        if !(flo.is_finite() && fhi.is_finite()) || (flo > 0.0 && fhi > 0.0) || (flo < 0.0 && fhi < 0.0) {
             continue;
         }
         let lo_neg = flo < 0.0;
@@ -216,8 +225,8 @@ fn rate(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
         if r.abs() < 1e-12 {
             pv + pmt * np + fv
         } else {
-            let pm1 = (np * r.ln_1p()).exp_m1();
-            pv * (pm1 + 1.0) + pmt * (1.0 + r * typ) * pm1 / r + fv
+            let grown = np * r.ln_1p();
+            pv * grown.exp() + pmt * (1.0 + r * typ) * grown.exp_m1() / r + fv
         }
     };
     let r = solve_rate(f, guess)?;
@@ -233,18 +242,26 @@ fn npv(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     if rate == -1.0 {
         return Err(CellError::Div0);
     }
-    let vals = numbers(a.get(1..).unwrap_or(&[]))?;
     let mut sum = 0.0;
     let mut d = 1.0;
-    for v in vals {
-        d *= 1.0 + rate;
-        sum += v / d;
+    for one in a.iter().skip(1) {
+        // A payment left out is 0 and keeps its period; blank cells are not payments.
+        let payments = if left_out(one) { vec![0.0] } else { numbers(std::slice::from_ref(one))? };
+        for v in payments {
+            d *= 1.0 + rate;
+            sum += v / d;
+        }
     }
     num_val(sum)
 }
 
 /// Values and dates for XNPV/XIRR: both must be numeric and of equal length.
 fn dated_flows(values: &Value, dates: &Value) -> R<(Vec<f64>, Vec<f64>)> {
+    for whole in [values, dates] {
+        if let Value::Error(e) = whole {
+            return Err(*e);
+        }
+    }
     let va = as_array(values);
     let da = as_array(dates);
     if va.data.len() != da.data.len() {
@@ -471,6 +488,8 @@ fn ddb(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
         return Err(CellError::Num);
     }
     let mut rate = factor / life;
+    // Part of the first period is written off as the first period.
+    let period = period.max(1.0);
     let old;
     if rate >= 1.0 {
         rate = 1.0;
@@ -533,7 +552,7 @@ fn amorlinc(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
     let (cost, purchased, first, salvage) = (num(a, 0)?, date(a, 1)?, date(a, 2)?, num(a, 3)?);
     let (period, rate, basis) = (num(a, 4)?.trunc(), num(a, 5)?, basis_arg(a, 6)?);
     let _ = c;
-    if cost < 0.0 || salvage < 0.0 || salvage > cost || period < 0.0 || rate <= 0.0 || first < purchased {
+    if cost < 0.0 || salvage < 0.0 || salvage > cost || period < 0.0 || rate <= 0.0 || first < purchased || basis == 2 {
         return Err(CellError::Num);
     }
     let full = cost * rate;
@@ -550,40 +569,43 @@ fn amordegrc(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
     let (cost, purchased, first, salvage) = (num(a, 0)?, date(a, 1)?, date(a, 2)?, num(a, 3)?);
     let (period, rate, basis) = (num(a, 4)?.trunc(), num(a, 5)?, basis_arg(a, 6)?);
     let _ = c;
-    if cost < 0.0 || salvage < 0.0 || salvage > cost || period < 0.0 || rate <= 0.0 || first < purchased || period > 1e6 {
+    if cost < 0.0 || salvage < 0.0 || salvage > cost || period < 0.0 || rate <= 0.0 || first < purchased || basis == 2 {
         return Err(CellError::Num);
     }
-    let life = 1.0 / rate;
-    let coef = if life < 3.0 {
-        1.0
-    } else if life < 5.0 {
-        1.5
-    } else if life <= 6.0 {
-        2.0
-    } else {
-        2.5
+    // The life in years sets the coefficient. There is none for less than three, or for between four and five.
+    let years = 1.0 / rate;
+    let coefficient = match years {
+        y if y > 6.0 => 2.5,
+        y if y >= 5.0 => 2.0,
+        y if (3.0..=4.0).contains(&y) => 1.5,
+        _ => return Err(CellError::Num),
     };
-    let r = rate * coef;
-    let mut book = cost;
-    let mut dep = (year_frac(purchased, first, basis)? * r * cost).round();
-    if period == 0.0 {
-        return num_val(dep);
+    let life = years.ceil();
+    let mut rate = rate * coefficient;
+    let mut dep = (year_frac(purchased, first, basis)? * rate * cost).round().min(cost - salvage);
+    if period >= life {
+        return num_val(0.0);
     }
-    book -= dep;
-    let mut rest = book - salvage;
-    let mut n = 1.0;
-    while n <= period {
-        dep = (r * book).round();
-        rest -= dep;
-        if rest < 0.0 {
-            // The two final periods split what remains; afterwards nothing is left.
-            let left = period - n;
-            return num_val(if left <= 1.0 { (book * 0.5).round() } else { 0.0 });
-        }
+    let mut book = cost - dep;
+    // Of a very long life, the periods that all take the same share are taken at once.
+    let same = (period.min(life - 3.0) - 10_000.0).max(0.0).trunc();
+    book *= (same * (-rate).ln_1p()).exp();
+    // How many periods come after each, and after the last but one of the life.
+    let last = period - (life - 2.0);
+    for after in (0..(period - same).clamp(period.min(1.0), 10_002.0) as u32).rev() {
+        // Half of what is left goes in the period before the last, and the rest in the last. Nothing
+        // is written off once the value is below the salvage.
+        dep = if book < salvage {
+            0.0
+        } else if f64::from(after) == last {
+            rate = 1.0;
+            book * 0.5
+        } else {
+            rate * book
+        };
         book -= dep;
-        n += 1.0;
     }
-    num_val(dep)
+    num_val(dep.round())
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -690,21 +712,6 @@ fn year_frac(s1: f64, s2: f64, basis: u32) -> R<f64> {
             Ok(days / avg)
         }
     }
-}
-
-/// Days in a year for discount securities.
-fn year_basis(basis: u32, s: f64) -> R<f64> {
-    Ok(match basis {
-        0 | 2 | 4 => 360.0,
-        3 => 365.0,
-        _ => {
-            if is_leap(ymd(s)?.0) {
-                366.0
-            } else {
-                365.0
-            }
-        }
-    })
 }
 
 /// Date `months` months before/after an anchor date, keeping end-of-month alignment.
@@ -840,7 +847,11 @@ fn accrint(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
         }
         Ok(j)
     };
-    let start = if calc_method || settle <= first { issue } else { cd(index_of(settle)?)? };
+    let start = if calc_method || settle <= first { issue } else { first };
+    // A 30/360 year has the same days however it is cut into coupon periods.
+    if basis == 0 || basis == 4 {
+        return num_val(par * rate * day_count(start, settle, basis)? / 360.0);
+    }
     let mut j = index_of(start)?;
     let mut sum = 0.0;
     let mut guard = 0;
@@ -851,13 +862,16 @@ fn accrint(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
         }
         let from = p0.max(start);
         let to = p1.min(settle);
-        if to > from {
-            let nl = match basis {
+        if from == p0 && to == p1 {
+            // A whole coupon period bears the whole coupon, however many days it has.
+            sum += 1.0;
+        } else if to > from {
+            let normal = match basis {
                 1 => p1 - p0,
                 3 => 365.0 / freq,
                 _ => 360.0 / freq,
             };
-            sum += day_count(from, to, basis)? / nl;
+            sum += (to - from) / normal;
         }
         j += 1;
         guard += 1;
@@ -887,33 +901,29 @@ fn disc_args(a: &[Arg]) -> R<(f64, f64, f64, f64, u32)> {
     Ok((s, m, x, y, b))
 }
 
-fn disc_frac(s: f64, m: f64, b: u32) -> R<f64> {
-    Ok(day_count(s, m, b)? / year_basis(b, s)?)
-}
-
 fn disc(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let (s, m, pr, red, b) = disc_args(a)?;
-    num_val((1.0 - pr / red) / disc_frac(s, m, b)?)
+    num_val((1.0 - pr / red) / year_frac(s, m, b)?)
 }
 
 fn pricedisc(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let (s, m, d, red, b) = disc_args(a)?;
-    num_val(red - d * red * disc_frac(s, m, b)?)
+    num_val(red - d * red * year_frac(s, m, b)?)
 }
 
 fn yielddisc(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let (s, m, pr, red, b) = disc_args(a)?;
-    num_val((red / pr - 1.0) / disc_frac(s, m, b)?)
+    num_val((red / pr - 1.0) / year_frac(s, m, b)?)
 }
 
 fn intrate(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let (s, m, inv, red, b) = disc_args(a)?;
-    num_val((red - inv) / inv / disc_frac(s, m, b)?)
+    num_val((red - inv) / inv / year_frac(s, m, b)?)
 }
 
 fn received(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let (s, m, inv, d, b) = disc_args(a)?;
-    let denom = 1.0 - d * disc_frac(s, m, b)?;
+    let denom = 1.0 - d * year_frac(s, m, b)?;
     if denom <= 0.0 {
         return Err(CellError::Num);
     }
@@ -971,9 +981,14 @@ fn mat_terms(a: &[Arg]) -> R<(f64, f64, f64, f64, f64)> {
     if s >= m || issue >= s || rate < 0.0 || x < 0.0 {
         return Err(CellError::Num);
     }
-    let dim = year_frac(issue, m, b)?;
-    let dsm = year_frac(s, m, b)?;
-    let ai = year_frac(issue, s, b)?;
+    // One length of year for all three spans, that of the accrued interest.
+    let (held, whole) = (day_count(issue, s, b)?, day_count(issue, m, b)?);
+    let year = match b {
+        1 => held / year_frac(issue, s, b)?,
+        3 => 365.0,
+        _ => 360.0,
+    };
+    let (dim, dsm, ai) = (whole / year, (whole - held) / year, held / year);
     Ok((dim, dsm, ai, rate, x))
 }
 
@@ -1003,7 +1018,8 @@ fn bond(settle: f64, mat: f64, freq: f64, basis: u32) -> R<Bond> {
     let c = coupons(settle, mat, freq)?;
     let e = coup_days(&c, freq, basis);
     let a = coup_daybs(&c, settle, basis)?;
-    let dsc = coup_daysnc(&c, settle, freq, basis)?;
+    // What is left of the coupon period, so that a whole period is 1 under every basis.
+    let dsc = e - a;
     if e <= 0.0 {
         return Err(CellError::Num);
     }

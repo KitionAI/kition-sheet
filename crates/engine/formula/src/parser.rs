@@ -58,7 +58,9 @@ fn significant_spaces(toks: Vec<Token>) -> Vec<Token> {
     let mut out: Vec<Token> = Vec::with_capacity(toks.len());
     for (i, t) in toks.iter().enumerate() {
         if t.tok == Tok::Space {
-            let prev_end = out.last().is_some_and(|p| matches!(p.tok, Tok::Word(_) | Tok::RParen | Tok::Struct(_)));
+            // `3:5` ends in a number.
+            let row = matches!(out.as_slice(), [.., Token { tok: Tok::Colon, .. }, Token { tok: Tok::Number(_), .. }]);
+            let prev_end = row || out.last().is_some_and(|p| matches!(p.tok, Tok::Word(_) | Tok::RParen | Tok::Struct(_) | Tok::Op("#")));
             let next_start = toks.get(i + 1).is_some_and(|n| matches!(n.tok, Tok::Word(_) | Tok::Sheet(..) | Tok::LParen | Tok::Func(_)));
             if prev_end && next_start {
                 out.push(t.clone());
@@ -189,6 +191,10 @@ impl Parser {
             }
             self.next();
             let rhs = self.expr(bp + 1, allow_union)?;
+            let value = |e: &Expr| matches!(e, Expr::Number(_) | Expr::Text(_) | Expr::Bool(_) | Expr::Array(_));
+            if op == BinOp::Range && (value(&lhs) || value(&rhs)) {
+                return Err(self.err("`:` stands between references"));
+            }
             lhs = combine(op, lhs, rhs);
         }
         self.depth -= 1;
@@ -244,6 +250,17 @@ impl Parser {
                 {
                     return Ok(Expr::Unary(UnOp::Spill, Box::new(r)));
                 }
+                // And `@A1:A3` as `_xlfn.SINGLE(A1:A3)`.
+                if name == "SINGLE"
+                    && args.len() == 1
+                    && let Some(x) = args.pop()
+                {
+                    let x = match x {
+                        Expr::Binary(..) | Expr::Unary(UnOp::Neg | UnOp::Plus | UnOp::Percent, _) => Expr::Paren(Box::new(x)),
+                        x => x,
+                    };
+                    return Ok(Expr::Unary(UnOp::At, Box::new(x)));
+                }
                 Ok(Expr::Call(name, args))
             }
             Tok::Sheet(a, b) => {
@@ -253,6 +270,8 @@ impl Parser {
                 };
                 match self.next() {
                     Tok::Word(w) => self.reference_from_word(sheet, &w),
+                    // Whole rows, `Sheet1!3:Sheet1!5`.
+                    Tok::Number(n) if n.fract() == 0.0 && n >= 1.0 && *self.peek() == Tok::Colon => self.reference_from_word(sheet, &format!("{n}")),
                     Tok::Error(CellError::Ref) => Ok(Expr::Error(CellError::Ref)),
                     t => Err(self.err(format!("expected a reference after the sheet name, found {}", describe(&t)))),
                 }
@@ -273,6 +292,13 @@ impl Parser {
 
     /// A word after an optional sheet: a cell, a column/row range (`A:C`, `3:5`) or a name.
     fn reference_from_word(&mut self, sheet: SheetSel, w: &str) -> Result<Expr, ParseError> {
+        // `Sheet1!A1:Sheet1!B2` is `Sheet1!A1:B2`.
+        if *self.peek() == Tok::Colon
+            && let (SheetSel::Named(name), Tok::Sheet(again, None), Tok::Word(_) | Tok::Number(_)) = (&sheet, self.peek_at(1), self.peek_at(2))
+            && name.to_lowercase() == again.to_lowercase()
+        {
+            self.toks.remove(self.i + 1);
+        }
         if let Some(a) = word_is_cell(w) {
             // Cell, possibly `A1:B2` (merged here so the sheet applies to both ends).
             if *self.peek() == Tok::Colon
@@ -309,15 +335,15 @@ impl Parser {
                 return Ok(Expr::Ref(Reference { sheet, kind: RefKind::Rows(r0, a0, r1, a1) }));
             }
         }
+        if w.chars().next().is_some_and(|c| c.is_ascii_digit()) {
+            return Err(self.err(format!("unexpected `{w}`")));
+        }
         if sheet != SheetSel::Current {
             // Sheet-scoped name `Sheet1!MyName`.
             if let SheetSel::Named(s) = sheet {
                 return Ok(Expr::Name(format!("{s}!{w}")));
             }
             return Err(self.err("invalid 3-D reference"));
-        }
-        if w.chars().next().is_some_and(|c| c.is_ascii_digit()) {
-            return Err(self.err(format!("unexpected `{w}`")));
         }
         // Files write a bare function name standing for a LAMBDA (`GROUPBY(…, SUM)`) as
         // `_xleta.SUM`, sometimes with `_xlfn.` in front.

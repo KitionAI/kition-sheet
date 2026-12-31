@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-readers-of-a-circle
+feature: sheet.formulas.references
+intent: >-
+  Only the cells of a circular reference show 0. A formula that reads one of them, by itself, by a
+  range or by an array, is calculated with that 0 and is not listed as circular.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: crates/engine/calc/tests/recalculation.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-calc
+      test: recalculation
+      filter: circle
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-31"

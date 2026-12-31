@@ -981,6 +981,14 @@ fn merge(s: &mut Session, p: &Json, how: &str) -> Result<Json> {
         for r in &ranges {
             let sh = cx.sheet_mut(sheet)?;
             unmerged.extend(sh.merges.iter().filter(|m| m.intersects(r) && *m != r).map(RangeRef::a1));
+            // An array has no room over merged cells: one that is there gives way, and one that they were in
+            // the way of is laid out.
+            touched.extend(sh.spill_ranges.iter().filter(|(_, over)| over.intersects(r)).map(|(at, _)| (sheet, *at)));
+            touched.extend(sh.circular.iter().map(|at| (sheet, *at)));
+            if sh.merges.iter().any(|m| m.intersects(r)) {
+                let blocked = kition_sheet_core::Value::Error(kition_sheet_core::CellError::Spill);
+                touched.extend(sh.cells.iter().filter(|(_, x)| x.formula.is_some() && x.value == blocked).map(|(at, _)| (sheet, at)));
+            }
             sh.merges.retain(|m| !m.intersects(r));
             match how {
                 "unmerge" => {}

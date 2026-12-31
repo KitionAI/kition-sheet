@@ -1,0 +1,25 @@
+format: 1
+id: regressions/issue-arrays-that-grow-and-meet
+feature: sheet.formulas.references
+intent: >-
+  Arrays that change their size: of two that meet, the first by rows is laid out, whatever was
+  edited last; what reads the cells of an array follows its size; an array over the cells it reads
+  is circular; one of a whole column fits only from the first row; and arrays that read one another's cells
+  settle, or are circular.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: crates/engine/calc/tests/recalculation.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-calc
+      test: recalculation
+      filter: array
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-31"

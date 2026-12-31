@@ -1,0 +1,13 @@
+# Formulas
+={7,8,9}	n:7
+=H1:H3	n:10
+=(H1:H3,L1:L2)	e:#VALUE!
+=H1:INDEX(H1:H5,3)	n:10
+=-H1:H3	n:-10
+=H1:H3%	n:0.1
+=(H1:H3)	n:10
+=+H1:H3	n:10
+=H1:H3&"x"	s:10x
+=Sheet1!H1:H3	n:10
+=H1:I1	n:10
+=H:H	n:10

@@ -11,7 +11,7 @@ use std::collections::HashMap;
 
 use kition_sheet_core::{Array, CellError, Value, sort_compare};
 
-use crate::util::{A, MAX_CELLS, R, arg, array_val, as_array, has, num, opt_bool, scalar};
+use crate::util::{A, MAX_CELLS, R, arg, array_val, as_array, has, left_out, num, opt_bool, scalar, to_int};
 use crate::{Arg, Ctx, FnSpec, VAR};
 
 // ---------------------------------------------------------------------------------------------
@@ -19,11 +19,14 @@ use crate::{Arg, Ctx, FnSpec, VAR};
 
 /// Argument `i` as an owned array; error values propagate.
 fn arr_arg(args: &[Arg], i: usize) -> R<Array> {
-    let v = &arg(args, i)?.value;
-    if let Value::Error(e) = v {
-        return Err(*e);
+    let given = arg(args, i)?;
+    if left_out(given) {
+        return Err(CellError::Value);
     }
-    Ok(as_array(v).into_owned())
+    if let Value::Error(e) = given.value {
+        return Err(e);
+    }
+    Ok(as_array(&given.value).into_owned())
 }
 
 fn rows_of(a: &Array) -> Vec<Vec<Value>> {
@@ -638,7 +641,8 @@ struct Prepared {
 }
 
 /// field_headers: 0 none, 1 present but hidden, 2 generate, 3 present and shown; missing =
-/// automatic (headers when the first value row is all text and the next is not).
+/// automatic: headers when a column of values begins with a text that no text follows, shown when the
+/// rows or the columns are grouped by several fields.
 fn prepare(fields: &[&Array], values: &Array, fh: Option<i64>, filter: Option<&Array>) -> R<Prepared> {
     let n = values.rows;
     for f in fields {
@@ -646,16 +650,17 @@ fn prepare(fields: &[&Array], values: &Array, fh: Option<i64>, filter: Option<&A
             return Err(CellError::Value);
         }
     }
-    let first_text = (0..values.cols).all(|c| matches!(values.get(0, c), Some(Value::Text(_))));
-    let second_not = n > 1 && (0..values.cols).any(|c| !matches!(values.get(1, c), Some(Value::Text(_))));
+    let text = |r: usize, c: usize| matches!(values.get(r, c), Some(Value::Text(_)));
+    let named = n > 1 && (0..values.cols).any(|c| text(0, c) && !text(1, c));
     let mode = match fh {
         Some(m @ 0..=3) => m,
         Some(_) => return Err(CellError::Value),
         None => {
-            if first_text && second_not {
-                3
-            } else {
-                0
+            let several = fields.iter().any(|f| f.cols > 1);
+            match named {
+                true if several => 3,
+                true => 1,
+                false => 0,
             }
         }
     };
@@ -673,10 +678,13 @@ fn prepare(fields: &[&Array], values: &Array, fh: Option<i64>, filter: Option<&A
         .map(|c| if has_hdr { values.get(0, c).cloned().unwrap_or(Value::Empty) } else { Value::from(format!("Value {}", c + 1)) })
         .collect();
     let start = usize::from(has_hdr);
+    if filter.is_some_and(|f| f.data.len() != 1 && f.data.len() != n) {
+        return Err(CellError::Value);
+    }
     let mut rows = Vec::new();
     for r in start..n {
         if let Some(fa) = filter {
-            let v = fa.data.get(r).cloned().unwrap_or(Value::Empty);
+            let v = fa.data.get(if fa.data.len() == 1 { 0 } else { r }).cloned().unwrap_or(Value::Empty);
             if !truthy(&v)? {
                 continue;
             }
@@ -686,39 +694,128 @@ fn prepare(fields: &[&Array], values: &Array, fh: Option<i64>, filter: Option<&A
     Ok(Prepared { field_headers, value_headers, show_headers: show, rows })
 }
 
-fn key_row(a: &Array, r: usize) -> Vec<Value> {
-    (0..a.cols).map(|c| a.get(r, c).cloned().unwrap_or(Value::Empty)).collect()
+/// A line of the answer: the data rows it is of, and how many fields it names. One that names not all of
+/// them is a total.
+#[derive(Clone)]
+struct Line {
+    rows: Vec<usize>,
+    named: usize,
 }
 
-/// Distinct keys in first-seen order, then sorted (by `sort` = ±column index within the key; 0
-/// keeps all keys ascending).
-fn distinct_keys(keys: &[Vec<Value>], sort: i64) -> Vec<Vec<Value>> {
-    let mut seen = std::collections::HashSet::new();
-    let mut out = Vec::new();
-    for k in keys {
-        if seen.insert(row_key(k)) {
-            out.push(k.clone());
+impl Line {
+    fn label(&self, fields: &Array, field: usize) -> Value {
+        if self.named == 0 && field == 0 {
+            return Value::from("Total");
         }
+        let of = self.rows.first().filter(|_| field < self.named);
+        of.and_then(|r| fields.get(*r, field)).cloned().unwrap_or(Value::Empty)
     }
-    let width = out.first().map_or(0, Vec::len);
-    let mut orders = vec![1i64; width];
-    if sort != 0 {
-        let i = sort.unsigned_abs() as usize;
-        if i >= 1 && i <= width {
-            if let Some(o) = orders.get_mut(i - 1) {
-                *o = sort.signum();
+}
+
+/// How data is grouped by the rows, or by the columns, of the answer.
+struct Grouping<'a> {
+    fields: &'a Array,
+    /// 0 for no totals, 1 for the one of all, 2 for those of the first field too, and so on; below 0
+    /// they stand before what they are of.
+    totals: i64,
+    /// The columns to sort by, from 1: those of the fields, then those of the values. Below 0 downwards.
+    sort: Vec<i64>,
+    /// Each field is sorted by itself, not within the ones before it.
+    table: bool,
+}
+
+impl<'a> Grouping<'a> {
+    fn new(fields: &'a Array, args: &[Arg], totals: usize, sort: usize, table: bool) -> R<Grouping<'a>> {
+        let sort = match opt_arr(args, sort)? {
+            Some(sort) => sort.data.iter().map(|n| to_int(n.to_number()?)).collect::<R<_>>()?,
+            None => vec![1],
+        };
+        Ok(Grouping { fields, totals: opt_count(args, totals)?.unwrap_or(1), sort, table })
+    }
+
+    /// The groups that differ in these fields.
+    fn split(&self, rows: &[usize], fields: std::ops::Range<usize>) -> Vec<Vec<usize>> {
+        let mut places: HashMap<String, usize> = HashMap::new();
+        let mut groups: Vec<Vec<usize>> = Vec::new();
+        for r in rows {
+            let key: Vec<Value> = fields.clone().map(|c| self.fields.get(*r, c).cloned().unwrap_or(Value::Empty)).collect();
+            let place = *places.entry(row_key(&key)).or_insert(groups.len());
+            match groups.get_mut(place) {
+                Some(group) => group.push(*r),
+                None => groups.push(vec![*r]),
             }
-            // Sort key column first.
-            out.sort_by(|a, b| {
-                let ka = vec![a.get(i - 1).cloned().unwrap_or(Value::Empty)];
-                let kb = vec![b.get(i - 1).cloned().unwrap_or(Value::Empty)];
-                cmp_keys(&ka, &kb, &[sort.signum()]).then_with(|| cmp_keys(a, b, &vec![1; width]))
-            });
-            return out;
         }
+        groups
     }
-    out.sort_by(|a, b| cmp_keys(a, b, &orders));
-    out
+
+    /// Those of some data rows that are in the group a line is a part of: of all of them, the ones that
+    /// have the line's fields but its last.
+    fn in_the_group_of(&self, line: &Line, among: &[usize]) -> Vec<usize> {
+        let key = |r: usize| {
+            row_key(&(0..line.named.saturating_sub(1)).map(|c| self.fields.get(r, c).cloned().unwrap_or(Value::Empty)).collect::<Vec<_>>())
+        };
+        let Some(own) = line.rows.first().map(|r| key(*r)) else { return Vec::new() };
+        among.iter().copied().filter(|r| key(*r) == own).collect()
+    }
+
+    /// The lines in their order. `value` works out a column of values for some data rows.
+    fn lines(&self, rows: Vec<usize>, values: usize, value: &mut dyn FnMut(&[usize], usize) -> Value) -> R<Vec<Line>> {
+        let width = self.fields.cols;
+        let column = |n: i64| n.unsigned_abs() as usize;
+        let by_value = self.sort.iter().copied().find(|n| column(*n) > width);
+        let wrong = |(i, n): (usize, &i64)| *n == 0 || column(*n) > width + values || self.sort.iter().skip(i + 1).any(|m| column(*m) == column(*n));
+        if self.sort.iter().enumerate().any(wrong)
+            || (by_value.is_some() && self.sort.len() > 1)
+            || column(self.totals) > if self.table { 1 } else { width }
+        {
+            return Err(CellError::Value);
+        }
+        enum Step {
+            Total(Line),
+            Group(Line),
+        }
+        let mut out = Vec::new();
+        let mut steps = vec![Step::Group(Line { rows, named: 0 })];
+        while let Some(step) = steps.pop() {
+            let line = match step {
+                Step::Group(line) if line.named < width => line,
+                Step::Total(line) | Step::Group(line) => {
+                    out.push(line);
+                    if out.len().saturating_mul(width + values) > MAX_CELLS {
+                        return Err(CellError::Num);
+                    }
+                    continue;
+                }
+            };
+            let named = if self.table { width } else { line.named + 1 };
+            let fields = line.named..named;
+            // The fields to sort by first, then the others upwards.
+            let mut orders: Vec<(usize, i64)> = self.sort.iter().map(|n| (column(*n) - 1, n.signum())).filter(|(c, _)| fields.contains(c)).collect();
+            orders.extend(fields.clone().filter(|c| !self.sort.iter().any(|n| column(*n) == c + 1)).map(|c| (c, 1)));
+            let mut groups: Vec<(Value, Vec<usize>)> = self
+                .split(&line.rows, fields)
+                .into_iter()
+                .map(|rows| (by_value.map_or(Value::Empty, |n| value(&rows, column(n) - 1 - width)), rows))
+                .collect();
+            let key = |rows: &[usize]| -> Vec<Value> {
+                orders.iter().map(|(c, _)| rows.first().and_then(|r| self.fields.get(*r, *c)).cloned().unwrap_or(Value::Empty)).collect()
+            };
+            let signs: Vec<i64> = orders.iter().map(|(_, sign)| *sign).collect();
+            groups.sort_by(|(a, x), (b, y)| {
+                let values = cmp_keys(std::slice::from_ref(a), std::slice::from_ref(b), &[by_value.map_or(1, i64::signum)]);
+                values.then_with(|| cmp_keys(&key(x), &key(y), &signs))
+            });
+            let total = column(self.totals) > line.named;
+            if total && self.totals > 0 {
+                steps.push(Step::Total(line.clone()));
+            }
+            steps.extend(groups.into_iter().rev().map(|(_, rows)| Step::Group(Line { rows, named })));
+            if total && self.totals < 0 {
+                steps.push(Step::Total(line));
+            }
+        }
+        Ok(out)
+    }
 }
 
 fn opt_arr(args: &[Arg], i: usize) -> R<Option<Array>> {
@@ -727,181 +824,140 @@ fn opt_arr(args: &[Arg], i: usize) -> R<Option<Array>> {
 
 fn groupby(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let f = parse_agg(&arg(args, 2)?.value)?;
-    groupby_by(args, &mut |vs: &[&Value]| aggregate(f, vs))
+    groupby_by(args, &mut |vs, _| aggregate(f, vs))
 }
 
-/// GROUPBY with its `function` (argument 3, not read) given as `agg`, which aggregates one value
-/// column of one group: the evaluator's path for a LAMBDA or a bare function name (`SUM`).
-pub fn groupby_with(args: &[Arg], agg: &mut dyn FnMut(&[&Value]) -> Value) -> Value {
+/// What aggregates one value column of one group. The second argument gives the column of values that
+/// they are a part of, for a function that takes two.
+pub type Aggregate<'a> = dyn FnMut(&[&Value], &mut dyn FnMut() -> Value) -> Value + 'a;
+
+/// GROUPBY with its `function` (argument 3, not read) given as `agg`: the evaluator's path for a LAMBDA
+/// or a bare function name (`SUM`).
+pub fn groupby_with(args: &[Arg], agg: &mut Aggregate) -> Value {
     groupby_by(args, agg).unwrap_or_else(Value::Error)
 }
 
 /// PIVOTBY with its `function` (argument 4, not read) given as `agg` (see [`groupby_with`]).
-pub fn pivotby_with(args: &[Arg], agg: &mut dyn FnMut(&[&Value]) -> Value) -> Value {
+pub fn pivotby_with(args: &[Arg], agg: &mut Aggregate) -> Value {
     pivotby_by(args, agg).unwrap_or_else(Value::Error)
 }
 
-fn groupby_by(args: &[Arg], agg: &mut dyn FnMut(&[&Value]) -> Value) -> R<Value> {
+/// `agg` for a column of values and some data rows, which are a part of `whole`; blank for no rows.
+fn worked_out(values: &Array, agg: &mut Aggregate, rows: &[usize], c: usize, whole: &mut dyn FnMut() -> Value) -> Value {
+    if rows.is_empty() {
+        return Value::Empty;
+    }
+    let of: Vec<&Value> = rows.iter().filter_map(|r| values.get(*r, c)).collect();
+    agg(&of, whole)
+}
+
+/// The values of a column in some data rows.
+fn in_rows(values: &Array, rows: &[usize], c: usize) -> Value {
+    Array::column(rows.iter().filter_map(|r| values.get(*r, c)).cloned().collect()).into()
+}
+
+fn groupby_by(args: &[Arg], agg: &mut Aggregate) -> R<Value> {
     let rf = arr_arg(args, 0)?;
     let vals = arr_arg(args, 1)?;
     let fh = opt_count(args, 3)?;
-    let total = opt_count(args, 4)?.unwrap_or(1);
-    let sort = opt_count(args, 5)?.unwrap_or(1);
     let filter = opt_arr(args, 6)?;
-    let p = prepare(&[&rf], &vals, fh, filter.as_ref())?;
-    let keys: Vec<Vec<Value>> = p.rows.iter().map(|&r| key_row(&rf, r)).collect();
-    let mut groups: HashMap<String, Vec<usize>> = HashMap::new();
-    for (k, &r) in keys.iter().zip(p.rows.iter()) {
-        groups.entry(row_key(k)).or_default().push(r);
-    }
-    let sort_in_keys = if sort.unsigned_abs() as usize <= rf.cols { sort } else { 0 };
-    let mut ordered = distinct_keys(&keys, sort_in_keys);
-    let mut agg_row = |rows: &[usize]| -> Vec<Value> {
-        (0..vals.cols)
-            .map(|c| {
-                let vs: Vec<&Value> = rows.iter().filter_map(|&r| vals.get(r, c)).collect();
-                agg(&vs)
-            })
-            .collect()
+    let table = match opt_count(args, 7)?.unwrap_or(0) {
+        0 => false,
+        1 => true,
+        _ => return Err(CellError::Value),
     };
-    let mut lines: Vec<Vec<Value>> = ordered
-        .drain(..)
-        .map(|k| {
-            let rows = groups.get(&row_key(&k)).cloned().unwrap_or_default();
-            let mut line = k;
-            line.extend(agg_row(&rows));
-            line
-        })
-        .collect();
-    // Sorting by a value column.
-    if sort.unsigned_abs() as usize > rf.cols {
-        let ci = sort.unsigned_abs() as usize - 1;
-        lines
-            .sort_by(|a, b| cmp_keys(&[a.get(ci).cloned().unwrap_or(Value::Empty)], &[b.get(ci).cloned().unwrap_or(Value::Empty)], &[sort.signum()]));
+    let grouping = Grouping::new(&rf, args, 4, 5, table)?;
+    let p = prepare(&[&rf], &vals, fh, filter.as_ref())?;
+    if p.rows.is_empty() {
+        return Err(CellError::Calc);
     }
-    let mut out = Vec::new();
+    let mut all: Vec<Option<Value>> = vec![None; vals.cols];
+    let mut of_all = |c: usize| all.get_mut(c).map_or(Value::Empty, |all| all.get_or_insert_with(|| in_rows(&vals, &p.rows, c)).clone());
+    let mut value = |rows: &[usize], c: usize| worked_out(&vals, agg, rows, c, &mut || of_all(c));
+    let lines = grouping.lines(p.rows.clone(), vals.cols, &mut value)?;
+    let mut out = Vec::with_capacity(lines.len() + 1);
     if p.show_headers {
-        let mut h = p.field_headers.clone();
-        h.extend(p.value_headers.iter().cloned());
-        out.push(h);
+        out.push([p.field_headers.as_slice(), p.value_headers.as_slice()].concat());
     }
-    let mut total_line = vec![Value::from("Total")];
-    total_line.resize(rf.cols, Value::Empty);
-    total_line.extend(agg_row(&p.rows));
-    if total < 0 {
-        out.push(total_line);
-        out.extend(lines);
-    } else {
-        out.extend(lines);
-        if total > 0 {
-            out.push(total_line);
-        }
+    for line in lines {
+        let labels = (0..rf.cols).map(|c| line.label(&rf, c));
+        out.push(labels.chain((0..vals.cols).map(|c| value(&line.rows, c))).collect());
     }
     from_rows(out, &Value::Empty)
 }
 
 fn pivotby(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let f = parse_agg(&arg(args, 3)?.value)?;
-    pivotby_by(args, &mut |vs: &[&Value]| aggregate(f, vs))
+    pivotby_by(args, &mut |vs, _| aggregate(f, vs))
 }
 
-fn pivotby_by(args: &[Arg], aggregate_group: &mut dyn FnMut(&[&Value]) -> Value) -> R<Value> {
+fn pivotby_by(args: &[Arg], agg: &mut Aggregate) -> R<Value> {
     let rf = arr_arg(args, 0)?;
     let cf = arr_arg(args, 1)?;
     let vals = arr_arg(args, 2)?;
     let fh = opt_count(args, 4)?;
-    let row_total = opt_count(args, 5)?.unwrap_or(1);
-    let row_sort = opt_count(args, 6)?.unwrap_or(1);
-    let col_total = opt_count(args, 7)?.unwrap_or(1);
-    let col_sort = opt_count(args, 8)?.unwrap_or(1);
     let filter = opt_arr(args, 9)?;
+    let relative_to = opt_count(args, 10)?.unwrap_or(0);
+    if !(0..=4).contains(&relative_to) {
+        return Err(CellError::Value);
+    }
+    let (by_row, by_column) = (Grouping::new(&rf, args, 5, 6, false)?, Grouping::new(&cf, args, 7, 8, false)?);
     let p = prepare(&[&rf, &cf], &vals, fh, filter.as_ref())?;
-    let rkeys: Vec<Vec<Value>> = p.rows.iter().map(|&r| key_row(&rf, r)).collect();
-    let ckeys: Vec<Vec<Value>> = p.rows.iter().map(|&r| key_row(&cf, r)).collect();
-    let rk = distinct_keys(&rkeys, if row_sort.unsigned_abs() as usize <= rf.cols { row_sort } else { 0 });
-    let ck = distinct_keys(&ckeys, if col_sort.unsigned_abs() as usize <= cf.cols { col_sort } else { 0 });
-    if rk.len().saturating_add(2).saturating_mul((ck.len() + 1).saturating_mul(vals.cols).saturating_add(rf.cols)) > MAX_CELLS {
+    if p.rows.is_empty() {
+        return Err(CellError::Calc);
+    }
+    let mut all: Vec<Option<Value>> = vec![None; vals.cols];
+    let mut of_all = |c: usize| all.get_mut(c).map_or(Value::Empty, |all| all.get_or_insert_with(|| in_rows(&vals, &p.rows, c)).clone());
+    let mut value = |rows: &[usize], c: usize| worked_out(&vals, agg, rows, c, &mut || of_all(c));
+    let rows = by_row.lines(p.rows.clone(), vals.cols, &mut value)?;
+    let cols = by_column.lines(p.rows.clone(), vals.cols, &mut value)?;
+    let wide = cols.len().saturating_mul(vals.cols).saturating_add(rf.cols);
+    if rows.len().saturating_add(cf.cols + 2).saturating_mul(wide) > MAX_CELLS {
         return Err(CellError::Num);
     }
-    let mut cell: HashMap<(String, String), Vec<usize>> = HashMap::new();
-    for ((r, c), &i) in rkeys.iter().zip(ckeys.iter()).zip(p.rows.iter()) {
-        cell.entry((row_key(r), row_key(c))).or_default().push(i);
+    let lead = || vec![Value::Empty; rf.cols];
+    let mut out: Vec<Vec<Value>> = Vec::with_capacity(rows.len() + cf.cols + 2);
+    let (row_headers, column_headers) = p.field_headers.split_at(rf.cols.min(p.field_headers.len()));
+    if p.show_headers {
+        // The names of the fields of the columns stand over the first of them.
+        let names: Vec<String> = column_headers.iter().map(|h| h.to_text()).collect::<R<_>>()?;
+        out.push([lead(), vec![Value::from(names.join(","))]].concat());
     }
-    let mut agg = |rows: &[usize], c: usize| -> Value {
-        if rows.is_empty() {
-            return Value::Empty;
-        }
-        let vs: Vec<&Value> = rows.iter().filter_map(|&r| vals.get(r, c)).collect();
-        aggregate_group(&vs)
-    };
-    let rows_for = |r: Option<&Vec<Value>>, c: Option<&Vec<Value>>| -> Vec<usize> {
-        let rkey = r.map(|k| row_key(k));
-        let ckey = c.map(|k| row_key(k));
-        p.rows
-            .iter()
-            .zip(rkeys.iter().zip(ckeys.iter()))
-            .filter(|(_, (a, b))| rkey.as_ref().is_none_or(|k| *k == row_key(a)) && ckey.as_ref().is_none_or(|k| *k == row_key(b)))
-            .map(|(&i, _)| i)
-            .collect()
-    };
-    let mut cols: Vec<Option<&Vec<Value>>> = ck.iter().map(Some).collect();
-    if col_total > 0 {
-        cols.push(None);
-    } else if col_total < 0 {
-        cols.insert(0, None);
+    for field in 0..cf.cols {
+        let labels = cols.iter().flat_map(|line| std::iter::repeat_n(line.label(&cf, field), vals.cols));
+        out.push(lead().into_iter().chain(labels).collect());
     }
-    let lead = rf.cols;
-    let mut out: Vec<Vec<Value>> = Vec::new();
-    // Column header rows: one per column field, plus value names when several value columns.
-    for level in 0..cf.cols {
-        let mut line = vec![Value::Empty; lead];
-        for c in &cols {
-            for _ in 0..vals.cols {
-                line.push(match c {
-                    Some(k) => k.get(level).cloned().unwrap_or(Value::Empty),
-                    None if level == 0 => Value::from("Total"),
-                    None => Value::Empty,
-                });
+    if p.show_headers {
+        out.push(row_headers.iter().chain(cols.iter().flat_map(|_| &p.value_headers)).cloned().collect());
+    }
+    // The columns each data row counts in.
+    let mut counts_in: HashMap<usize, Vec<usize>> = HashMap::new();
+    for (c, line) in cols.iter().enumerate() {
+        line.rows.iter().for_each(|r| counts_in.entry(*r).or_default().push(c));
+    }
+    for line in rows {
+        let mut cells: Vec<Vec<usize>> = vec![Vec::new(); cols.len()];
+        for r in &line.rows {
+            for c in counts_in.get(r).into_iter().flatten() {
+                if let Some(cell) = cells.get_mut(*c) {
+                    cell.push(*r);
+                }
             }
         }
-        out.push(line);
-    }
-    if vals.cols > 1 || p.show_headers {
-        let mut line: Vec<Value> = if p.show_headers { p.field_headers.iter().take(lead).cloned().collect() } else { vec![Value::Empty; lead] };
-        line.resize(lead, Value::Empty);
-        for _ in &cols {
-            line.extend(p.value_headers.iter().cloned());
-        }
-        out.push(line);
-    }
-    let mut body_line = |r: Option<&Vec<Value>>| -> Vec<Value> {
-        let mut line: Vec<Value> = match r {
-            Some(k) => k.clone(),
-            None => {
-                let mut l = vec![Value::from("Total")];
-                l.resize(lead, Value::Empty);
-                l
-            }
-        };
-        for c in &cols {
-            let rows = match (r, c) {
-                (Some(rk), Some(ck)) => cell.get(&(row_key(rk), row_key(ck))).cloned().unwrap_or_default(),
-                _ => rows_for(r, *c),
+        let mut row: Vec<Value> = (0..rf.cols).map(|c| line.label(&rf, c)).collect();
+        for (cell, column) in cells.iter().zip(&cols) {
+            // What a value is a part of: its column, its row, everything, or its row or its column among
+            // those of the group that its column or its row is in.
+            let mut whole = |c: usize| match relative_to {
+                0 => in_rows(&vals, &column.rows, c),
+                1 => in_rows(&vals, &line.rows, c),
+                2 => of_all(c),
+                3 => in_rows(&vals, &by_column.in_the_group_of(column, &line.rows), c),
+                _ => in_rows(&vals, &by_row.in_the_group_of(&line, &column.rows), c),
             };
-            for vc in 0..vals.cols {
-                line.push(agg(&rows, vc));
-            }
+            row.extend((0..vals.cols).map(|c| worked_out(&vals, agg, cell, c, &mut || whole(c))));
         }
-        line
-    };
-    if row_total < 0 {
-        out.push(body_line(None));
-    }
-    for k in &rk {
-        out.push(body_line(Some(k)));
-    }
-    if row_total > 0 {
-        out.push(body_line(None));
+        out.push(row);
     }
     from_rows(out, &Value::Empty)
 }
@@ -1200,17 +1256,18 @@ mod tests {
     #[test]
     fn groupby() {
         let (region, _, amt) = sales();
+        let r = ev("GROUPBY", vec![rf(region.clone()), rf(amt.clone()), t("SUM"), n(3.0)]);
+        let named = vec![
+            vec![tv("Region"), tv("Amount")],
+            vec![tv("East"), nv(15.0)],
+            vec![tv("North"), nv(1.0)],
+            vec![tv("West"), nv(27.0)],
+            vec![tv("Total"), nv(43.0)],
+        ];
+        assert_eq!(rows_of(&r), named);
+        // Nothing said of them, the names are known for what they are, and shown over several fields only.
         let r = ev("GROUPBY", vec![rf(region.clone()), rf(amt.clone()), t("SUM")]);
-        assert_eq!(
-            rows_of(&r),
-            vec![
-                vec![tv("Region"), tv("Amount")],
-                vec![tv("East"), nv(15.0)],
-                vec![tv("North"), nv(1.0)],
-                vec![tv("West"), nv(27.0)],
-                vec![tv("Total"), nv(43.0)],
-            ]
-        );
+        assert_eq!(rows_of(&r), named[1..]);
         let r = ev("GROUPBY", vec![rf(region.clone()), rf(amt.clone()), n(2.0), n(1.0), n(0.0), n(-1.0)]);
         assert_eq!(rows_of(&r), vec![vec![tv("West"), nv(2.0)], vec![tv("North"), nv(1.0)], vec![tv("East"), nv(2.0)]]);
         let r = ev("GROUPBY", vec![rf(region.clone()), rf(amt.clone()), t("max"), n(1.0), n(0.0), n(-2.0)]);

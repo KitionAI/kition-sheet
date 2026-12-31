@@ -75,6 +75,7 @@ pub(crate) mod stat;
 pub(crate) mod text;
 pub(crate) mod util;
 
+pub use database::{column_labelled, is_database};
 pub use dynamic::{groupby_with, pivotby_with};
 pub use math::power_of;
 pub use stat::{aggregate_values, aggregate_values_k};
@@ -85,16 +86,19 @@ pub use stat::{aggregate_values, aggregate_values_k};
 pub struct Arg {
     pub value: Value,
     pub from_ref: bool,
+    /// Nothing was given: it stands between two commas (`F(1,,2)`). `value` is `Empty` then, as that
+    /// of a blank cell is.
+    pub left_out: bool,
 }
 
 impl Arg {
     /// A literal (non-reference) argument.
     pub fn val(value: impl Into<Value>) -> Arg {
-        Arg { value: value.into(), from_ref: false }
+        Arg { value: value.into(), from_ref: false, left_out: false }
     }
     /// An argument that came from a cell or range reference.
     pub fn reference(value: impl Into<Value>) -> Arg {
-        Arg { value: value.into(), from_ref: true }
+        Arg { value: value.into(), from_ref: true, left_out: false }
     }
 }
 

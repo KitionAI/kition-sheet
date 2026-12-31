@@ -5,7 +5,8 @@ use kition_sheet_core::{CellError, Value, number_to_text};
 
 use crate::criteria::wildcard_find;
 use crate::util::{
-    A, MAX_TEXT, R, S, arg, array_val, as_array, boolean, has, num, num_val, opt_bool, opt_int, opt_num, round_half_away, scalar, text, text_val,
+    A, MAX_TEXT, R, S, arg, array_val, as_array, boolean, has, left_out, num, num_val, opt_bool, opt_int, opt_num, round_half_away, scalar, text,
+    text_val,
 };
 use crate::{Arg, Ctx, FnSpec, VAR};
 
@@ -54,7 +55,8 @@ fn concat(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
 
 fn textjoin(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let delims: Vec<String> = as_array(&arg(a, 0)?.value).iter().map(|v| v.to_text()).collect::<R<_>>()?;
-    let ignore = boolean(a, 1)?;
+    // Left out, blanks are passed over.
+    let ignore = !has(a, 1) || boolean(a, 1)?;
     let mut items = Vec::new();
     for x in a.iter().skip(2) {
         for v in as_array(&x.value).iter() {
@@ -467,7 +469,13 @@ fn value(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
 fn numbervalue(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let s = text(a, 0)?;
     let dec = if a.len() > 1 { text(a, 1)?.chars().next().ok_or(CellError::Value)? } else { '.' };
-    let grp = if a.len() > 2 { text(a, 2)?.chars().next().ok_or(CellError::Value)? } else { ',' };
+    let grp = if a.len() > 2 {
+        text(a, 2)?.chars().next().ok_or(CellError::Value)?
+    } else if dec == ',' {
+        '.'
+    } else {
+        ','
+    };
     if dec == grp {
         return Err(CellError::Value);
     }
@@ -568,8 +576,9 @@ fn t_fn(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     }
 }
 
-fn identity(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    text_val(text(a, 0)?)
+/// Of a range, the text of its first cell.
+fn phonetic(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
+    text_val(scalar(arg(a, 0)?).to_text()?)
 }
 
 /// Lower-cased char sequence with one char per input char (keeps positions aligned).
@@ -609,7 +618,8 @@ fn find_matches(text: &[char], delims: &[Vec<char>], insensitive: bool) -> Vec<(
 fn text_before_after(a: &[Arg], before: bool) -> R<Value> {
     let s = chars(&text(a, 0)?);
     let delims = delimiters(&arg(a, 1)?.value)?;
-    let inst = opt_int(a, 2, 1)?;
+    // An argument left out between its commas takes its default, as one that is not given.
+    let inst = if has(a, 2) { opt_int(a, 2, 1)? } else { 1 };
     let mode = opt_int(a, 3, 0)?;
     let match_end = opt_bool(a, 4, false)?;
     if !(0..=1).contains(&mode) || inst == 0 || inst.unsigned_abs() as usize > s.len().max(1) {
@@ -630,8 +640,8 @@ fn text_before_after(a: &[Arg], before: bool) -> R<Value> {
     match hit {
         Some(&(st, en)) => text_val(if before { s[..st].iter().collect::<String>() } else { s[en..].iter().collect::<String>() }),
         None => match a.get(5) {
-            Some(x) => Ok(scalar(x)),
-            None => Err(CellError::NA),
+            Some(x) if !left_out(x) => Ok(scalar(x)),
+            _ => Err(CellError::NA),
         },
     }
 }
@@ -644,17 +654,29 @@ fn textafter(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     text_before_after(a, false)
 }
 
-fn split_by(s: &[char], delims: &[Vec<char>], insensitive: bool) -> Vec<Vec<char>> {
-    if delims.iter().all(|d| d.is_empty()) {
-        return vec![s.to_vec()];
+/// The text between the delimiters, in rows. Where one of either kind stands, it is one of columns.
+fn split_by(s: &[char], columns: &[Vec<char>], rows: &[Vec<char>], insensitive: bool) -> Vec<Vec<String>> {
+    let folded = |of: &[char]| if insensitive { fold(of) } else { of.to_vec() };
+    let folded_all = |of: &[Vec<char>]| -> Vec<Vec<char>> { of.iter().map(|d| folded(d)).collect() };
+    let (text, columns, rows) = (folded(s), folded_all(columns), folded_all(rows));
+    let longest = |of: &[Vec<char>], i: usize| of.iter().filter(|d| text[i..].starts_with(d)).map(Vec::len).max();
+    let (mut out, mut row) = (Vec::new(), Vec::new());
+    let (mut last, mut i) = (0, 0);
+    while i < s.len() {
+        let column = longest(&columns, i);
+        let Some(length) = column.or_else(|| longest(&rows, i)) else {
+            i += 1;
+            continue;
+        };
+        row.push(s[last..i].iter().collect());
+        if column.is_none() {
+            out.push(std::mem::take(&mut row));
+        }
+        i += length;
+        last = i;
     }
-    let mut out = Vec::new();
-    let mut last = 0;
-    for (st, en) in find_matches(s, delims, insensitive) {
-        out.push(s[last..st].to_vec());
-        last = en;
-    }
-    out.push(s[last..].to_vec());
+    row.push(s[last..].iter().collect());
+    out.push(row);
     out
 }
 
@@ -662,7 +684,7 @@ fn textsplit(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let s = chars(&text(a, 0)?);
     let col_d = if has(a, 1) { delimiters(&arg(a, 1)?.value)? } else { vec![] };
     let row_d = if has(a, 2) { delimiters(&arg(a, 2)?.value)? } else { vec![] };
-    if col_d.iter().all(|d| d.is_empty()) && row_d.iter().all(|d| d.is_empty()) {
+    if (col_d.is_empty() && row_d.is_empty()) || col_d.iter().chain(&row_d).any(|d| d.is_empty()) {
         return Err(CellError::Value);
     }
     let ignore = opt_bool(a, 3, false)?;
@@ -672,12 +694,8 @@ fn textsplit(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     }
     let pad = if has(a, 5) { scalar(arg(a, 5)?) } else { Value::Error(CellError::NA) };
     let mut rows: Vec<Vec<String>> = Vec::new();
-    for r in split_by(&s, &row_d, mode == 1) {
-        if ignore && r.is_empty() {
-            continue;
-        }
-        let cells: Vec<String> =
-            split_by(&r, &col_d, mode == 1).into_iter().filter(|c| !(ignore && c.is_empty())).map(|c| c.into_iter().collect()).collect();
+    for r in split_by(&s, &col_d, &row_d, mode == 1) {
+        let cells: Vec<String> = r.into_iter().filter(|c| !(ignore && c.is_empty())).collect();
         if ignore && cells.is_empty() {
             continue;
         }
@@ -1021,7 +1039,7 @@ pub(crate) fn specs() -> Vec<FnSpec> {
         f!("ASC", 1, 1, Text, S, "ASC(text)", "Converts full-width characters to half-width.", asc),
         f!("DBCS", 1, 1, Text, S, "DBCS(text)", "Converts half-width characters to full-width.", dbcs),
         f!("JIS", 1, 1, Text, S, "JIS(text)", "Converts half-width characters to full-width.", dbcs),
-        f!("PHONETIC", 1, 1, Text, S, "PHONETIC(reference)", "Returns the phonetic (furigana) text; here the text itself.", identity),
+        f!("PHONETIC", 1, 1, Text, A, "PHONETIC(reference)", "Returns the phonetic (furigana) text; here the text itself.", phonetic),
     ]
 }
 

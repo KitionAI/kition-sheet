@@ -4,7 +4,7 @@
 use kition_sheet_core::{CellError, Value};
 
 use crate::special::{erf, gamma, invert, ln_beta, ln_gamma, norm_cdf, norm_inv, norm_pdf, reg_gamma_p, reg_gamma_q, reg_inc_beta};
-use crate::util::{A, R, S, arg, array_numbers, array_val, as_array, boolean, has, num, num_val, numbers, numbers_a, opt_num};
+use crate::util::{A, R, S, arg, array_numbers, array_val, as_array, boolean, has, left_out, num, num_val, numbers, numbers_a, opt_num};
 use crate::{Arg, Ctx, FnSpec, VAR};
 
 type C<'a> = &'a mut dyn Ctx;
@@ -92,10 +92,11 @@ fn max_of(v: &[f64]) -> f64 {
 
 /// k-th largest (k is rounded up).
 fn kth(v: Vec<f64>, k: f64, largest: bool) -> R<f64> {
-    let k = k.ceil();
     if k.is_nan() || k < 1.0 || k > v.len() as f64 {
         return Err(CellError::Num);
     }
+    // Between two places, both count to the smaller value.
+    let k = if largest { k.ceil() } else { k.trunc() };
     let s = sorted(v);
     let k = k as usize;
     let idx = if largest { s.len() - k } else { k - 1 };
@@ -151,7 +152,8 @@ fn quartile_exc(v: Vec<f64>, q: f64) -> R<f64> {
 }
 
 fn arg_nums(a: &[Arg], i: usize) -> R<Vec<f64>> {
-    array_numbers(&arg(a, i)?.value)
+    let one = arg(a, i)?;
+    if left_out(one) { Ok(vec![0.0]) } else { array_numbers(&one.value) }
 }
 
 /// Pairs of numbers at matching positions of two arrays (pairs with a non-number skipped).
@@ -248,6 +250,8 @@ fn count_impl(a: &[Arg]) -> f64 {
             _ if x.from_ref => {}
             Value::Bool(_) => c += 1,
             Value::Text(t) if kition_sheet_core::parse::parse_number_text(t).is_some() => c += 1,
+            // Left out between its commas, an argument is 0.
+            Value::Empty if x.left_out => c += 1,
             _ => {}
         }
     }
@@ -259,7 +263,7 @@ fn counta_impl(a: &[Arg]) -> f64 {
     for x in a {
         match &x.value {
             Value::Array(arr) => c += arr.iter().filter(|v| !v.is_empty()).count(),
-            Value::Empty if x.from_ref => {}
+            Value::Empty if !x.left_out => {}
             _ => c += 1,
         }
     }
@@ -309,7 +313,7 @@ fn rank_impl(a: &[Arg], avg: bool) -> R<Value> {
 fn percentrank_impl(a: &[Arg], exc: bool) -> R<Value> {
     let s = sorted(arg_nums(a, 0)?);
     let x = num(a, 1)?;
-    let sig = opt_num(a, 2, 3.0)?.trunc();
+    let sig = if has(a, 2) { num(a, 2)?.trunc() } else { 3.0 };
     if sig < 1.0 || s.is_empty() {
         return Err(CellError::Num);
     }
@@ -413,7 +417,7 @@ fn avedev(v: &[f64]) -> R<f64> {
 
 fn frequency(a: &[Arg], _: C) -> R<Value> {
     let data = arg_nums(a, 0)?;
-    let bins = arg_nums(a, 1)?;
+    let bins = array_numbers(&arg(a, 1)?.value)?;
     if bins.is_empty() {
         return col_value(vec![data.len() as f64]);
     }
@@ -1332,16 +1336,10 @@ fn betadist_legacy(a: &[Arg], _: C) -> R<Value> {
 fn beta_inv(a: &[Arg], _: C) -> R<Value> {
     let (p, al, be) = (num(a, 0)?, num(a, 1)?, num(a, 2)?);
     let (lo, hi) = beta_bounds(a, 3)?;
-    if al <= 0.0 || be <= 0.0 || !(0.0..=1.0).contains(&p) {
+    if al <= 0.0 || be <= 0.0 || p <= 0.0 || p > 1.0 {
         return Err(CellError::Num);
     }
-    let z = if p == 0.0 {
-        0.0
-    } else if p == 1.0 {
-        1.0
-    } else {
-        invert(|x| reg_inc_beta(x, al, be), p, 0.0, 1.0, 1.0)
-    };
+    let z = if p == 1.0 { 1.0 } else { invert(|x| reg_inc_beta(x, al, be), p, 0.0, 1.0, 1.0) };
     num_val(lo + z * (hi - lo))
 }
 
@@ -1447,7 +1445,7 @@ fn z_test(a: &[Arg], _: C) -> R<Value> {
         return Err(if has(a, 2) { CellError::Num } else { CellError::Div0 });
     }
     let z = (mean(&v)? - x) / (sd / (v.len() as f64).sqrt());
-    num_val(1.0 - norm_cdf(z))
+    num_val(norm_cdf(-z))
 }
 
 fn fisher(a: &[Arg], _: C) -> R<Value> {

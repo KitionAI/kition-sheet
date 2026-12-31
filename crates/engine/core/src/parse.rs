@@ -4,6 +4,8 @@
 //! fractions (`1 1/2`), dates (`3/4/2026`, `2026-03-04`, `4-Mar-2026`, `Mar 4, 2026`), times
 //! (`10:30`, `10:30:15 PM`) and date-times. Locale: en-US.
 
+use std::borrow::Cow;
+
 use crate::date::{DateSystem, MONTHS, current_year, serial_from_ymd, time_fraction};
 use crate::value::{CellError, Value};
 
@@ -33,7 +35,7 @@ pub fn parse_input(s: &str, sys: DateSystem) -> Parsed {
     if let Some(e) = CellError::parse(t) {
         return Parsed { value: Value::Error(e), format: None };
     }
-    if let Some((n, f)) = parse_numeric(t, sys) {
+    if let Some((n, f)) = parse_numeric(half_width(t).trim(), sys) {
         return Parsed { value: Value::number(n), format: f };
     }
     Parsed { value: Value::text(s), format: None }
@@ -64,7 +66,20 @@ pub fn truncate_to_15_digits(s: &str) -> String {
 
 /// Numeric text as arithmetic coerces it ("1,000", "50%", "$3", "1/2/2020", "10:00").
 pub fn parse_number_text(s: &str) -> Option<f64> {
-    parse_numeric(s.trim(), DateSystem::D1900).map(|(n, _)| n)
+    parse_numeric(half_width(s).trim(), DateSystem::D1900).map(|(n, _)| n)
+}
+
+/// Text with the full-width forms of the Latin signs and digits (`１２３．５％`) as the plain ones,
+/// which an input method types where the text around is Chinese or Japanese.
+fn half_width(t: &str) -> Cow<'_, str> {
+    if !t.contains(|c| matches!(c, '\u{ff01}'..='\u{ff5e}')) {
+        return Cow::Borrowed(t);
+    }
+    let plain = |c: char| match c {
+        '\u{ff01}'..='\u{ff5e}' => char::from_u32(c as u32 - 0xfee0).unwrap_or(c),
+        c => c,
+    };
+    Cow::Owned(t.chars().map(plain).collect())
 }
 
 fn parse_numeric(t: &str, sys: DateSystem) -> Option<(f64, Option<&'static str>)> {
@@ -191,8 +206,9 @@ fn month_from_name(s: &str) -> Option<u32> {
     MONTHS.iter().position(|m| m.to_ascii_lowercase().starts_with(&l)).map(|i| i as u32 + 1)
 }
 
-/// Time part: `h:mm`, `h:mm:ss`, `h:mm:ss.000`, `h AM`, with optional AM/PM. `A` and `P` alone
-/// stand for AM and PM after a space or minutes (`3 a`, `3:00a`); `3A` is a code, not a time.
+/// Time part: `h:mm`, `h:mm:ss`, `h:mm:ss.000`, `mm:ss.000`, `h AM`, with optional AM/PM. `A` and `P`
+/// alone stand for AM and PM after a space or minutes (`3 a`, `3:00a`); `3A` is a code, not a time.
+/// One of the parts may be past its end, as an amount of time is (`25:00`, `0:90`, `0:0:3600`).
 fn parse_time(t: &str) -> Option<(f64, bool, bool)> {
     let t = t.trim();
     let lower = t.to_ascii_lowercase();
@@ -211,10 +227,19 @@ fn parse_time(t: &str) -> Option<(f64, bool, bool)> {
     if parts.len() > 3 || parts.iter().any(|p| p.is_empty()) {
         return None;
     }
-    let mut h: f64 = parts.first()?.parse().ok()?;
-    let m: f64 = parts.get(1).map_or(Some(0.0), |p| p.parse().ok())?;
-    let s: f64 = parts.get(2).map_or(Some(0.0), |p| p.parse().ok())?;
-    if m >= 60.0 || s >= 60.0 || h < 0.0 || m < 0.0 || s < 0.0 {
+    let last = parts.len() - 1;
+    let digits = |(i, p): (usize, &&str)| p.bytes().all(|b| b.is_ascii_digit() || (b == b'.' && i == last && i > 0));
+    if !parts.iter().enumerate().all(digits) {
+        return None;
+    }
+    let mut at: Vec<f64> = parts.iter().map(|p| p.parse().ok()).collect::<Option<_>>()?;
+    if ampm.is_none() && last == 1 && parts.get(1).is_some_and(|p| p.contains('.')) {
+        at.insert(0, 0.0);
+    }
+    at.resize(3, 0.0);
+    let [mut h, m, s] = at[..] else { return None };
+    let past = [h >= 24.0, m >= 60.0, s >= 60.0].into_iter().filter(|past| *past).count();
+    if past > usize::from(ampm.is_none()) || m >= 10000.0 || s >= 10000.0 {
         return None;
     }
     if let Some(pm) = ampm {

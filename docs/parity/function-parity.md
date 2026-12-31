@@ -70,9 +70,9 @@ PIVOTBY, REGEXTEST…) are all present.
 | Structured references (`Table1[Col]`, `[#Totals]`, `@`) | done |
 | Defined names (workbook and sheet scope), Create from Selection | done |
 | Dynamic arrays, spill, `#SPILL!`, spill operator `A1#` | done |
-| Implicit intersection `@`, legacy CSE array formulas | done; a legacy array formula fills its range on recalculation |
+| Implicit intersection `@`, legacy CSE array formulas | done; a legacy array formula fills its range on recalculation, and an ordinary formula of an `.xlsx` or `.xls` file is read with `@` where it takes one cell of a range, and saved as an ordinary formula again |
 | LET, LAMBDA, named LAMBDAs, ISOMITTED, MAP/REDUCE/SCAN/BYROW/BYCOL/MAKEARRAY | done |
-| Iterative calculation for circular references | done: with the setting on, a circular reference is evaluated again from the previous round's values up to the maximum iterations or until no value moves more than the maximum change (saved in `calcPr`); with it off, the cells show 0 as in WPS and Excel and Error Checking lists them |
+| Iterative calculation for circular references | done: with the setting on, a circular reference is evaluated again from the previous round's values up to the maximum iterations or until no value moves more than the maximum change (saved in `calcPr`); with it off, the cells show 0 as in WPS and Excel and Error Checking lists them; a formula that only reads them is calculated with 0 |
 | 15-significant-digit semantics | done: comparisons at 15 digits; `+`/`-`, SUM and AVERAGE give exactly 0 for binary noise (`0.1+0.2-0.3`); INT, MOD, TRUNC, ROUNDUP… round their argument to 15 digits first (`INT(4.35*100)` is 435); typed numbers keep 15 digits; `&` writes numbers as WPS does |
 | External workbook references (`[Book.xlsx]Sheet1!A1`) | parsed; links dropped on open, no update |
 | Localized function names and `;` separators | **missing**; en-US only |
@@ -93,5 +93,26 @@ EDATE/EOMONTH land on the fictitious 29 February 1900 of the 1900 date system; D
 start after the end counts backwards (Excel `#NUM!`); an odd root of a negative number is real
 (`(-8)^(1/3)` is -2); a negative number formatted to all zeros shows no minus sign.
 
-Not covered by these rows yet: the long tail of statistical distributions, engineering and
-database functions (covered by engine tests only).
+Beyond those rows:
+
+- **Every function, argument by argument.** `crates/engine/calc/tests/function_tables.rs` checks
+  15,346 formulas over all 501 functions (`tests/data/functions/`, one file per category): ordinary
+  use, each optional argument left out, a blank cell, text, TRUE, an error and a number out of bounds in
+  the place of an argument, and ranges with blanks and text among the numbers. A function that has no
+  formula that answers and one that gives an error, or an argument that is the same in every formula
+  (the first two, where it takes any number of them), fails the test, so a new function brings its rows
+  with it.
+- **The language around them.** 4,190 formulas (`tests/data/language/`): operators, text read as
+  numbers, dates and times, the order of values, precision, errors, references, arrays, blanks.
+- **Ordinary formulas of files.** 1,286 formulas (`crates/engine/engine/tests/ordinary_formulas.rs`):
+  the cell each takes, and the same ordinary formula in the saved file.
+- **Recalculation.** 100 made-up workbooks with 200 edits each (`random_edits.rs`): after every edit
+  the cells hold what a full calculation gives, and undo and redo bring every state back.
+- **References.** Where every kind of reference goes when rows, columns and cells are inserted, deleted,
+  moved, copied and filled (`references_follow_cells.rs`).
+- **Files.** The formulas of the tables, saved as `.xlsx` and `.ksheet` and opened again
+  (`formulas_through_files.rs`).
+- **Formulas people copy from one another.** Income tax, identity numbers, sums over several
+  conditions, lookups on another sheet (`common_formulas.rs`).
+
+The expected results were worked out apart from Kition Sheet; none is an answer of its own.

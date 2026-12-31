@@ -1,0 +1,24 @@
+format: 1
+id: sheet.formulas.results/common-formulas
+feature: sheet.formulas.results
+intent: >-
+  Formulas that people copy from one another give what the rules themselves give: income tax of a
+  year, of a bonus and of each month, birthday, age and sex from an identity number, sums over
+  several conditions, and a value looked up on another sheet. They are filled down, saved and
+  opened again.
+layer: gate
+dimension: fidelity
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/common_formulas.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: common_formulas
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-31"

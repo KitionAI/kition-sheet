@@ -1,0 +1,22 @@
+# CUBEKPIMEMBER
+=CUBEKPIMEMBER("a","b",1)	e:#N/A
+
+# CUBEMEMBER
+=CUBEMEMBER("a","b")	e:#N/A
+
+# CUBEMEMBERPROPERTY
+=CUBEMEMBERPROPERTY("a","b","c")	e:#N/A
+
+# CUBERANKEDMEMBER
+=CUBERANKEDMEMBER("a","b",1)	e:#N/A
+
+# CUBESET
+=CUBESET("a","b")	e:#N/A
+
+# CUBESETCOUNT
+=CUBESETCOUNT("a")	e:#N/A
+
+# CUBEVALUE
+=CUBEVALUE("a","b")	e:#N/A	# no connection
+=CUBEVALUE(O2,"b")	e:#N/A
+=CUBEVALUE("a",O2)	e:#N/A

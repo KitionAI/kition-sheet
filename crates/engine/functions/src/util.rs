@@ -51,7 +51,12 @@ pub(crate) fn arg(args: &[Arg], i: usize) -> R<&Arg> {
 
 /// Whether argument `i` was supplied (present and not an empty literal like `F(1,)`).
 pub(crate) fn has(args: &[Arg], i: usize) -> bool {
-    matches!(args.get(i), Some(a) if !matches!(a.value, Value::Empty) || a.from_ref)
+    args.get(i).is_some_and(|a| !a.left_out)
+}
+
+/// Whether an argument was left out between its commas (`F(1,,2)`); a blank cell was not.
+pub(crate) fn left_out(a: &Arg) -> bool {
+    a.left_out
 }
 
 /// Number coercion for a scalar parameter: empty = 0, TRUE = 1, numeric text parses.
@@ -148,7 +153,8 @@ pub(crate) fn flatten(args: &[Arg]) -> Vec<Value> {
 
 /// Numbers for aggregate functions (SUM, AVERAGE, MIN, STDEV…): inside references and arrays
 /// only numbers count (text, booleans and blanks are skipped); direct scalar arguments are
-/// coerced ("3" → 3, TRUE → 1, other text → `#VALUE!`). Errors propagate.
+/// coerced ("3" → 3, TRUE → 1, one left out between its commas → 0, other text → `#VALUE!`).
+/// Errors propagate.
 pub(crate) fn numbers(args: &[Arg]) -> R<Vec<f64>> {
     let mut out = Vec::new();
     for a in args {
@@ -165,7 +171,7 @@ pub(crate) fn numbers(args: &[Arg]) -> R<Vec<f64>> {
             Value::Error(e) => return Err(*e),
             Value::Number(n) => out.push(*n),
             _ if a.from_ref => {}
-            Value::Empty => {}
+            Value::Empty if !a.left_out => {}
             v => out.push(v.to_number()?),
         }
     }
@@ -191,7 +197,7 @@ pub(crate) fn numbers_a(args: &[Arg]) -> R<Vec<f64>> {
                 }
             }
             Value::Error(e) => return Err(*e),
-            Value::Empty => {}
+            Value::Empty if !a.left_out => {}
             Value::Text(_) if a.from_ref => out.push(0.0),
             v => out.push(v.to_number()?),
         }
@@ -337,7 +343,7 @@ pub(crate) mod testutil {
     }
     /// Empty literal argument (as in `F(1,)`).
     pub fn empty() -> Arg {
-        Arg::val(Value::Empty)
+        Arg { left_out: true, ..Arg::val(Value::Empty) }
     }
     /// Array value from rows of values.
     pub fn arr(rows: Vec<Vec<Value>>) -> Value {

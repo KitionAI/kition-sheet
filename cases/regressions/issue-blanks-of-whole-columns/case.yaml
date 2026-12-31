@@ -1,0 +1,41 @@
+format: 1
+id: regressions/issue-blanks-of-whole-columns
+feature: sheet.formulas.references
+intent: >-
+  COUNTBLANK and COUNTIF with an empty condition count the blank cells of a whole column to its
+  end, MATCH finds the first blank below the last value, ROW of a long range gives every row,
+  whole columns in one formula are as long as one another, and a whole column goes to the end of an
+  array in it that got shorter.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: crates/engine/calc/tests/recalculation.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-calc
+      test: recalculation
+      filter: blanks_of_whole_columns_are_counted_to_the_end
+  - cargo-test:
+      package: kition-sheet-calc
+      test: recalculation
+      filter: whole_columns_follow_an_array_that_gets_shorter
+  - cargo-test:
+      package: kition-sheet-calc
+      test: recalculation
+      filter: long_references_in_one_formula_are_as_long_as_one_another
+  - cargo-test:
+      package: kition-sheet-calc
+      test: recalculation
+      filter: the_first_blank_of_a_long_column_is_found
+  - cargo-test:
+      package: kition-sheet-calc
+      test: recalculation
+      filter: rows_of_a_long_range_are_all_of_them
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-31"

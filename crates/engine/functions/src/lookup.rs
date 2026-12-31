@@ -41,7 +41,7 @@ fn bsearch_last(x: &Value, hay: &[Value], desc: bool) -> Option<usize> {
     let (mut lo, mut hi) = (0usize, idx.len());
     // Find the first filtered position where the "passes" predicate fails.
     while lo < hi {
-        let mid = lo + (hi - lo) / 2;
+        let mid = middle(lo, hi);
         let v = idx.get(mid).and_then(|&i| hay.get(i))?;
         let o = compare(v, x);
         let ok = if desc { o != Ordering::Less } else { o != Ordering::Greater };
@@ -54,12 +54,32 @@ fn bsearch_last(x: &Value, hay: &[Value], desc: bool) -> Option<usize> {
     if lo == 0 { None } else { idx.get(lo - 1).copied() }
 }
 
+/// The place a binary search looks at next among `lo..hi`. Which of the two middle ones decides what
+/// is found in data that is not in order.
+fn middle(lo: usize, hi: usize) -> usize {
+    lo + (hi - lo - 1) / 2
+}
+
+/// The last entry of descending data that is not below `x`, the first of them that equals it. It
+/// stops at the first entry below `x`.
+fn last_not_below(x: &Value, hay: &[Value]) -> Option<usize> {
+    let mut last = None;
+    for (i, v) in hay.iter().enumerate().filter(|(_, v)| same_type(x, v)) {
+        match compare(v, x) {
+            Ordering::Greater => last = Some(i),
+            Ordering::Equal => return Some(i),
+            Ordering::Less => break,
+        }
+    }
+    last
+}
+
 /// Binary search returning the first entry `>= x` (ascending) or `<= x` (descending).
 fn bsearch_first(x: &Value, hay: &[Value], desc: bool) -> Option<usize> {
     let idx: Vec<usize> = hay.iter().enumerate().filter(|(_, v)| same_type(x, v)).map(|(i, _)| i).collect();
     let (mut lo, mut hi) = (0usize, idx.len());
     while lo < hi {
-        let mid = lo + (hi - lo) / 2;
+        let mid = middle(lo, hi);
         let v = idx.get(mid).and_then(|&i| hay.get(i))?;
         let o = compare(v, x);
         let before = if desc { o == Ordering::Greater } else { o == Ordering::Less };
@@ -172,7 +192,7 @@ fn match_fn(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     } else if mt > 0.0 {
         bsearch_last(&x, &hay, false)
     } else {
-        bsearch_last(&x, &hay, true)
+        last_not_below(&x, &hay)
     };
     pos.map(|p| Value::Number((p + 1) as f64)).ok_or(CellError::NA)
 }
@@ -180,10 +200,33 @@ fn match_fn(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
 // ---------------------------------------------------------------------------------------------
 // XLOOKUP / XMATCH
 
+/// The value XLOOKUP and XMATCH look for. A blank, or none, looks for a blank cell.
+fn sought(args: &[Arg]) -> R<Value> {
+    match arg(args, 0)?.value.scalar() {
+        Value::Error(e) => Err(e),
+        v => Ok(v),
+    }
+}
+
+/// The first blank, or the last. Blanks come after every value, so the next smaller one is the greatest.
+fn find_blank(hay: &[Value], or_smaller: bool, reverse: bool) -> Option<usize> {
+    let order: Vec<usize> = if reverse { (0..hay.len()).rev().collect() } else { (0..hay.len()).collect() };
+    let at = |i: usize| hay.get(i).unwrap_or(&Value::Empty);
+    let blank = order.iter().copied().find(|i| matches!(at(*i), Value::Empty));
+    if blank.is_some() || !or_smaller {
+        return blank;
+    }
+    let values = order.into_iter().filter(|i| !matches!(at(*i), Value::Error(_)));
+    values.reduce(|best, i| if compare(at(i), at(best)) == Ordering::Greater { i } else { best })
+}
+
 /// Core XMATCH search: 0-based position in `hay`.
 fn xsearch(x: &Value, hay: &[Value], match_mode: i64, search_mode: i64) -> R<Option<usize>> {
     if !matches!(match_mode, -1..=2) || !matches!(search_mode, -2 | -1 | 1 | 2) {
         return Err(CellError::Value);
+    }
+    if matches!(x, Value::Empty) {
+        return Ok(find_blank(hay, match_mode == -1, search_mode < 0));
     }
     if search_mode.abs() == 2 {
         let desc = search_mode == -2;
@@ -251,7 +294,7 @@ fn bsearch_exact(x: &Value, hay: &[Value], desc: bool) -> Option<usize> {
 }
 
 fn xlookup(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    let x = needle(args, 0)?;
+    let x = sought(args)?;
     let lv = &arg(args, 1)?.value;
     if let Value::Error(e) = lv {
         return Err(*e);
@@ -297,7 +340,7 @@ fn xlookup(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
 }
 
 fn xmatch(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    let x = needle(args, 0)?;
+    let x = sought(args)?;
     let lv = &arg(args, 1)?.value;
     if let Value::Error(e) = lv {
         return Err(*e);
@@ -378,9 +421,7 @@ fn transpose(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
 }
 
 fn quote_sheet(s: &str) -> String {
-    let plain =
-        !s.is_empty() && s.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.') && !s.chars().next().is_some_and(|c| c.is_ascii_digit());
-    if plain { s.to_string() } else { format!("'{}'", s.replace('\'', "''")) }
+    if kition_sheet_core::sheet_name_needs_quotes(s) { format!("'{}'", s.replace('\'', "''")) } else { s.to_string() }
 }
 
 fn address(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {

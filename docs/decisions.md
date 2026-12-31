@@ -12,15 +12,17 @@ canonical spelling where a localized one would collide with a name. Stored formu
 engine commands keep English syntax (`kition_sheet_formula::parse`). The editor in `web/` does
 not select a formula language yet.
 
-## Preserve array evaluation when exporting formulas
+## Ordinary and dynamic array formulas in files
 
 Kition Sheet evaluates ordinary formulas with array semantics even when the final result occupies one cell. XLSX export marks actual spills and formulas whose results may differ under legacy implicit intersection as dynamic, using the spill range or a single-cell array reference. Legacy CSE array ranges keep their existing representation.
 
 The exporter (`crates/formats/xlsx/src/array_formula.rs`) inspects the parsed formula without evaluating it. It distinguishes range-taking functions such as `SUM` from scalar arguments and operators: `SUM(A1:A3)` and `A1*2` stay ordinary, while `SUM(A1:A3*B1:B3)` and `SQRT(A1:A3)` retain array evaluation. Legacy array-aware contexts such as `SUMPRODUCT` do not need an extra marker. Explicit `@` scalarizes its result without hiding array-sensitive operations inside it.
 
-Names are resolved using workbook/sheet scope, and structured references distinguish one table-row cell from a column. Literal `INDIRECT` and `INDEX` arguments permit tighter classification; unresolved reference dimensions are conservatively treated as potentially multiple cells. Name/AST traversal is bounded, with array preservation as the fallback. This is an export classifier, not a claim of exact Excel metadata parity for every function or user-defined function. It stays within the format crate's existing dependencies and does not change calculation or import behavior.
+Names are resolved using workbook/sheet scope, and structured references distinguish one table-row cell from a column. Literal `INDIRECT` and `INDEX` arguments permit tighter classification; unresolved reference dimensions are conservatively treated as potentially multiple cells. Name/AST traversal is bounded, with array preservation as the fallback. This is an export classifier, not a claim of exact Excel metadata parity for every function or user-defined function. It stays within the format crate's existing dependencies.
 
-This is a writer policy; interpreting implicit intersection in imported legacy formulas remains separate work. See Microsoft's [Formula vs. Formula2 documentation](https://learn.microsoft.com/en-us/office/vba/excel/concepts/cells-and-ranges/range-formula-vs-formula2).
+Reading uses the same analysis the other way round (`crates/formats/xlsx/src/plain.rs`). A formula of an `.xlsx` or `.xls` file that is neither an array formula nor marked as a dynamic array takes one cell of a range wherever one value is wanted, so `=$A$1:$A$3*2` is read as `=@$A$1:$A$3*2`, and the editor and the calculation need no second kind of formula. `@` is added only where the result could differ; `=SUM(A1:A3)` and `=A1*2` are read as they stand. Saving such a formula leaves the added `@` out again and writes no mark, so the file keeps the ordinary formula it had. What stands in a function that came with arrays that spill (`FILTER`, `LET`, `MAP`…) is left as it is, and where it may work on or give more than one value in place of one, the formula is saved as a dynamic array. A formula typed here that says something else than the ordinary one is written as a dynamic array, as above.
+
+See Microsoft's [Formula vs. Formula2 documentation](https://learn.microsoft.com/en-us/office/vba/excel/concepts/cells-and-ranges/range-formula-vs-formula2).
 
 ## Static cell pictures
 

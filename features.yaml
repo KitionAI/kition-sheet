@@ -1339,9 +1339,20 @@ features:
       - crates/engine/numfmt/src/chinese.rs
       - crates/engine/engine/tests/formula_oracle.rs
       - crates/engine/engine/tests/data/formula_oracle.tsv
+      - crates/engine/calc/tests/function_tables.rs
+      - crates/engine/calc/tests/data
+      - crates/engine/formula/src/parser.rs
+      - crates/engine/formula/src/lexer.rs
+      - crates/engine/formula/tests/print_and_parse.rs
+      - crates/engine/engine/tests/common_formulas.rs
+      - crates/engine/engine/tests/formulas_through_files.rs
+      - crates/engine/engine/tests/ordinary_formulas.rs
+      - crates/engine/engine/tests/data/ordinary_formulas.tsv
+      - crates/formats/xlsx/src/array_formula.rs
+      - crates/formats/xlsx/src/plain.rs
     target: "WPS Office"
-    gap: Results that depend on the locale (currency signs, d/m order, weekday and month names) follow Chinese and en-US conventions; the rows that depend on them carry documented zh-CN results. The long tail of statistical and engineering functions is checked by engine tests, not against reference results.
-    cases: [regressions/issue-subtotal-nested, sheet.formulas.results/formula-table, regressions/issue-formula-precision, regressions/issue-today-fixed-date, regressions/issue-manual-results-kept, regressions/issue-formula-result-length]
+    gap: Results that depend on the locale (currency signs, d/m order, weekday and month names) follow Chinese and en-US conventions; the rows that depend on them carry documented zh-CN results.
+    cases: [regressions/issue-subtotal-nested, sheet.formulas.results/formula-table, regressions/issue-formula-precision, regressions/issue-today-fixed-date, regressions/issue-manual-results-kept, regressions/issue-formula-result-length, sheet.formulas.results/function-tables, sheet.formulas.results/language-tables, sheet.formulas.results/common-formulas, sheet.formulas.results/through-files, regressions/issue-ordinary-formulas-of-files, regressions/issue-function-results-by-argument, regressions/issue-names-of-newer-functions-in-files]
     since: "2026-11-17"
   - id: sheet.formulas.references
     title: "References kept right through inserting, deleting, copying, cutting, sorting and sheet changes; recalculation, circular references and iterative calculation"
@@ -1355,10 +1366,16 @@ features:
       - crates/engine/calc/src/recalc.rs
       - crates/engine/model/src/sheet.rs
       - crates/engine/engine/tests/reference_maintenance.rs
+      - crates/engine/calc/tests/recalculation.rs
+      - crates/engine/engine/tests/random_edits.rs
+      - crates/engine/engine/tests/references_follow_cells.rs
+      - crates/engine/engine/tests/redo_after_deleted_lines.rs
+      - crates/engine/engine/tests/arrays_and_merges.rs
+      - crates/engine/formula/src/adjust.rs
       - bindings/wasm/src/check.rs
     target: "WPS Office"
     gap: A new circular reference brings no warning dialog; Kition Sheet shows 0 and lists the cells in Error Checking and the workbook check. INDIRECT text naming a renamed sheet is not rewritten.
-    cases: [regressions/issue-sort-arrays, sheet.formulas.references/structural-edits, sheet.formulas.references/recalculation, regressions/issue-sheet-delete-feature-references, regressions/issue-circular-reference-shows-zero, regressions/issue-long-chains, regressions/issue-sort-links-sheet-refs]
+    cases: [regressions/issue-sort-arrays, sheet.formulas.references/structural-edits, sheet.formulas.references/recalculation, regressions/issue-sheet-delete-feature-references, regressions/issue-circular-reference-shows-zero, regressions/issue-long-chains, regressions/issue-sort-links-sheet-refs, sheet.formulas.references/random-edits, sheet.formulas.references/follow-cells, regressions/issue-readers-of-a-circle, regressions/issue-arrays-that-grow-and-meet, regressions/issue-blanks-of-whole-columns, regressions/issue-redo-after-deleted-lines, regressions/issue-range-between-cells-of-a-sheet, regressions/issue-arrays-over-merged-cells, regressions/issue-long-chains-of-conditions, regressions/issue-conditions-written-as-formulas]
     since: "2026-11-17"
   - id: sheet.formulas.names
     title: "Defined names"

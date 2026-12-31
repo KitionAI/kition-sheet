@@ -1,0 +1,23 @@
+format: 1
+id: sheet.formulas.references/random-edits
+feature: sheet.formulas.references
+intent: >-
+  100 made-up workbooks, each changed by 200 made-up edits: after every edit the cells
+  hold what a full calculation gives, undo brings back every state before, and redo every state
+  after.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/random_edits.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: random_edits
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-31"
