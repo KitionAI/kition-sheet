@@ -112,6 +112,13 @@ impl LentFace {
         self.glyph(c).map(|glyph| self.advance_1000(glyph))
     }
 
+    /// Where the ink of `c` ends and begins above the baseline, in ems.
+    pub(crate) fn heights(&self, c: char) -> Option<(f32, f32)> {
+        let ink = self.face.glyph_bounding_box(GlyphId(self.glyph(c)?))?;
+        let ems = |height: i16| f32::from(height) * self.scale() / 1000.0;
+        Some((ems(ink.y_max), ems(ink.y_min)))
+    }
+
     /// Its PostScript name, as PDF names a font.
     pub(crate) fn postscript(&self) -> String {
         let name = self.face.names().into_iter().find(|name| name.name_id == name_id::POST_SCRIPT_NAME && name.is_unicode());

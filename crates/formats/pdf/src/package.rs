@@ -7,7 +7,8 @@ use kition_fontbook::interim::InterimText;
 use kition_fontbook::kition_fonts::{
     ARIMO_ITALIC_VARIABLE, ARIMO_VARIABLE, BIZUDP_GOTHIC_REGULAR, CALADEA_BOLD, CALADEA_BOLD_ITALIC, CALADEA_ITALIC, CALADEA_REGULAR, CARLITO_BOLD,
     CARLITO_BOLD_ITALIC, CARLITO_ITALIC, CARLITO_REGULAR, COUSINE_REGULAR, DROID_SANS_FALLBACK_FULL, MA_SHAN_ZHENG_REGULAR, NANUM_GOTHIC_REGULAR,
-    NOTO_SANS_ARABIC_VARIABLE, TINOS_BOLD, TINOS_ITALIC, TINOS_REGULAR,
+    NOTO_SANS_ARABIC_VARIABLE, NOTO_SANS_DEVANAGARI_VARIABLE, NOTO_SANS_MATH_REGULAR, NOTO_SANS_SYMBOLS_VARIABLE, NOTO_SANS_SYMBOLS2_REGULAR,
+    NOTO_SANS_THAI_VARIABLE, TINOS_BOLD, TINOS_ITALIC, TINOS_REGULAR,
 };
 use kition_fontbook::{Package, PackagedFont};
 
@@ -15,7 +16,8 @@ use crate::truetype;
 
 /// The files of the groups `kit.json` names, in the order they are tried for a character: Chinese, the
 /// metric-compatible stand-ins for the common Windows fonts, a Kai face for 楷体, Korean, the numbers
-/// in signs that Chinese text has (Ⅱ, ⑵, ⒉, ⑯) with BIZ UDPGothic, and Arabic last.
+/// in signs that Chinese text has (Ⅱ, ⑵, ⒉, ⑯) with BIZ UDPGothic, Arabic, Thai, Devanagari, and other signs
+/// last ([`TriedFor`]).
 pub static PACKAGE: &[&PackagedFont] = &[
     &DROID_SANS_FALLBACK_FULL,
     &CARLITO_REGULAR,
@@ -36,7 +38,48 @@ pub static PACKAGE: &[&PackagedFont] = &[
     &NANUM_GOTHIC_REGULAR,
     &BIZUDP_GOTHIC_REGULAR,
     &NOTO_SANS_ARABIC_VARIABLE,
+    &NOTO_SANS_THAI_VARIABLE,
+    &NOTO_SANS_DEVANAGARI_VARIABLE,
+    &NOTO_SANS_MATH_REGULAR,
+    &NOTO_SANS_SYMBOLS2_REGULAR,
+    &NOTO_SANS_SYMBOLS_VARIABLE,
 ];
+
+/// Which characters a font draws when the text's own lacks them. The fonts of one script and of signs have
+/// Latin letters and digits too, which other fonts draw.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TriedFor {
+    /// Every character it has.
+    All,
+    /// Signs, those of mathematics too, that no face compiled in has; not what is an emoji by itself.
+    Signs,
+    Thai,
+    /// Hindi, Marathi, Nepali, Sanskrit.
+    Devanagari,
+}
+
+impl TriedFor {
+    /// What the font of this family, or of this PostScript name, is tried for.
+    pub fn of(name: &str) -> Self {
+        let name: String = name.chars().filter(char::is_ascii_alphanumeric).map(|c| c.to_ascii_lowercase()).collect();
+        match name.strip_prefix("notosans") {
+            Some(kind) if kind.starts_with("symbols") || kind.starts_with("math") => Self::Signs,
+            Some(kind) if kind.starts_with("thai") => Self::Thai,
+            Some(kind) if kind.starts_with("devanagari") => Self::Devanagari,
+            _ => Self::All,
+        }
+    }
+
+    pub fn takes(self, c: char) -> bool {
+        let code = u32::from(c);
+        match self {
+            Self::All => true,
+            Self::Signs => (0x2000..=0x1_FFFF).contains(&code) && !kition_fontbook::is_emoji(c),
+            Self::Thai => (0xE00..=0xE7F).contains(&code),
+            Self::Devanagari => matches!(code, 0x900..=0x97F | 0x1CD0..=0x1CFF | 0xA830..=0xA83F | 0xA8E0..=0xA8FF | 0x1_1B00..=0x1_1B09),
+        }
+    }
+}
 
 static FILES: Mutex<Package> = Mutex::new(Package::new(&[]));
 

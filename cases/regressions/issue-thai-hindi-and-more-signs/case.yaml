@@ -1,0 +1,26 @@
+format: 1
+id: regressions/issue-thai-hindi-and-more-signs
+feature: sheet.editor.workbook-files
+intent: >-
+  Thai, Hindi and signs that no face compiled in has (✦, ✗, ➊, ⩽, 𝑥) showed as empty boxes in the grid and in a
+  PDF. Both now draw them with the kit's faces for them, which only a workbook with such text asks for: Thai tone
+  marks above the vowel they stand on, Hindi's vowel I left of its letter and after it in the PDF's text. The signs
+  the compiled-in faces have keep their look.
+layer: gate
+source:
+  kind: issue
+  from: Converting files with Thai, Hindi and signs in the browser (2026-12-30)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-pdf, filter: a_hindi_vowel_stands_left_of_its_letter_and_reads_after_it }
+  - cargo-test: { package: kition-sheet-pdf, filter: a_thai_tone_mark_stands_on_the_vowel_above_its_letter }
+  - cargo-test: { package: kition-sheet-pdf, filter: thai_marks_stand_on_vowels_and_hindi_reads_as_typed }
+  - cargo-test: { package: kition-sheet-pdf, filter: fonts_of_signs_are_tried_for_signs }
+  - cargo-test: { package: kition-sheet-kit, filter: a_thai_tone_mark_stands_on_the_vowel_under_it }
+  - cargo-test: { package: kition-sheet-kit, test: thai_hindi_and_signs }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-30"

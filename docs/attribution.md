@@ -52,6 +52,10 @@ From [kition-resources](https://github.com/KitionAI/kition-resources), not kept 
 | Droid Sans Fallback (`DroidSansFallbackFull.ttf`) | Apache-2.0 | Chinese and Japanese text, and characters no other face has |
 | Nanum Gothic (`NanumGothic-Regular.ttf`) | OFL-1.1 | Korean text |
 | Noto Sans Arabic (`NotoSansArabic-Variable.ttf`) | OFL-1.1 | Arabic, Persian and Urdu text |
+| Noto Sans Thai (`NotoSansThai-Variable.ttf`) | OFL-1.1 | Thai text |
+| Noto Sans Devanagari (`NotoSansDevanagari-Variable.ttf`) | OFL-1.1 | Hindi, Marathi, Nepali and Sanskrit text |
+| Noto Sans Symbols (`NotoSansSymbols-Variable.ttf`), Noto Sans Symbols 2 (`NotoSansSymbols2-Regular.ttf`) | OFL-1.1 | Signs no face compiled in has (✦, ✗, ➊) |
+| Noto Sans Math (`NotoSansMath-Regular.ttf`) | OFL-1.1 | Signs and letters of mathematics (⩽, 𝑥) |
 | BIZ UDPGothic (`BIZUDPGothic-Regular.ttf`) | OFL-1.1 | Numbers in signs (Ⅱ, ⑵, ⒉, ⑯) |
 | Ma Shan Zheng (`MaShanZheng-Regular.ttf`) | OFL-1.1 | Cells set in a Kai face |
 | Carlito (regular, bold, italic, bold italic) | OFL-1.1 | Cells set in Calibri, at its widths |

@@ -1,6 +1,7 @@
 //! A line of text as it stands on the page, from left to right: right-to-left words in that order, Arabic
-//! letters in the forms that join them to their neighbours, and nothing for the characters that only
-//! say how others are set. What draws text a character at a time draws this.
+//! letters in the forms that join them to their neighbours, the Hindi vowel sign that stands left of its letter
+//! before it, and nothing for the characters that only say how others are set. What draws text a character
+//! at a time draws this.
 
 use std::borrow::Cow;
 
@@ -8,10 +9,10 @@ use unicode_bidi::{BidiClass, BidiInfo, bidi_class};
 
 /// `text`, one line, as it is drawn.
 pub fn in_order(text: &str) -> Cow<'_, str> {
-    if text.is_ascii() || !text.chars().any(|c| is_right_to_left(c) || is_unseen(c)) {
+    if text.is_ascii() || !text.chars().any(|c| is_right_to_left(c) || is_unseen(c) || c == LEFT_SIGN) {
         return Cow::Borrowed(text);
     }
-    let joined = joined(text);
+    let joined = left_signs_placed(&joined(text));
     if !joined.chars().any(is_right_to_left) {
         return Cow::Owned(joined.chars().filter(|c| !is_unseen(*c)).collect());
     }
@@ -39,6 +40,60 @@ pub(crate) fn letters_of(form: char) -> Option<(char, Option<char>)> {
         return Some((LAM, Some(*alef)));
     }
     FORMS.iter().find(|(_, first, count)| (*first..first + count).contains(&code)).map(|(letter, ..)| (*letter, None))
+}
+
+/// The vowel sign I of Devanagari, which is typed after its letter and stands left of it.
+const LEFT_SIGN: char = '\u{93f}';
+/// The dot that makes another letter of the one before it.
+const NUKTA: char = '\u{93c}';
+
+fn is_devanagari_consonant(c: char) -> bool {
+    matches!(u32::from(c), 0x915..=0x939 | 0x958..=0x95F | 0x978..=0x97F)
+}
+
+/// `text` with every [`LEFT_SIGN`] before the letter it is read after. That is the last of a group: the letters before
+/// it are drawn with the sign that says they have no vowel, and a vowel sign stands right of that.
+fn left_signs_placed(text: &str) -> String {
+    let mut out: Vec<char> = Vec::with_capacity(text.len());
+    for c in text.chars() {
+        let letter = out.len().checked_sub(1 + usize::from(out.last() == Some(&NUKTA)));
+        let at = letter.filter(|at| c == LEFT_SIGN && out.get(*at).is_some_and(|c| is_devanagari_consonant(*c)));
+        out.insert(at.unwrap_or(out.len()), c);
+    }
+    out.into_iter().collect()
+}
+
+/// The characters of `shown`, a line of [`in_order`], each with the one a PDF's text has in its place: the same but for
+/// a vowel sign left of its letter, so the word is found and copied as it is typed.
+pub(crate) fn as_read(shown: &str) -> Vec<(char, char)> {
+    let drawn: Vec<char> = shown.chars().collect();
+    let mut read = drawn.clone();
+    for (at, pair) in drawn.windows(2).enumerate() {
+        if matches!(pair, [LEFT_SIGN, letter] if is_devanagari_consonant(*letter)) {
+            let end = at + 2 + usize::from(drawn.get(at + 2) == Some(&NUKTA));
+            if let Some(part) = read.get_mut(at..end) {
+                part.rotate_left(1);
+            }
+        }
+    }
+    drawn.into_iter().zip(read).collect()
+}
+
+/// The sign above a Thai letter that the mark `c` stands on, between `before` and `after` in the line: a vowel
+/// before it, or the ring of the vowel AM after it. A font has the mark at the height it has on the letter alone.
+pub fn stands_on(before: Option<char>, c: char, after: Option<char>) -> Option<char> {
+    if !matches!(c, '\u{e48}'..='\u{e4c}') {
+        return None;
+    }
+    let vowel = before.filter(|before| matches!(before, '\u{e31}' | '\u{e34}'..='\u{e37}' | '\u{e4d}'));
+    vowel.or_else(|| (after == Some('\u{e33}')).then_some('\u{e4d}'))
+}
+
+/// How far a mark is raised to stand on a sign ([`stands_on`]) that ends `top` ems above the baseline, when it begins
+/// `bottom` ems above it.
+pub fn raised(top: f32, bottom: f32) -> f32 {
+    const APART: f32 = 0.03;
+    (top + APART - bottom).clamp(0.0, 0.5)
 }
 
 /// Characters that take no room and leave no ink: joiners, directions, variation selectors.
@@ -154,6 +209,34 @@ mod tests {
         assert_eq!(in_order("\u{628}\u{200c}\u{628}"), "\u{fe8f}\u{fe8f}", "not over a non-joiner");
         // Persian: peh, gaf and yeh.
         assert_eq!(in_order("\u{67e}\u{6af}\u{6cc}"), "\u{fbfd}\u{fb95}\u{fb58}");
+    }
+
+    #[test]
+    fn a_hindi_vowel_stands_left_of_its_letter_and_reads_after_it() {
+        // Hindi: the sign I before ha; na without its vowel, da, the sign II.
+        let hindi = "\u{939}\u{93f}\u{928}\u{94d}\u{926}\u{940}";
+        assert_eq!(in_order(hindi), "\u{93f}\u{939}\u{928}\u{94d}\u{926}\u{940}");
+        // On the last letter of a group, right of the sign that takes the vowel from the one before; over the dot of a letter.
+        let group = "\u{936}\u{915}\u{94d}\u{924}\u{93f}";
+        assert_eq!(in_order(group), "\u{936}\u{915}\u{94d}\u{93f}\u{924}");
+        let dotted = "\u{917}\u{93f}\u{921}\u{93c}\u{93f}\u{924}";
+        assert_eq!(in_order(dotted), "\u{93f}\u{917}\u{93f}\u{921}\u{93c}\u{924}");
+        for text in [hindi, group, dotted, "\u{915}\u{93f}\u{924}\u{93e}\u{92c} 12"] {
+            assert_eq!(as_read(&in_order(text)).into_iter().map(|(_, read)| read).collect::<String>(), text);
+        }
+        // With no letter to stand left of it stays.
+        assert_eq!(in_order("\u{93f}"), "\u{93f}");
+        assert_eq!(in_order("a\u{93f}"), "a\u{93f}");
+    }
+
+    #[test]
+    fn a_thai_tone_mark_stands_on_the_vowel_above_its_letter() {
+        assert_eq!(stands_on(Some('\u{e35}'), '\u{e48}', None), Some('\u{e35}'));
+        assert_eq!(stands_on(Some('\u{e19}'), '\u{e49}', Some('\u{e33}')), Some('\u{e4d}'), "the ring of AM");
+        assert_eq!(stands_on(Some('\u{e1b}'), '\u{e48}', Some('\u{e32}')), None, "on the letter");
+        assert_eq!(stands_on(Some('\u{e38}'), '\u{e48}', None), None, "over a vowel below it");
+        assert_eq!(stands_on(Some('\u{e35}'), '\u{e19}', None), None);
+        assert!((raised(0.787, 0.635) - 0.182).abs() < 0.001 && raised(0.7, 0.9) == 0.0, "one drawn high enough stays");
     }
 
     #[test]

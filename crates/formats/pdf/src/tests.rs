@@ -247,6 +247,51 @@ fn arabic_is_joined_and_reads_as_its_letters() {
     assert!(maps.is_sorted() && maps.last() != Some(&usize::MAX), "{maps:?}");
 }
 
+/// Thai tone marks stand on the vowel above their letter; the Hindi vowel sign left of its letter is after it in the
+/// PDF's text.
+#[test]
+fn thai_marks_stand_on_vowels_and_hindi_reads_as_typed() {
+    let file = |path: &str| std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../kition-resources/fonts").join(path));
+    let (Ok(thai), Ok(hindi)) = (file("noto-sans-thai/NotoSansThai-Variable.ttf"), file("noto-sans-devanagari/NotoSansDevanagari-Variable.ttf"))
+    else {
+        return;
+    };
+    assert!(add_font(&thai) && add_font(&hindi));
+    let page = |text: &str| {
+        let mut d = PdfDoc::new();
+        d.add_page(612.0, 792.0).text(72.0, 72.0, 10.0, Font::Helvetica, [0, 0, 0], text);
+        let pdf = d.finish();
+        check_xref(&pdf);
+        String::from_utf8_lossy(&pdf).into_owned()
+    };
+    let raised = |text: &str| page(text).lines().filter_map(|line| line.strip_suffix(" Ts")?.parse::<f32>().ok()).collect::<Vec<_>>();
+    // Over a vowel, and over the ring of the vowel AM; not on the letter alone. The next text is back on its line.
+    for (text, from, to) in [("\u{e17}\u{e35}\u{e48}", 1.5, 2.2), ("\u{e19}\u{e49}\u{e33}", 1.5, 2.2)] {
+        let raised = raised(text);
+        assert!(raised.len() == 2 && raised[0] > from && raised[0] < to && raised[1] == 0.0, "{text}: {raised:?}");
+    }
+    assert!(raised("\u{e1b}\u{e48}\u{e32} \u{e44}\u{e17}\u{e22}").is_empty());
+
+    let text = page("\u{939}\u{93f}\u{928}");
+    assert!(text.contains("<000100020003> Tj"));
+    let maps: Vec<usize> = ["<0001> <0939>", "<0002> <093F>", "<0003> <0928>"].iter().map(|map| text.find(map).unwrap_or(usize::MAX)).collect();
+    assert!(maps.is_sorted() && maps.last() != Some(&usize::MAX), "{maps:?}");
+}
+
+/// The fonts of one script and of signs draw what they are for: not their Latin, and no emoji.
+#[test]
+fn fonts_of_signs_are_tried_for_signs() {
+    let of = |name: &str| TriedFor::of(name);
+    assert_eq!(["Noto Sans Symbols 2", "NotoSansSymbolsRegular", "Noto Sans Math"].map(of), [TriedFor::Signs; 3]);
+    assert_eq!((of("noto sans thai"), of("NotoSansDevanagariRegular")), (TriedFor::Thai, TriedFor::Devanagari));
+    assert_eq!(["Noto Sans Arabic", "Carlito", "NotoSansSC"].map(of), [TriedFor::All; 3]);
+    let taken = |kind: TriedFor, text: &str| text.chars().filter(|c| kind.takes(*c)).collect::<String>();
+    let text = "A1\u{e9}\u{e17}\u{939}\u{2714}\u{2726}\u{1f680}\u{2b50}\u{1d465}\u{4e00}";
+    assert_eq!(taken(TriedFor::Signs, text), "\u{2714}\u{2726}\u{1d465}\u{4e00}");
+    assert_eq!((taken(TriedFor::Thai, text), taken(TriedFor::Devanagari, text)), ("\u{e17}".into(), "\u{939}".into()));
+    assert_eq!(taken(TriedFor::All, text), text);
+}
+
 /// A malformed font is refused, never trusted (cut short, wrong tables).
 #[test]
 fn malformed_fonts_are_refused() {

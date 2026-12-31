@@ -5,6 +5,10 @@
 - Emoji and signs such as ➤ and ⚙ are drawn in a PDF as in the grid, where they were question marks. A character no font
   has is an empty box there too, and stays itself in the PDF's text.
 - Arabic, Persian, Urdu and Hebrew are drawn from right to left, the letters of Arabic words joined, in the grid and in a PDF.
+- Thai and Hindi are drawn, in the grid and in a PDF, where they were empty boxes: Thai tone marks above the vowels they
+  stand on, and Hindi's vowel I left of its letter. The letters of a Hindi group are still drawn apart.
+- Signs that were empty boxes, such as ✦, ✗, ➊, ⩽ and 𝑥, are drawn, in the grid and in a PDF. Signs that were drawn keep their
+  look, and the fonts for the others are fetched only by a workbook that has one.
 - Numbers in signs that Chinese workbooks have (Ⅱ, ⅱ, ⑵, ⒉, ⑯) are drawn, in the grid and in a PDF.
 - An Excel workbook that opens only with a password opens here with it, and stays under that password over edits, saves and
   a file another program saved. The editor asks for the password and tells a wrong one from a damaged file.

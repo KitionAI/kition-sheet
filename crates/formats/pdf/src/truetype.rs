@@ -14,7 +14,7 @@ use std::sync::{Arc, OnceLock, RwLock, RwLockWriteGuard};
 use kition_fontbook::PackagedFont;
 
 use crate::order::letters_of;
-use crate::package::want_package_font;
+use crate::package::{TriedFor, want_package_font};
 
 fn u16_at(d: &[u8], at: usize) -> Option<u16> {
     Some(u16::from_be_bytes([*d.get(at)?, *d.get(at + 1)?]))
@@ -231,6 +231,13 @@ impl TrueType {
     /// The advance of `glyph` in thousandths of an em.
     pub fn advance_1000(&self, glyph: u16) -> u32 {
         u32::from(self.advance(glyph)) * 1000 / u32::from(self.units_per_em)
+    }
+
+    /// Where the ink of `c` ends and begins above the baseline, in ems.
+    pub(crate) fn heights(&self, c: char) -> Option<(f32, f32)> {
+        let outline = self.glyph_data(self.glyph(c)?)?;
+        let ems = |at: usize| Some(f32::from(i16_at(outline, at)?) / f32::from(self.units_per_em));
+        Some((ems(8)?, ems(4)?))
     }
 
     fn glyph_data(&self, glyph: u16) -> Option<&[u8]> {
@@ -489,10 +496,10 @@ enum Added {
     Unread,
 }
 
-/// The fonts added, tried in order for characters the standard fonts lack.
-static FONTS: RwLock<Vec<Added>> = RwLock::new(Vec::new());
+/// The fonts added, tried in order for characters the standard fonts lack, and what each is tried for.
+static FONTS: RwLock<Vec<(TriedFor, Added)>> = RwLock::new(Vec::new());
 
-fn fonts_mut() -> RwLockWriteGuard<'static, Vec<Added>> {
+fn fonts_mut() -> RwLockWriteGuard<'static, Vec<(TriedFor, Added)>> {
     FONTS.write().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
@@ -501,22 +508,22 @@ fn fonts_mut() -> RwLockWriteGuard<'static, Vec<Added>> {
 pub fn add_font(bytes: &[u8]) -> bool {
     let Some(font) = TrueType::parse(bytes.to_vec()) else { return false };
     let mut fonts = fonts_mut();
-    if fonts.iter().any(|known| matches!(known, Added::Here(known) if known.name == font.name && known.num_glyphs == font.num_glyphs)) {
+    if fonts.iter().any(|known| matches!(known, (_, Added::Here(known)) if known.name == font.name && known.num_glyphs == font.num_glyphs)) {
         return true;
     }
-    fonts.push(Added::Here(Arc::new(font)));
+    fonts.push((TriedFor::of(&font.name), Added::Here(Arc::new(font))));
     true
 }
 
 /// The fonts are those the kit brings, their files still to come.
 pub(crate) fn fonts_from_package(package: &'static [&'static PackagedFont]) {
-    *fonts_mut() = package.iter().enumerate().map(|(at, font)| Added::ToCome(at, font)).collect();
+    *fonts_mut() = package.iter().enumerate().map(|(at, font)| (TriedFor::of(font.family), Added::ToCome(at, font))).collect();
 }
 
 /// The file of the package's font at `at` came.
 pub(crate) fn package_font_came(at: usize, bytes: &'static [u8]) {
     let font = TrueType::parse_face(bytes.into(), 0).map_or(Added::Unread, |font| Added::Here(Arc::new(font)));
-    if let Some(slot) = fonts_mut().iter_mut().find(|slot| matches!(slot, Added::ToCome(place, _) if *place == at)) {
+    if let Some((_, slot)) = fonts_mut().iter_mut().find(|(_, slot)| matches!(slot, Added::ToCome(place, _) if *place == at)) {
         // In the same place: the order they are tried in is the package's, whichever comes first.
         *slot = font;
     }
@@ -527,7 +534,10 @@ pub(crate) fn package_font_came(at: usize, bytes: &'static [u8]) {
 pub(crate) fn font_for(c: char) -> Option<(usize, Arc<TrueType>)> {
     let fonts = FONTS.read().unwrap_or_else(|poisoned| poisoned.into_inner());
     let mut asked = false;
-    fonts.iter().enumerate().find_map(|(index, font)| match font {
+    // The grid draws the signs of the faces compiled in with those, and so does a PDF.
+    let tried = |of: TriedFor| of.takes(c) && (of != TriedFor::Signs || !built_in().iter().any(|face| face.glyph(c).is_some()));
+    fonts.iter().enumerate().find_map(|(index, (tried_for, font))| match font {
+        _ if !tried(*tried_for) => None,
         Added::Here(font) => font.glyph(font.drawn_as(c)).is_some().then(|| (index, font.clone())),
         Added::ToCome(at, font) => {
             if !asked && font.covers(drawn_as(c, |c| font.covers(c))) {
@@ -542,7 +552,7 @@ pub(crate) fn font_for(c: char) -> Option<(usize, Arc<TrueType>)> {
 
 /// The added font at `index`.
 pub(crate) fn font_at(index: usize) -> Option<Arc<TrueType>> {
-    match FONTS.read().unwrap_or_else(|poisoned| poisoned.into_inner()).get(index)? {
+    match &FONTS.read().unwrap_or_else(|poisoned| poisoned.into_inner()).get(index)?.1 {
         Added::Here(font) => Some(font.clone()),
         Added::ToCome(..) | Added::Unread => None,
     }

@@ -23,9 +23,9 @@ use std::fmt::Write as _;
 use std::sync::{Arc, Mutex};
 
 pub use lent::{Lent, LentFace, lend, lent, lent_at};
-pub use order::{in_order, is_unseen};
+pub use order::{in_order, is_unseen, raised, stands_on};
 pub use package::{
-    PACKAGE, add_interim_glyphs, add_package_font, fonts_from_package, has_package_fonts, interim_font, interim_text, want_package_font,
+    PACKAGE, TriedFor, add_interim_glyphs, add_package_font, fonts_from_package, has_package_fonts, interim_font, interim_text, want_package_font,
     want_package_text, wanted_package_fonts,
 };
 pub use truetype::{TrueType, add_font, drawn_as};
@@ -236,6 +236,19 @@ fn source(font: TextFont, own: Option<&LentFace>, c: char) -> (Source, u32) {
     own.unwrap_or_else(|| (Source::Missing, faces.get(BOX).map_or(standard, |face| face.advance_1000(0))))
 }
 
+/// How far above the baseline a Thai mark that `font` draws stands on the sign `under` it, in ems ([`stands_on`]).
+fn rise(which: Source, own: Option<&LentFace>, c: char, under: Option<char>) -> f32 {
+    let Some(under) = under else { return 0.0 };
+    let of = |face: &TrueType| Some((face.heights(under)?.0, face.heights(c)?.1));
+    let heights = match which {
+        Source::Added(index) => truetype::font_at(index).and_then(|face| of(&face)),
+        Source::BuiltIn(index) => truetype::built_in().get(index).and_then(|face| of(face)),
+        Source::Lent(_) => own.and_then(|face| Some((face.heights(under)?.0, face.heights(c)?.1))),
+        Source::Standard | Source::Missing => None,
+    };
+    heights.map_or(0.0, |(top, bottom)| raised(top, bottom))
+}
+
 /// Width of `text` in points when set in `font` at `size` points: in the lent face of its family,
 /// and, for characters the standard fonts lack, in the font that draws them ([`add_font`]).
 pub fn text_width(font: impl Into<TextFont>, size: f32, text: &str) -> f32 {
@@ -292,11 +305,12 @@ struct Embeds {
 }
 
 impl Embeds {
-    /// The character id of `c`, drawn by `glyph` of `font` (assigned on first use).
-    fn cid(&mut self, font: Embedded, glyph: Option<u16>, c: char) -> Option<u16> {
+    /// The character id of `c`, drawn by `glyph` of `font` (assigned on first use); one of its own when `apart`, for a
+    /// glyph that stands in the place of another character.
+    fn cid(&mut self, font: Embedded, glyph: Option<u16>, c: char, apart: bool) -> Option<u16> {
         let glyph = glyph?;
         let (map, list) = self.fonts.entry(font).or_default();
-        let key = (glyph, (glyph == 0).then_some(c));
+        let key = (glyph, (apart || glyph == 0).then_some(c));
         if let Some(cid) = map.get(&key) {
             return Some(*cid);
         }
@@ -603,22 +617,29 @@ impl Page {
         let font = font.into();
         let (sn, cs) = if angle.is_finite() { angle.sin_cos() } else { (0.0, 1.0) };
         let size = size.min(10_000.0);
-        // Runs, each in one font, with where each starts along the baseline.
+        // Runs, each in one font and at one height, with where each starts along the baseline.
         let own = font.face();
-        let mut runs: Vec<(Source, String, f32)> = Vec::new();
+        let mut runs: Vec<Run> = Vec::new();
         let mut pen = 0.0;
-        for c in in_order(text).chars() {
+        let shown = order::as_read(&in_order(text));
+        for (at, (c, read)) in shown.iter().copied().enumerate() {
             let (which, width) = source(font, own.as_deref(), c);
+            let beside = |at: Option<usize>| at.and_then(|at| shown.get(at)).map(|(c, _)| *c);
+            let rise = rise(which, own.as_deref(), c, stands_on(beside(at.checked_sub(1)), c, beside(Some(at + 1))));
             match runs.last_mut() {
-                Some((last, run, _)) if *last == which => run.push(c),
-                _ => runs.push((which, c.to_string(), pen)),
+                Some(run) if run.which == which && run.rise == rise => run.text.push((c, read)),
+                _ => runs.push(Run { which, text: vec![(c, read)], start: pen, rise }),
             }
             pen += width as f32 * size / 1000.0;
         }
         // Clockwise in y-down = counter-clockwise negated in PDF's y-up space.
         let mut s = format!("BT\n{}\n{} {} {} {} {} {} Tm\n", rgb_op(color, false), n(cs), n(-sn), n(sn), n(cs), n(x), n(self.y(y)));
-        let mut leaning = false;
-        for (which, run, start) in runs {
+        let (mut leaning, mut risen) = (false, 0.0);
+        for Run { which, text, start, rise } in runs {
+            if rise != risen {
+                risen = rise;
+                let _ = writeln!(s, "{} Ts", n(rise * size));
+            }
             // The text's own face says what it lacks; a face that only fills in for another font's
             // missing characters has one weight, and stands upright.
             let (bold, italic) = match (which, font.lent) {
@@ -645,13 +666,19 @@ impl Page {
                 if let Some(f) = self.fonts.get_mut(fi) {
                     *f = true;
                 }
-                let _ = writeln!(s, "/F{} {} Tf\n{} Tj", fi + 1, n(size), pdf_string(&run));
+                let _ = writeln!(s, "/F{} {} Tf\n{} Tj", fi + 1, n(size), pdf_string(&text.into_iter().map(|(c, _)| c).collect::<String>()));
                 continue;
             };
             let cids: Vec<u16> = match self.embeds.lock() {
                 // A radical drawn with its ideograph is that ideograph in the PDF's text too, so the
                 // ideograph itself is found and copied as it is wherever it stands.
-                Ok(mut embeds) => run.chars().map(|c| glyphs.drawn_as(c)).map(|c| embeds.cid(embedded, glyphs.glyph(c), c).unwrap_or(0)).collect(),
+                Ok(mut embeds) => {
+                    let mut cid = |(c, read): (char, char)| {
+                        let drawn = glyphs.drawn_as(c);
+                        embeds.cid(embedded, glyphs.glyph(drawn), if read == c { drawn } else { read }, read != c).unwrap_or(0)
+                    };
+                    text.into_iter().map(&mut cid).collect()
+                }
                 Err(_) => Vec::new(),
             };
             self.embedded.insert(embedded);
@@ -676,6 +703,10 @@ impl Page {
             if bold {
                 s.push_str("0 Tr\n");
             }
+        }
+        // How high text stands outlasts the text it was said in.
+        if risen != 0.0 {
+            s.push_str("0 Ts\n");
         }
         s.push_str("ET");
         self.op(&s);
@@ -710,6 +741,17 @@ fn type3_code(cid: u16) -> (usize, usize) {
         Some(at) => (at / TYPE3_GLYPHS, at % TYPE3_GLYPHS + 1),
         None => (0, 0),
     }
+}
+
+/// A piece of a line of text, in one font and at one height.
+struct Run {
+    which: Source,
+    /// Each character as it is drawn and as the PDF's text has it ([`order::as_read`]).
+    text: Vec<(char, char)>,
+    /// Where it starts along the baseline.
+    start: f32,
+    /// How far above the baseline it stands, in ems ([`rise`]).
+    rise: f32,
 }
 
 /// A font whose glyphs text is written in.

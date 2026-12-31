@@ -21,7 +21,10 @@
       "fonts/arimo", "fonts/caladea", "fonts/carlito", "fonts/cousine", "fonts/tinos",
       "fonts/droid-sans-fallback", "fonts/nanum-gothic"
     ],
-    "use": ["fonts/ma-shan-zheng", "fonts/biz-udpgothic", "fonts/noto-sans-arabic"]
+    "use": [
+      "fonts/ma-shan-zheng", "fonts/biz-udpgothic", "fonts/noto-sans-arabic", "fonts/noto-sans-thai", "fonts/noto-sans-devanagari",
+      "fonts/noto-sans-symbols-2", "fonts/noto-sans-symbols", "fonts/noto-sans-math"
+    ]
   },
   "formats": [
     {
