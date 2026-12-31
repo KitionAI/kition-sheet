@@ -1033,7 +1033,7 @@ fn copy_impl(s: &mut Session, p: &Json, cut: bool) -> Result<Json> {
     } else {
         None
     };
-    let clip = Clipboard { wb: d.wb.clone(), sheet, range, whole, cut, doc_uid: d.uid, text: text.clone() };
+    let clip = Clipboard { wb: d.wb.clone(), sheet, mark: d.mark_sheet(sheet), range, whole, cut, doc_uid: d.uid, text: text.clone() };
     s.clipboard = Some(clip);
     let mut result = json!({"range": range.a1(), "text": text});
     if let Some(html) = html {
@@ -1132,7 +1132,16 @@ fn clip_from_html(html: &str, text: &str) -> Option<(Clipboard, usize)> {
     });
     // Another workbook's copy: never a move, whatever the source did.
     let left_out = value.pointer("/picturesLeftOut/count").and_then(Json::as_u64).and_then(|n| usize::try_from(n).ok()).unwrap_or(0);
-    let clip = Clipboard { wb: std::sync::Arc::new(wb), sheet: 0, range, whole, cut: false, doc_uid: u64::MAX, text: text.to_owned() };
+    let clip = Clipboard {
+        wb: std::sync::Arc::new(wb),
+        sheet: 0,
+        mark: Default::default(),
+        range,
+        whole,
+        cut: false,
+        doc_uid: u64::MAX,
+        text: text.to_owned(),
+    };
     Some((clip, left_out))
 }
 
@@ -1589,6 +1598,16 @@ fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
     paste_with(s, p, true, &[])
 }
 
+/// The message for a paste of cut cells, or of a link, that [`stands`] refuses.
+const OTHER_SHEET: &str =
+    "The sheet these cells came from has another name or place now, was deleted, or can't be told from the others. Cut or copy the cells again.";
+
+/// Whether the sheet that `clip` came from, one of `d`'s, is the same one still, under its name and in its place.
+fn stands(d: &crate::DocState, clip: &Clipboard) -> bool {
+    let name = |wb: &Workbook| wb.sheet(clip.sheet).map(|sheet| sheet.name.clone());
+    d.marked_sheet(&clip.mark) == Some(clip.sheet) && name(&d.wb) == name(&clip.wb)
+}
+
 /// Without `take_along` the block's comments, links and merged areas stay as they are: a drag has
 /// moved them already.
 fn paste_with(s: &mut Session, p: &Json, take_along: bool, came: &[RangeRef]) -> Result<Json> {
@@ -1639,7 +1658,13 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool, came: &[RangeRef]) ->
     }
     // Tile the copy over a larger destination that is a multiple of its size.
     let same_doc = s.doc()?.uid == clip.doc_uid;
-    let cut = clip.cut && same_doc && (what == What::All || link && !matches!(what, What::Comments | What::ColumnWidths));
+    let links = link && !matches!(what, What::Comments | What::ColumnWidths);
+    let cut = clip.cut && same_doc && (what == What::All || links);
+    // Cut cells move from the sheet they were cut on, and references to them go by its name; a link names the sheet
+    // of the cells it reads. Neither takes another sheet for it.
+    if (cut || links && same_doc) && !stands(s.doc()?, &clip) {
+        return Err(EngineError::Other(OTHER_SHEET.into()));
+    }
     let from = if cut && !link { &s.doc()?.wb } else { &*clip.wb };
     let brought = from.sheet(clip.sheet).filter(|_| with_merges).map(|sheet| brought_merges(&clip, sheet, cut && !link)).unwrap_or_default();
     let (tiles_r, tiles_c) = if cell_param(p, "at").is_none() { tiles(&clip, sel, h, w, &brought) } else { (1, 1) };

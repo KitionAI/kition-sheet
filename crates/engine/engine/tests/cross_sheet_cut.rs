@@ -1,5 +1,6 @@
 use kition_sheet_core::{CellRef, Value};
-use kition_sheet_engine::Session;
+use kition_sheet_engine::io::{open_bytes, save_bytes};
+use kition_sheet_engine::{DocState, Session};
 use serde_json::{Value as Json, json};
 
 fn workbook() -> Session {
@@ -143,4 +144,204 @@ fn same_sheet_overlapping_cut_still_updates_references_once() {
     assert_eq!(value(&s, "Sheet1", "B1"), Value::Number(30.0));
     assert_eq!(formula(&s, "Sheet1", "A4"), "A2+A3");
     assert_eq!(formula(&s, "Sheet1", "B1"), "SUM(A2:A3)");
+}
+
+const OTHER_SHEET: &str =
+    "The sheet these cells came from has another name or place now, was deleted, or can't be told from the others. Cut or copy the cells again.";
+
+/// The paste is refused with `OTHER_SHEET`, and leaves the workbook as it is.
+fn not_there(s: &mut Session, command: &str, params: Json) {
+    let before = s.doc().unwrap().wb.clone();
+    assert_eq!(s.execute(command, params.clone()).unwrap_err().to_string(), OTHER_SHEET, "{command} {params}");
+    assert_eq!(*s.doc().unwrap().wb, *before, "{command} {params} changed the workbook");
+}
+
+/// A cut is of its sheet: one made in its place later, under its name, is another.
+#[test]
+fn a_cut_whose_sheet_is_gone_is_refused_until_it_is_back() {
+    // In a workbook that was edited, and in one opened from a file and cut before its first edit.
+    for opened in [false, true] {
+        let mut s = workbook();
+        run(&mut s, "sheet.insert", json!({"name": "Sheet2"}));
+        set(&mut s, "A1", "5");
+        if opened {
+            let saved = s.execute("file.saveBytes", json!({"format": "xlsx"})).unwrap();
+            run(&mut s, "file.open", json!({"name": "two.xlsx", "base64": saved["base64"]}));
+        }
+        activate(&mut s, "Sheet2");
+        run(&mut s, "edit.cut", json!({"range": "A1"}));
+        run(&mut s, "sheet.delete", json!({"sheet": "Sheet2"}));
+        run(&mut s, "sheet.insert", json!({"name": "Sheet2"}));
+        assert_eq!(s.doc().unwrap().wb.sheet_index("Sheet2"), Some(1), "where the cut sheet was");
+        set(&mut s, "A1", "9");
+        not_there(&mut s, "edit.paste", json!({"at": "A4"}));
+        not_there(&mut s, "edit.pasteSpecial", json!({"at": "A4", "link": true}));
+        assert_eq!((value(&s, "Sheet2", "A1"), value(&s, "Sheet2", "A4")), (Value::Number(9.0), Value::Empty), "{opened}");
+        for _ in ["the 9", "the new sheet", "the deleted sheet"] {
+            run(&mut s, "edit.undo", json!({}));
+        }
+        assert_eq!(value(&s, "Sheet2", "A1"), Value::Number(5.0), "{opened}");
+        activate(&mut s, "Sheet1");
+        run(&mut s, "edit.paste", json!({"at": "A4"}));
+        assert_eq!((value(&s, "Sheet1", "A4"), value(&s, "Sheet2", "A1")), (Value::Number(5.0), Value::Empty), "{opened}");
+    }
+}
+
+/// With its sheet in another place, a cut takes nothing from the one that stands in the old place now, and
+/// moves nothing until its sheet is back there.
+#[test]
+fn a_cut_whose_sheet_has_moved_is_refused_and_nothing_changes() {
+    for (cut_on, change) in [("Sheet1", ("sheet.move", json!({"sheet": "Other", "to": 0}))), ("Other", ("sheet.delete", json!({"sheet": "Sheet1"})))]
+    {
+        let mut s = workbook();
+        run(&mut s, "sheet.insert", json!({"name": "Other"}));
+        activate(&mut s, cut_on);
+        set(&mut s, "A1", "1");
+        set(&mut s, "B1", "5");
+        run(&mut s, "edit.cut", json!({"range": "A1:B1"}));
+        run(&mut s, change.0, change.1);
+        activate(&mut s, cut_on);
+        not_there(&mut s, "edit.paste", json!({"at": "A4"}));
+        not_there(&mut s, "edit.pasteSpecial", json!({"at": "A4", "what": "all", "skipBlanks": true}));
+        run(&mut s, "edit.undo", json!({}));
+        activate(&mut s, cut_on);
+        run(&mut s, "edit.paste", json!({"at": "A4"}));
+        let cells = ["A1", "B1", "A4", "B4"].map(|cell| value(&s, cut_on, cell));
+        assert_eq!(cells, [Value::Empty, Value::Empty, Value::Number(1.0), Value::Number(5.0)], "{cut_on}: back in its place");
+    }
+    // Onto a locked cell that holds the same value.
+    let mut s = workbook();
+    run(&mut s, "sheet.insert", json!({"name": "Other"}));
+    set(&mut s, "B1", "5");
+    set(&mut s, "B4", "5");
+    run(&mut s, "cell.lock", json!({"range": "B1", "locked": false}));
+    run(&mut s, "sheet.protect", json!({}));
+    run(&mut s, "edit.cut", json!({"range": "B1"}));
+    run(&mut s, "sheet.delete", json!({"sheet": "Sheet1"}));
+    not_there(&mut s, "edit.paste", json!({"at": "B4"}));
+    assert!(s.execute("cell.set", json!({"cell": "B4", "input": "6"})).is_err(), "B4 is locked");
+}
+
+/// What a moved formula reads, and what reads the moved cells, goes by the sheet's name: with another one the cut is
+/// refused, wherever it is pasted, until the sheet has the old name back.
+#[test]
+fn a_cut_whose_sheet_was_renamed_is_refused_until_it_has_its_name_back() {
+    let mut s = workbook();
+    set(&mut s, "C1", "7");
+    set(&mut s, "A1", "=C1");
+    set(&mut s, "B4", "=A1+2");
+    run(&mut s, "sheet.insert", json!({"name": "Other"}));
+    activate(&mut s, "Sheet1");
+    run(&mut s, "edit.cut", json!({"range": "A1:B1"}));
+    run(&mut s, "sheet.rename", json!({"sheet": "Sheet1", "name": "Data"}));
+    not_there(&mut s, "edit.paste", json!({"at": "A4"}));
+    // Under the old name there is another sheet, whose C1 the formula would read.
+    activate(&mut s, "Other");
+    run(&mut s, "sheet.insert", json!({"name": "Sheet1"}));
+    set(&mut s, "C1", "99");
+    activate(&mut s, "Other");
+    not_there(&mut s, "edit.paste", json!({"at": "A4"}));
+    not_there(&mut s, "edit.pasteSpecial", json!({"at": "A4", "what": "all", "skipBlanks": true}));
+    assert_eq!((value(&s, "Data", "A1"), value(&s, "Other", "A4")), (Value::Number(7.0), Value::Empty));
+
+    run(&mut s, "sheet.delete", json!({"sheet": "Sheet1"}));
+    run(&mut s, "sheet.rename", json!({"sheet": "Data", "name": "Sheet1"}));
+    activate(&mut s, "Other");
+    run(&mut s, "edit.paste", json!({"at": "A4"}));
+    assert_eq!((formula(&s, "Other", "A4"), value(&s, "Other", "A4")), ("Sheet1!C1".to_string(), Value::Number(7.0)));
+    assert_eq!((formula(&s, "Sheet1", "B4"), value(&s, "Sheet1", "B4")), ("Other!A4+2".to_string(), Value::Number(9.0)));
+}
+
+/// A link reads the cells that were copied, or cut, or it is refused: not those of a sheet that stands in the place
+/// of theirs, or has its name.
+#[test]
+fn a_link_to_cells_whose_sheet_was_renamed_moved_or_replaced_is_refused() {
+    let renamed = ("sheet.rename", json!({"sheet": "Sheet1", "name": "Data"}));
+    let moved = ("sheet.move", json!({"sheet": "Other", "to": 0}));
+    for take in ["edit.copy", "edit.cut"] {
+        for changes in [vec![renamed.clone()], vec![moved.clone()], vec![renamed.clone(), moved.clone()]] {
+            let mut s = workbook();
+            set(&mut s, "A1", "5");
+            run(&mut s, "sheet.insert", json!({"name": "Other"}));
+            set(&mut s, "A1", "9");
+            activate(&mut s, "Sheet1");
+            run(&mut s, take, json!({"range": "A1"}));
+            for (command, params) in &changes {
+                run(&mut s, command, params.clone());
+            }
+            activate(&mut s, "Other");
+            for link in [json!({"at": "A4", "link": true}), json!({"at": "A1", "what": "formulas", "link": true})] {
+                not_there(&mut s, "edit.pasteSpecial", link);
+            }
+            // A plain paste of copied cells needs their sheet for nothing.
+            if take == "edit.copy" {
+                run(&mut s, "edit.paste", json!({"at": "A4"}));
+                assert_eq!(value(&s, "Other", "A4"), Value::Number(5.0), "{changes:?}");
+            }
+            for _ in 0..changes.len() + usize::from(take == "edit.copy") {
+                run(&mut s, "edit.undo", json!({}));
+            }
+            activate(&mut s, "Other");
+            run(&mut s, "edit.pasteSpecial", json!({"at": "A4", "link": true}));
+            assert_eq!((formula(&s, "Other", "A4"), value(&s, "Other", "A4")), ("Sheet1!A1".to_string(), Value::Number(5.0)), "{take} {changes:?}");
+        }
+    }
+}
+
+/// A workbook of Sheet1 and Sheet2 whose sheets nothing tells apart: its file has an identity that is none.
+fn without_identities() -> Session {
+    let mut s = workbook();
+    run(&mut s, "sheet.insert", json!({"name": "Sheet2"}));
+    let mut file: Json = serde_json::from_slice(&save_bytes(&s.doc().unwrap().wb, "two.scjson").unwrap()).unwrap();
+    file["sheets"][0]["identities"]["cells"] = json!({"!": {"object": "cell", "by": null, "key": null}});
+    let wb = open_bytes("two.scjson", &serde_json::to_vec(&file).unwrap()).unwrap().0;
+    s.add_document(DocState::new(wb, None, "two".into()));
+    set(&mut s, "B1", "1");
+    assert!(s.kdm().is_none(), "no KDM state holds the workbook");
+    activate(&mut s, "Sheet2");
+    s
+}
+
+/// There a cut is good for the next change alone: after any other one it is refused, also with the same sheet
+/// still there.
+#[test]
+fn a_cut_whose_sheet_cannot_be_told_from_the_others_is_refused() {
+    let mut s = without_identities();
+    set(&mut s, "A1", "5");
+    run(&mut s, "edit.cut", json!({"range": "A1"}));
+    run(&mut s, "sheet.delete", json!({"sheet": "Sheet2"}));
+    run(&mut s, "sheet.insert", json!({"name": "Sheet2"}));
+    set(&mut s, "A1", "9");
+    not_there(&mut s, "edit.paste", json!({"at": "A4"}));
+    not_there(&mut s, "edit.pasteSpecial", json!({"at": "A4", "link": true}));
+    assert_eq!((value(&s, "Sheet2", "A1"), value(&s, "Sheet2", "A4")), (Value::Number(9.0), Value::Empty));
+
+    run(&mut s, "edit.cut", json!({"range": "A1"}));
+    run(&mut s, "edit.paste", json!({"at": "A4"}));
+    assert_eq!((value(&s, "Sheet2", "A1"), value(&s, "Sheet2", "A4")), (Value::Empty, Value::Number(9.0)));
+}
+
+/// Undo and redo put another workbook there as a whole, so they end a cut like any other change.
+#[test]
+fn a_cut_whose_sheet_an_undo_or_a_redo_replaced_is_refused() {
+    let mut s = without_identities();
+    set(&mut s, "A1", "9");
+    run(&mut s, "sheet.delete", json!({"sheet": "Sheet2"}));
+    run(&mut s, "sheet.insert", json!({"name": "Sheet2"}));
+    set(&mut s, "A1", "5");
+    for (command, there) in [("edit.undo", 9.0), ("edit.redo", 5.0)] {
+        activate(&mut s, "Sheet2");
+        run(&mut s, "edit.cut", json!({"range": "A1"}));
+        for _ in ["the 5", "the new sheet", "the deleted sheet"] {
+            run(&mut s, command, json!({}));
+        }
+        activate(&mut s, "Sheet2");
+        not_there(&mut s, "edit.paste", json!({"at": "A4"}));
+        not_there(&mut s, "edit.pasteSpecial", json!({"at": "A4", "link": true}));
+        assert_eq!((value(&s, "Sheet2", "A1"), value(&s, "Sheet2", "A4")), (Value::Number(there), Value::Empty), "{command}");
+    }
+    // Cut now, it is pasted.
+    run(&mut s, "edit.cut", json!({"range": "A1"}));
+    run(&mut s, "edit.paste", json!({"at": "A4"}));
+    assert_eq!((value(&s, "Sheet2", "A1"), value(&s, "Sheet2", "A4")), (Value::Empty, Value::Number(5.0)));
 }

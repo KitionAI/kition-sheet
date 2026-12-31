@@ -56,3 +56,16 @@ test('a fill that would show a hidden formula is refused in both languages', () 
   assert.equal(localizeError(en.phrase, en.t, message), message)
   assert.equal(localizeError(zh.phrase, zh.t, 'step 0 (`edit.autoFill`) failed: ' + message), 'B1 的公式已隐藏，不能只填充公式而不带格式。')
 })
+
+test('a refused paste of cut cells says what to do in both languages', () => {
+  const [en, zh] = [strings('en-US'), strings('zh-CN')]
+  for (const [message, chinese] of [
+    [
+      "The sheet these cells came from has another name or place now, was deleted, or can't be told from the others. Cut or copy the cells again.",
+      '这些单元格所在的工作表已改名、换了位置、被删除，或无法与其他工作表区分。请重新剪切或复制。',
+    ],
+  ]) {
+    assert.equal(localizeError(en.phrase, en.t, message), message)
+    assert.equal(localizeError(zh.phrase, zh.t, 'step 0 (`edit.pasteSpecial`) failed: ' + message), chinese)
+  }
+})

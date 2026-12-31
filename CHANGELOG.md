@@ -22,6 +22,9 @@
 - `edit.autoFill` enters nothing outside its `target`. It is refused where merged cells that begin beside the target, in the
   columns or the rows that the source fills along, would hide what it enters, and, with `mode: "values"`, for a formula that
   is hidden on a protected sheet.
+- Within a workbook, cut cells are moved, and `link: true` writes links to cells that were cut or copied, only while the
+  sheet they came from is there under the same name and in the same place. Otherwise the paste is refused, nothing changes,
+  and the message asks to cut or copy the cells again.
 
 ## 0.2.2026123020
 
