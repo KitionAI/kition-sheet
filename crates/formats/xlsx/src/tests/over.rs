@@ -381,6 +381,18 @@ fn cells_whose_formula_was_said_by_a_changed_one_say_it_themselves() {
     assert_eq!(after, text(&file, SECOND).replace(r#"<f t="shared" si="0"/><v>4</v>"#, "<v>7</v>"));
 }
 
+/// Where another cell changed, a formula that takes the cell of its own row is as the file has it.
+#[test]
+fn formulas_that_take_one_cell_of_a_range_are_the_files_beside_a_changed_cell() {
+    let cells = concat!(
+        r#"<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="B1"><f>$A$1:$A$2*2</f><v>2</v></c></row>"#,
+        r#"<row r="2"><c r="A2"><v>2</v></c><c r="B2"><f>$A$1:$A$2*2</f><v>4</v></c><c r="C2"><f>IF(A:A&gt;1,A:A)</f><v>2</v></c></row></sheetData>"#,
+    );
+    let file = book_with(cells);
+    let after = text(&over(&file, |wb| write(wb, 1, "A1", Value::Number(7.0))), SECOND);
+    assert_eq!(after, text(&file, SECOND).replace(r#"<c r="A1"><v>1</v>"#, r#"<c r="A1"><v>7</v>"#));
+}
+
 /// What the file says of a row by its number is no longer true once rows moved; what it says of the
 /// sheet is.
 #[test]
@@ -866,7 +878,7 @@ fn in_a_changed_workbook_part_the_rest_is_as_it_was() {
 }
 
 /// `bytes` with some of its parts written otherwise.
-fn with(bytes: &[u8], changes: &[(&str, &dyn Fn(String) -> String)]) -> Vec<u8> {
+pub(super) fn with(bytes: &[u8], changes: &[(&str, &dyn Fn(String) -> String)]) -> Vec<u8> {
     let mut all = parts(bytes);
     for (name, change) in changes {
         let text = change(text(bytes, name));

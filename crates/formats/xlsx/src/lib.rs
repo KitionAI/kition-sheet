@@ -32,6 +32,7 @@ mod ods;
 mod over;
 mod package;
 mod pivot;
+mod plain;
 mod read;
 mod rich;
 mod richdata;

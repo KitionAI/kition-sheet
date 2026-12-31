@@ -7,7 +7,9 @@
 use kition_sheet_core::CellRef;
 use kition_sheet_formula::given::{self, Kind};
 use kition_sheet_formula::{BinOp, Expr, SheetSel, StructItem, UnOp};
-use kition_sheet_model::{Formula, Workbook};
+use kition_sheet_model::Workbook;
+
+use crate::plain::{DEEPEST, MOST_PARTS, Takes, chain, of_each_cell, takes};
 
 #[derive(Clone, Copy, Default)]
 struct Shape {
@@ -21,11 +23,22 @@ impl Shape {
     }
 }
 
-pub(crate) fn needs_array(wb: &Workbook, sheet: usize, at: CellRef, formula: &Formula) -> bool {
-    let Some(expr) = formula.expr_arc() else { return false };
-    let mut scan = Scan { wb, at, remaining: 4096, locals: Vec::new() };
-    let shape = scan.expr(&expr, sheet, false, 0);
-    shape.array || shape.affected
+/// Whether what `e` gives may be an array, and whether an ordinary formula would give another result.
+pub(crate) fn scan(wb: &Workbook, sheet: usize, at: CellRef, e: &Expr) -> (bool, bool) {
+    let mut scan = Scan { wb, at, remaining: MOST_PARTS, locals: Vec::new() };
+    let shape = scan.expr(e, sheet, false, 0);
+    (shape.array, shape.affected)
+}
+
+/// Whether a formula is written with the mark of a dynamic array.
+#[cfg(test)]
+pub(crate) fn needs_array(wb: &Workbook, sheet: usize, at: CellRef, formula: &kition_sheet_model::Formula) -> bool {
+    formula.expr_arc().is_some() && crate::plain::write(wb, sheet, at, formula).is_none()
+}
+
+/// Whether a reference to a table may be of more than one cell.
+pub(crate) fn struct_array(wb: &Workbook, sheet: usize, at: CellRef, e: &Expr) -> bool {
+    scan(wb, sheet, at, e).0
 }
 
 struct Scan<'a> {
@@ -59,7 +72,7 @@ impl Scan<'_> {
     fn expr(&mut self, e: &Expr, sheet: usize, array_context: bool, depth: usize) -> Shape {
         // Names can be cyclic, and a short chain of repeated names can expand exponentially.
         // Preserve array evaluation when analysis cannot safely finish.
-        if depth >= 64 || self.remaining == 0 {
+        if depth >= DEEPEST || self.remaining == 0 {
             return Shape { array: true, affected: true };
         }
         self.remaining -= 1;
@@ -105,12 +118,16 @@ impl Scan<'_> {
                     _ => Shape { array: child.array, affected: child.affected || (child.array && !array_context) },
                 }
             }
-            Expr::Binary(op, a, b) => {
-                let a = self.expr(a, sheet, array_context, depth + 1);
-                let b = self.expr(b, sheet, array_context, depth + 1);
-                let reference = matches!(op, BinOp::Range | BinOp::Union | BinOp::Intersect);
-                let array = reference || a.array || b.array;
-                Shape { array, affected: a.affected || b.affected || (!reference && array && !array_context) }
+            Expr::Binary(..) => {
+                let (first, rest) = chain(e, &|_| true);
+                let mut all = self.expr(first, sheet, array_context, depth + 1);
+                for (_, op, b) in rest {
+                    let b = self.expr(b, sheet, array_context, depth + 1);
+                    let reference = matches!(op, BinOp::Range | BinOp::Union | BinOp::Intersect);
+                    let array = reference || all.array || b.array;
+                    all = Shape { array, affected: all.affected || b.affected || (!reference && array && !array_context) };
+                }
+                all
             }
             Expr::Call(name, args) => {
                 let saved = self.locals.len();
@@ -155,8 +172,6 @@ impl Scan<'_> {
         // A LAMBDA of the formula's own is not the function it is called like. Any other value of its
         // own is not what is called.
         let name = if self.local_kind(name).is_some_and(|kind| kind.may_be_lambda()) { "" } else { name };
-        let legacy_array =
-            matches!(name, "SUMPRODUCT" | "MMULT" | "MINVERSE" | "MDETERM" | "TRANSPOSE" | "FREQUENCY" | "LINEST" | "LOGEST" | "TREND" | "GROWTH");
         let mut affected = false;
         let mut lifted = false;
         let mut shapes = Vec::with_capacity(args.len().min(256));
@@ -164,7 +179,7 @@ impl Scan<'_> {
             return Shape { array: true, affected: true };
         }
         for (i, arg) in args.iter().enumerate() {
-            let context = array_context || legacy_array || (name == "INDEX" && i == 0);
+            let context = array_context || takes(name, i) == Takes::Array || name == "TRANSPOSE";
             let shape = self.expr(arg, sheet, context, depth);
             affected |= shape.affected;
             if shape.array && scalar_arg(name, i) {
@@ -191,7 +206,7 @@ impl Scan<'_> {
                 let col = args.get(2);
                 !row.is_some_and(positive) || col.is_some_and(|e| !positive(e)) || (col.is_none() && !args.first().is_some_and(single_column))
             }
-            "ROW" | "COLUMN" => {
+            _ if of_each_cell(name) => {
                 affected |= first_array && !array_context;
                 first_array
             }
@@ -211,11 +226,18 @@ impl Scan<'_> {
             }
             "FILTER" | "SORT" | "SORTBY" | "UNIQUE" | "SEQUENCE" | "RANDARRAY" | "VSTACK" | "HSTACK" | "TOROW" | "TOCOL" | "WRAPROWS"
             | "WRAPCOLS" | "TAKE" | "DROP" | "CHOOSEROWS" | "CHOOSECOLS" | "EXPAND" | "GROUPBY" | "PIVOTBY" | "TRANSPOSE" | "MMULT" | "MINVERSE"
-            | "FREQUENCY" | "LINEST" | "LOGEST" | "TREND" | "GROWTH" | "MAP" | "SCAN" | "BYROW" | "BYCOL" | "MAKEARRAY" | "ANCHORARRAY" => true,
+            | "FREQUENCY" | "LINEST" | "LOGEST" | "TREND" | "GROWTH" | "MODE.MULT" | "MUNIT" | "TEXTSPLIT" | "MAP" | "SCAN" | "BYROW" | "BYCOL"
+            | "MAKEARRAY" | "ANCHORARRAY" => true,
+            "REGEXEXTRACT" if all_matches(args) => true,
             _ => lifted || self.wb.name(name, sheet).is_some(),
         };
         Shape { array, affected }
     }
+}
+
+/// Whether REGEXEXTRACT is to give every match, or each group of the first.
+pub(crate) fn all_matches(args: &[Expr]) -> bool {
+    args.get(2).is_some_and(|mode| !matches!(mode, Expr::Missing | Expr::Number(0.0)))
 }
 
 fn positive(e: &Expr) -> bool {
@@ -230,30 +252,13 @@ fn single_column(e: &Expr) -> bool {
     matches!(e, Expr::Ref(r) if r.range().width() == 1)
 }
 
-/// Legacy reference/array-taking parameters. Other parameters consume a single value.
+/// Whether a parameter consumes a single value.
 /// This is file-format policy, not a second evaluator: unknown results are never calculated.
 fn scalar_arg(name: &str, i: usize) -> bool {
     match name {
-        "SUM" | "AVERAGE" | "AVERAGEA" | "MIN" | "MINA" | "MAX" | "MAXA" | "COUNT" | "COUNTA" | "COUNTBLANK" | "PRODUCT" | "SUMSQ" | "MEDIAN"
-        | "MODE" | "MODE.SNGL" | "STDEV" | "STDEV.S" | "STDEV.P" | "STDEVP" | "VAR" | "VAR.S" | "VAR.P" | "VARP" | "AVEDEV" | "DEVSQ" | "GEOMEAN"
-        | "HARMEAN" | "KURT" | "SKEW" | "SKEW.P" | "AND" | "OR" | "XOR" | "SUMPRODUCT" | "SUMX2MY2" | "SUMX2PY2" | "SUMXMY2" | "CORREL" | "COVAR"
-        | "COVARIANCE.P" | "COVARIANCE.S" | "PEARSON" | "RSQ" | "SLOPE" | "INTERCEPT" | "STEYX" | "ROWS" | "COLUMNS" | "AREAS" | "ROW" | "COLUMN"
-        | "TRANSPOSE" | "ISREF" | "MMULT" | "MINVERSE" | "MDETERM" | "FREQUENCY" | "CONCAT" | "VSTACK" | "HSTACK" | "ANCHORARRAY" => false,
-        "SUMIF" | "AVERAGEIF" => i == 1,
-        "COUNTIF" => i != 0,
-        "SUMIFS" | "AVERAGEIFS" | "MINIFS" | "MAXIFS" => i > 0 && i.is_multiple_of(2),
-        "COUNTIFS" => i % 2 == 1,
-        "INDEX" | "LARGE" | "SMALL" | "PERCENTILE" | "PERCENTILE.INC" | "PERCENTILE.EXC" | "QUARTILE" | "QUARTILE.INC" | "QUARTILE.EXC" | "IRR"
-        | "MIRR" | "RANK" | "RANK.EQ" | "RANK.AVG" => i != if name.starts_with("RANK") { 1 } else { 0 },
-        "VLOOKUP" | "HLOOKUP" | "MATCH" | "XMATCH" => i != 1,
-        "LOOKUP" | "NPV" | "XNPV" | "SUBTOTAL" => i == 0,
-        "XLOOKUP" => i != 1 && i != 2,
-        "XIRR" => i > 1,
-        "OFFSET" => i != 0,
-        "AGGREGATE" | "TEXTJOIN" => i < 2,
+        "TRANSPOSE" | "VSTACK" | "HSTACK" | "ANCHORARRAY" => false,
         "FILTER" | "SORTBY" => i > 1,
         "SORT" | "UNIQUE" | "TAKE" | "DROP" | "CHOOSECOLS" | "CHOOSEROWS" | "TOROW" | "TOCOL" | "WRAPROWS" | "WRAPCOLS" | "EXPAND" => i != 0,
-        "LINEST" | "LOGEST" | "TREND" | "GROWTH" => i > 1,
-        _ => true,
+        _ => matches!(takes(name, i), Takes::One | Takes::Branch),
     }
 }

@@ -1,0 +1,25 @@
+format: 1
+id: regressions/issue-names-of-newer-functions-in-files
+feature: sheet.formulas.results
+intent: >-
+  A saved .xlsx file names each function as the format has it: REGEXTEST, REGEXEXTRACT, REGEXREPLACE
+  and ENCODEURL with the prefix of newer functions, NETWORKDAYS.INTL and WORKDAY.INTL without it.
+layer: gate
+dimension: fidelity
+source:
+  kind: synthetic
+  from: crates/formats/xlsx/src/tables.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-xlsx
+      filter: tables::tests::functions
+  - cargo-test:
+      package: kition-sheet-xlsx
+      filter: tests::ordinary::a_function_that_gives_several_values_is_marked_when_it_is_typed
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-31"

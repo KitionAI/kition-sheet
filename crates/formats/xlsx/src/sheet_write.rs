@@ -395,11 +395,12 @@ pub fn write_sheet(wb: &Workbook, si: usize, id: u32, selected: bool, out: &mut 
             let cell = sheet.cells.get(*c);
             let ov = overrides.get(c);
             let ex = extra.get(c);
-            let array = dynamic.get(c).copied().or_else(|| {
-                let f = cell?.formula.as_ref()?;
-                (f.array.is_none() && crate::array_formula::needs_array(wb, si, *c, f)).then_some(RangeRef::cell(*c))
-            });
-            write_cell(&mut s, *c, cell, sheet.cell_pictures.get(c), ov, ex, array.as_ref(), wb, names, out);
+            // An ordinary formula where one means the same, else one with the mark of a dynamic array.
+            let formula = cell.and_then(|cell| cell.formula.as_ref()).filter(|f| f.array.is_none() && f.expr_arc().is_some());
+            let spill = dynamic.get(c).copied();
+            let plain = formula.filter(|_| spill.is_none()).and_then(|f| crate::plain::write(wb, si, *c, f));
+            let array = spill.or_else(|| (formula.is_some() && plain.is_none()).then_some(RangeRef::cell(*c)));
+            write_cell(&mut s, *c, cell, sheet.cell_pictures.get(c), ov, ex, (array.as_ref(), plain), wb, names, out);
         }
         s.push_str("</row>");
     }
@@ -717,7 +718,15 @@ pub fn write_sheet(wb: &Workbook, si: usize, id: u32, selected: bool, out: &mut 
             let n = out.tables;
             let number = out.table_number(t.id);
             let name = table_name(&t.name, &mut used_names, number);
-            let xml = table_xml(t, cols, &name, number, names, out);
+            // As the cells of a column have it.
+            let column_formula = |i: usize, text: &str| {
+                let at = CellRef::new(t.range.start.row + u32::from(t.header_row), t.range.start.col + i as u32);
+                match crate::plain::write(wb, si, at, &kition_sheet_model::Formula::new(text)) {
+                    Some(e) => crate::fmla::expr_to_file(e, names),
+                    None => text_to_file(text, names),
+                }
+            };
+            let xml = table_xml(t, cols, &name, number, names, &column_formula, out);
             out.part(&format!("xl/tables/table{n}.xml"), Some(CT_TABLE), xml.into_bytes());
             out.is(&format!("xl/tables/table{n}.xml"), Role::Table(t.id));
             let rid = rels.add("table", &format!("../tables/table{n}.xml"));
@@ -768,7 +777,7 @@ fn write_cell(
     picture: Option<&std::sync::Arc<kition_sheet_model::CellPicture>>,
     ov: Option<&String>,
     extra: Option<&Value>,
-    dynamic: Option<&RangeRef>,
+    (dynamic, plain): (Option<&RangeRef>, Option<kition_sheet_formula::Expr>),
     wb: &Workbook,
     names: Names,
     out: &mut Out,
@@ -819,7 +828,10 @@ fn write_cell(
         };
         s.push_str(t);
         s.push('>');
-        let text = esc(&crate::fmla::to_file(f, names));
+        let text = esc(&match plain {
+            Some(plain) => crate::fmla::expr_to_file(plain, names),
+            None => crate::fmla::to_file(f, names),
+        });
         match (f.array, dynamic) {
             (Some(r), _) => {
                 let _ = write!(s, "<f t=\"array\" ref=\"{}\">{text}</f>", r.a1());
@@ -1151,7 +1163,7 @@ fn autofilter_xml(af: &AutoFilter, out: &mut Out) -> String {
     s
 }
 
-fn table_xml(t: &Table, cols: &[String], name: &str, id: u32, names: Names, out: &mut Out) -> String {
+fn table_xml(t: &Table, cols: &[String], name: &str, id: u32, names: Names, column_formula: &dyn Fn(usize, &str) -> String, out: &mut Out) -> String {
     let mut s =
         format!("{XML_DECL}<table xmlns=\"{NS_MAIN}\" id=\"{id}\" name=\"{0}\" displayName=\"{0}\" ref=\"{1}\"", esc_attr(name), t.range.a1());
     if !t.header_row {
@@ -1201,7 +1213,7 @@ fn table_xml(t: &Table, cols: &[String], name: &str, id: u32, names: Names, out:
         }
         s.push('>');
         if let Some(f) = calc {
-            let _ = write!(s, "<calculatedColumnFormula>{}</calculatedColumnFormula>", esc(&text_to_file(f, names)));
+            let _ = write!(s, "<calculatedColumnFormula>{}</calculatedColumnFormula>", esc(&column_formula(i, f)));
         }
         if let Some(f) = custom {
             let _ = write!(s, "<totalsRowFormula>{}</totalsRowFormula>", esc(&text_to_file(f, names)));

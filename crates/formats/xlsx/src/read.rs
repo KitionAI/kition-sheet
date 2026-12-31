@@ -46,6 +46,8 @@ pub struct Ctx<'a> {
     pub(crate) names: Names,
     /// The parts of the sheet being read, which has its id when all are.
     pub(crate) found: Vec<(OfSheet, String)>,
+    /// The cells of the sheet being read whose formulas have the mark of a dynamic array.
+    pub(crate) dynamic: std::collections::HashSet<kition_sheet_core::CellRef>,
 }
 
 /// Phonetic guides over a text have no place in the model.
@@ -144,6 +146,7 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport, Names), IoError>
         link_room: crate::sheet_read::LINK_ROOM,
         names,
         found: vec![],
+        dynamic: Default::default(),
     };
     let root_rels = cx.optional_rels("")?;
     let wb_part = find_rel(&root_rels, "officeDocument").map(|r| r.target.clone()).unwrap_or_else(|| "xl/workbook.xml".into());
@@ -319,6 +322,7 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport, Names), IoError>
     let mut sheet_parts: Vec<Option<String>> = vec![];
     // The other parts of each.
     let mut found: Vec<Vec<(OfSheet, String)>> = vec![];
+    let mut dynamic: Vec<std::collections::HashSet<kition_sheet_core::CellRef>> = vec![];
     let mut pivot_caches = crate::pivot::CachesIn::new(&wb_xml, &wb_rels);
     let sheet_els: Vec<El> = wb_xml.child("sheets").map(|s| s.kids("sheet").cloned().collect()).unwrap_or_default();
     for (i, se) in sheet_els.iter().enumerate() {
@@ -360,6 +364,7 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport, Names), IoError>
             _ => Visibility::Visible,
         };
         found.push(std::mem::take(&mut cx.found));
+        dynamic.push(std::mem::take(&mut cx.dynamic));
         file_to_model.push(Some(wb.sheets.len()));
         sheet_parts.push(Some(rel.target.clone()));
         wb.sheets.push(Arc::new(sheet));
@@ -471,6 +476,7 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport, Names), IoError>
 
     // Calls of LAMBDA names are spelled like the names (the parser upper-cases them).
     wb.apply_name_call_case();
+    crate::plain::read_all(&mut wb, &dynamic);
     wb.styles = std::mem::take(&mut cx.styles);
     let numbered = crate::names::objects(&wb);
     crate::identities::read(&mut wb, &mut cx, &sheet_parts, &wb_part);

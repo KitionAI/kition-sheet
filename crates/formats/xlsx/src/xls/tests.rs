@@ -341,7 +341,7 @@ fn reads_formulas_with_their_results() {
     // The shared formula, relative to each of its cells.
     assert_eq!(formula_text(s, "E1").as_deref(), Some("B1*2"));
     assert_eq!(formula_text(s, "E2").as_deref(), Some("B2*2"));
-    assert_eq!(formula_text(s, "F1").as_deref(), Some("Other!A1+Total"));
+    assert_eq!(formula_text(s, "F1").as_deref(), Some("Other!A1+@Total"));
     assert_eq!(wb.names.iter().map(|n| (n.name.as_str(), n.formula.as_str())).collect::<Vec<_>>(), [("Total", "数据!$B$1:$B$3")]);
 }
 

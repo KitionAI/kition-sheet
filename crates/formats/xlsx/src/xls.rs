@@ -1556,6 +1556,8 @@ pub fn read_xls(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
         }
     }
     wb.number_sheets();
+    // Of the time before dynamic arrays: every formula that is no array formula is an ordinary one.
+    crate::plain::read_all(&mut wb, &[]);
     Ok((wb, report))
 }
 

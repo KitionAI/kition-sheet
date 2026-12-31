@@ -1,0 +1,23 @@
+format: 1
+id: sheet.formulas.results/through-files
+feature: sheet.formulas.results
+intent: >-
+  The formulas of the tables, but for those that are refused and those of chance and of the
+  clock, saved as .xlsx and as .ksheet and opened again, are the same formulas, the file holds
+  their values, and calculating the opened workbook gives those values once more.
+layer: gate
+dimension: fidelity
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/formulas_through_files.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: formulas_through_files
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-31"

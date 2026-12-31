@@ -1,0 +1,27 @@
+format: 1
+id: regressions/issue-ordinary-formulas-of-files
+feature: sheet.formulas.results
+intent: >-
+  An ordinary formula of an .xlsx or .xls file, one that is no array formula, takes the cell of a
+  range in its own row or column wherever one value is wanted. With =$A$1:$A$3*2 in three rows, a
+  change to A2 changes the result in row 2 alone, no result is laid out over other cells, and the
+  saved file has the same ordinary formulas.
+layer: gate
+dimension: fidelity
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/data/ordinary_formulas.tsv
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: ordinary_formulas
+  - cargo-test:
+      package: kition-sheet-xlsx
+      filter: tests::ordinary
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-31"

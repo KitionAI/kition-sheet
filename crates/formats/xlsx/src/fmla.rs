@@ -53,6 +53,14 @@ pub(crate) fn expr_to_file(e: Expr, names: Names) -> String {
         }
         // Files have no `#` operator: they store `A1#` as `_xlfn.ANCHORARRAY(A1)`.
         Expr::Unary(kition_sheet_formula::UnOp::Spill, r) => Expr::Call("_xlfn.ANCHORARRAY".into(), vec![*r]),
+        // Nor `@`: `@A1:A3` is `_xlfn.SINGLE(A1:A3)`.
+        Expr::Unary(kition_sheet_formula::UnOp::At, x) => {
+            let x = match *x {
+                Expr::Paren(x) if !matches!(*x, Expr::Binary(kition_sheet_formula::BinOp::Union, ..)) => *x,
+                x => x,
+            };
+            Expr::Call("_xlfn.SINGLE".into(), vec![x])
+        }
         other => other,
     });
     kition_sheet_formula::print(&e)
@@ -85,6 +93,20 @@ mod tests {
         assert_eq!(to_file(&Formula::new("SUM(Sheet1!$D$1#)+B2#")), "SUM(_xlfn.ANCHORARRAY(Sheet1!$D$1))+_xlfn.ANCHORARRAY(B2)");
         assert_eq!(text_to_file("=Sheet1!$D$1#"), "_xlfn.ANCHORARRAY(Sheet1!$D$1)");
         assert_eq!(from_file("SUM(_xlfn.ANCHORARRAY(Sheet1!$D$1))+_xlfn.ANCHORARRAY(B2)"), "SUM(Sheet1!$D$1#)+B2#");
+    }
+
+    #[test]
+    fn one_cell_of_a_range() {
+        assert_eq!(to_file(&Formula::new("SUM(@A1:A3,B1)")), "SUM(_xlfn.SINGLE(A1:A3),B1)");
+        assert_eq!(to_file(&Formula::new("@(A1:A3*2)")), "_xlfn.SINGLE(A1:A3*2)");
+        assert_eq!(to_file(&Formula::new("@Data[In]&@Rates")), "_xlfn.SINGLE(Data[In])&_xlfn.SINGLE(Rates)");
+        // More than one area is one argument with brackets.
+        assert_eq!(to_file(&Formula::new("@(A1:A3,C1:C3)")), "_xlfn.SINGLE((A1:A3,C1:C3))");
+        for formula in ["SUM(@A1:A3,B1)", "@(A1:A3*2)", "@Data[In]&@Rates", "@(A1:A3,C1:C3)", "-@A1:A3", "@FILTER(A1:A3,B1:B3)"] {
+            assert_eq!(from_file(&text_to_file(formula)), formula);
+        }
+        // The mark of one row in a reference to a table is not the operator.
+        assert_eq!(text_to_file("Data[@In]*2"), "Data[@In]*2");
     }
 
     #[test]

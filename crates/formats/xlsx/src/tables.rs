@@ -91,7 +91,8 @@ pub fn paper_id(name: &str) -> Option<u32> {
 }
 
 /// Functions newer than the 2007 format that files store with the `_xlfn.` prefix. Entries with
-/// `_xlws.` get `_xlfn._xlws.`.
+/// `_xlws.` get `_xlfn._xlws.`. ISO.CEILING, NETWORKDAYS.INTL and WORKDAY.INTL are newer too and stand
+/// without it.
 const FUTURE_FUNCTIONS: &[&str] = &[
     "ACOT",
     "ACOTH",
@@ -133,6 +134,7 @@ const FUTURE_FUNCTIONS: &[&str] = &[
     "DAYS",
     "DECIMAL",
     "DROP",
+    "ENCODEURL",
     "ERF.PRECISE",
     "ERFC.PRECISE",
     "EXPAND",
@@ -186,7 +188,6 @@ const FUTURE_FUNCTIONS: &[&str] = &[
     "MODE.SNGL",
     "MUNIT",
     "NEGBINOM.DIST",
-    "NETWORKDAYS.INTL",
     "NORM.DIST",
     "NORM.INV",
     "NORM.S.DIST",
@@ -207,6 +208,9 @@ const FUTURE_FUNCTIONS: &[&str] = &[
     "RANK.AVG",
     "RANK.EQ",
     "REDUCE",
+    "REGEXEXTRACT",
+    "REGEXREPLACE",
+    "REGEXTEST",
     "RRI",
     "SCAN",
     "SEC",
@@ -242,7 +246,6 @@ const FUTURE_FUNCTIONS: &[&str] = &[
     "VSTACK",
     "WEBSERVICE",
     "WEIBULL.DIST",
-    "WORKDAY.INTL",
     "WRAPCOLS",
     "WRAPROWS",
     "XLOOKUP",
@@ -339,6 +342,12 @@ mod tests {
     #[test]
     fn functions() {
         assert_eq!(file_function_name("xlookup").as_deref(), Some("_xlfn.XLOOKUP"));
+        for newer in ["REGEXTEST", "REGEXEXTRACT", "REGEXREPLACE", "ENCODEURL", "GROUPBY", "XMATCH"] {
+            assert_eq!(file_function_name(newer), Some(format!("_xlfn.{newer}")));
+        }
+        for plain in ["NETWORKDAYS.INTL", "WORKDAY.INTL", "ISO.CEILING", "SUMIFS"] {
+            assert_eq!(file_function_name(plain), None);
+        }
         assert_eq!(file_function_name("FILTER").as_deref(), Some("_xlfn._xlws.FILTER"));
         assert_eq!(file_function_name("SUM"), None);
         assert_eq!(builtin_format(14), Some("m/d/yyyy"));
