@@ -23,7 +23,7 @@ support comes from `crates/engine/engine/src/io.rs` (`FileKind`), `crates/format
 | `.xlam` / `.xla` add-ins | R/W | no | no | VBA; out of scope | — |
 | `.xml` XML Spreadsheet 2003 | R/W | no | no | Simple to support | — |
 | `.ods` OpenDocument Spreadsheet | R/W | **values only** | no | Sheets, values, dates, merges, repeated cells, cached formula results; no formulas, formatting, charts; encrypted ODS refused | `ods_tests.rs` |
-| Password-encrypted workbooks (Agile/Standard encryption) | R/W | **no**; recognised and refused with a clear message | no | Common in business; needs AES decryption on top of the CFB reader (`crates/formats/xlsx/src/cfb.rs`) | — |
+| Password-encrypted workbooks (Agile/Standard encryption) | R/W | **yes**, both, with the password | yes (Agile), under the password the file has | The encryption of every Office package is in kition-base (`kition-office-core`); no command sets or removes a password yet; encrypted `.xls` is refused | `bindings/wasm/tests/open_password.rs` |
 | `.xlw` Excel 4.0 workbook, `.wk*`, `.dbf` | open only (some) | no | no | Rare | — |
 
 ## Text and data formats

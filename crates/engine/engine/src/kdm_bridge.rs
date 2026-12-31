@@ -614,7 +614,7 @@ impl Session {
             }
         }
         st.link.synced = st.wb.clone();
-        st.read_again(file, read.opened.bytes().as_ref());
+        st.read_again(file, read.opened.bytes().as_ref(), read.password.clone());
         st.opened = read.opened.numbered_as(&without.map_or_else(|| st.wb.clone(), |file| file.within(&st.wb))).at(st.kdm());
         Ok(())
     }

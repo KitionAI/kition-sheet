@@ -780,11 +780,11 @@ impl SheetDocument {
         })
     }
 
-    /// The workbook `state` as a file named `name` (an `.xlsx` without one).
-    fn file_of(state: &DocState, name: Option<&str>) -> Result<Vec<u8>, String> {
+    /// The workbook `state` as a file named `name`, before it is encrypted.
+    fn file_of(state: &DocState, name: &str) -> Result<Vec<u8>, String> {
         // Kition Sheet's own file: the KDM state's content (every command wrote its edit there);
         // a workbook that has made no KDM state yet writes one made from it now.
-        if name.is_some_and(|name| kition_sheet_engine::io::is_ksheet(name, &[])) {
+        if kition_sheet_engine::io::is_ksheet(name, &[]) {
             agent::keeps_named_assets(&state.wb)?;
             let bytes = match state.kdm() {
                 Some(kdm) => kdm_model::ksheet::save_workbook(kdm.kdm_state(), state.ksheet.as_ref(), &state.wb),
@@ -795,10 +795,10 @@ impl SheetDocument {
         }
         // A Kition Sheet file only names its pictures: one saved in another format is a copy that has
         // them all, or is not written. A workbook's own file is, with what is here.
-        if state.ksheet.is_some() && kition_sheet_engine::io::carries_assets(name) {
+        if state.ksheet.is_some() && kition_sheet_engine::io::carries_assets(Some(name)) {
             state.holds_its_assets().map_err(engine_error)?;
         }
-        kition_sheet_engine::io::file_bytes(state, name.unwrap_or("Book.xlsx")).map_err(engine_error)
+        kition_sheet_engine::io::file_bytes(state, name).map_err(engine_error)
     }
 
     fn doc_state(&self) -> Result<&DocState, String> {
@@ -2852,17 +2852,35 @@ impl KitDocument for SheetDocument {
 
     /// Opens an Excel workbook (and the other formats Kition Sheet reads).
     fn open(name: &str, bytes: &[u8]) -> Result<Self, String> {
+        Self::open_with_password(name, bytes, None).map_err(|error| error.to_string())
+    }
+
+    /// The workbook keeps the password its file opened with: its saves open only with it.
+    fn open_with_password(name: &str, bytes: &[u8], password: Option<&str>) -> Result<Self, kition_kit::OpenError> {
+        use kition_kit::OpenError::{PasswordIncorrect, PasswordRequired, Unreadable};
         let title = std::path::Path::new(name).file_stem().map_or_else(|| "Book".to_owned(), |stem| stem.to_string_lossy().into_owned());
         // Kition Sheet's own file: the workbook its content holds, same document, same ids.
         if kition_sheet_engine::io::is_ksheet(name, bytes) {
             let mut session = Session::new();
-            session.open_ksheet(bytes).map_err(engine_error)?;
-            session.doc_mut().map_err(engine_error)?.title = title;
-            return Self::from_session(session);
+            let titled = session.open_ksheet(bytes).and_then(|_| session.doc_mut().map(|state| state.title = title));
+            return titled.map_err(engine_error).and_then(|()| Self::from_session(session)).map_err(Unreadable);
         }
+        let state = DocState::of_file_with(name, bytes, title, password).map_err(|error| match error {
+            EngineError::PasswordRequired(_) => PasswordRequired,
+            EngineError::WrongPassword(_) => PasswordIncorrect,
+            unreadable => Unreadable(engine_error(unreadable)),
+        })?;
         let mut session = Session::new();
-        session.add_document(DocState::of_file(name, bytes, title).map_err(engine_error)?);
-        Self::from_session(session)
+        session.add_document(state);
+        Self::from_session(session).map_err(Unreadable)
+    }
+
+    fn file_encrypted(_name: &str, bytes: &[u8]) -> bool {
+        kition_sheet_engine::io::is_encrypted(bytes)
+    }
+
+    fn encrypted(&self) -> bool {
+        self.session.active().is_some_and(|state| state.password.is_some())
     }
 
     /// A `.ksheet` under a new internal id; any other file as it is (`KitTemplates 1.0` TI1).
@@ -3038,6 +3056,7 @@ impl KitDocument for SheetDocument {
         let kdm = state.kdm().ok_or("premise planning needs an observed KDM state")?;
         let mut session = Session::new();
         session.open_with_kdm_state("Book.xlsx", &[], &kdm.snapshot().map_err(engine_error)?, kdm.blobs().clone()).map_err(engine_error)?;
+        session.doc_mut().map_err(engine_error)?.password = state.password.clone();
         let mut copy = Self::from_session(session)?;
         // An agent's call is planned on the copy: with its own clipboard, not the person's.
         copy.call_clipboard = self.call_clipboard.clone();
@@ -3392,10 +3411,12 @@ impl KitDocument for SheetDocument {
 
     /// The workbook as Excel `.xlsx`, or in the format `name`'s extension asks for.
     fn save(&self, name: Option<&str>) -> Result<Vec<u8>, String> {
-        let state = self.doc_state()?;
+        let (state, name) = (self.doc_state()?, name.unwrap_or("Book.xlsx"));
+        kition_sheet_engine::io::keeps_password(state, name).map_err(engine_error)?;
         let bytes = Self::file_of(state, name)?;
+        let file = kition_sheet_engine::io::locked(state, name, bytes.clone()).map_err(engine_error)?;
         state.gave(&bytes);
-        Ok(bytes)
+        Ok(file)
     }
 
     fn mark_saved(&mut self) {

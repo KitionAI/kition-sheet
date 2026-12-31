@@ -877,7 +877,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 ### Page Layout > Sheet Options
 
-- `view.rightToLeft` (writes): Lays out a sheet (`sheet`, default the active sheet) from right to left (column A on the right), or back.
+- `view.rightToLeft` (writes): Says that a sheet (`sheet`, default the active sheet) reads from right to left, or from left to right again; the setting is kept in the workbook.
   - `rightToLeft` boolean, true turns it on, false off; left out, it toggles
   - `sheet` json
 

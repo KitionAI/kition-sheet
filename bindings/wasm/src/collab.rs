@@ -247,6 +247,7 @@ impl SheetDocument {
     /// The workbook as a file named `name` (`.ksheet`: its KDM state's content, the KDM state made
     /// first if there is none yet), for a copy written beside it.
     pub fn bytes_as(&mut self, name: &str) -> Result<Vec<u8>, String> {
+        kition_sheet_engine::io::keeps_password(self.doc_state()?, name).map_err(engine_error)?;
         if kition_sheet_engine::io::is_ksheet(name, &[]) {
             return self.session.ksheet_bytes().map_err(engine_error);
         }
@@ -254,7 +255,8 @@ impl SheetDocument {
         if kition_sheet_engine::io::carries_assets(Some(name)) {
             state.holds_its_assets().map_err(engine_error)?;
         }
-        kition_sheet_engine::io::copy_bytes(state, name).map_err(engine_error)
+        let bytes = kition_sheet_engine::io::copy_bytes(state, name).map_err(engine_error)?;
+        kition_sheet_engine::io::locked(state, name, bytes).map_err(engine_error)
     }
 
     /// The replicated state, the KDM state made first if there is none yet.

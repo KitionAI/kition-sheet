@@ -123,8 +123,9 @@ fn save(s: &mut Session, p: &Json) -> Result<Json> {
     if !own {
         whole(d, &path)?;
     }
+    crate::io::keeps_password(d, &path)?;
     let bytes = crate::io::file_bytes(d, &path)?;
-    s.write_path(&path, &bytes)?;
+    s.write_path(&path, &crate::io::locked(d, &path, bytes.clone())?)?;
     let kind = crate::io::FileKind::from_path(&path).unwrap_or(crate::io::FileKind::Xlsx);
     // Only a full-fidelity format clears the dirty flag and becomes the document's file.
     if matches!(kind, crate::io::FileKind::Xlsx | crate::io::FileKind::Json) {
@@ -161,7 +162,7 @@ fn whole(d: &DocState, name: &str) -> Result<()> {
 /// place such a file is made.
 fn copy_bytes(d: &DocState, name: &str) -> Result<Vec<u8>> {
     whole(d, name)?;
-    crate::io::copy_bytes(d, name)
+    crate::io::locked(d, name, crate::io::copy_bytes(d, name)?)
 }
 
 fn save_bytes(s: &mut Session, p: &Json) -> Result<Json> {

@@ -11,7 +11,7 @@ use std::sync::{Arc, RwLock};
 use ttf_parser::{Face, GlyphId, OutlineBuilder, Tag, name_id};
 
 use crate::n;
-use crate::truetype::TrueType;
+use crate::truetype::{TrueType, drawn_as};
 
 /// A face the host lent. Faces are never unloaded: their files live as long as the process.
 pub struct LentFace {
@@ -102,9 +102,21 @@ impl LentFace {
         (f32::from(self.face.glyph_hor_advance(GlyphId(glyph)).unwrap_or(0)) * self.scale()) as u32
     }
 
+    /// The character whose glyph draws `c` ([`drawn_as`]).
+    pub(crate) fn drawn_as(&self, c: char) -> char {
+        drawn_as(c, |c| self.glyph(c).is_some())
+    }
+
     /// The advance of `c` in thousandths of an em, if the face has it.
     pub fn width_1000(&self, c: char) -> Option<u32> {
         self.glyph(c).map(|glyph| self.advance_1000(glyph))
+    }
+
+    /// Where the ink of `c` ends and begins above the baseline, in ems.
+    pub(crate) fn heights(&self, c: char) -> Option<(f32, f32)> {
+        let ink = self.face.glyph_bounding_box(GlyphId(self.glyph(c)?))?;
+        let ems = |height: i16| f32::from(height) * self.scale() / 1000.0;
+        Some((ems(ink.y_max), ems(ink.y_min)))
     }
 
     /// Its PostScript name, as PDF names a font.

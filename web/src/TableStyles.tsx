@@ -527,12 +527,22 @@ export function FormatAsTableMenu({ info }: { info: SheetInfo }) {
  */
 export function TableDesignTab({ info }: { info: SheetInfo }) {
   const { run, t, phrase: p } = useKitEditor()
+  const [totalAttempt, setTotalAttempt] = useState(0)
   const table = info.tableInfo
   if (!table) return null
   const option = (key: keyof typeof table, command: string, label: string, testId: string) => (
-    // Toggles at once (the parameter is the option's own name, as the command's); the engine's
-    // answer sets it again (each change of the option remounts it).
-    <Checkbox key={`${String(key)}-${String(table[key])}`} label={label} className="sheet-table-option" defaultChecked={table[key] === true} onChange={(on) => void run(command, { [command.slice('table.'.length)]: on }).finally(backToGrid)} testId={testId} />
+    <Checkbox
+      key={`${String(key)}-${String(table[key])}-${key === 'totals' ? totalAttempt : 0}`}
+      label={label}
+      className="sheet-table-option"
+      defaultChecked={table[key] === true}
+      onChange={(on) => void run(command, { [command.slice('table.'.length)]: on }).finally(() => {
+        // A refused Total Row leaves the table unchanged. Restore the checkbox then too.
+        if (key === 'totals') setTotalAttempt((n) => n + 1)
+        backToGrid()
+      })}
+      testId={testId}
+    />
   )
   // A refused name goes back to the table's own (the field shows the engine's name again).
   const rename = (typed: string) => {

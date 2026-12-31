@@ -7,7 +7,7 @@ use std::sync::{Mutex, MutexGuard, Once, PoisonError, RwLock};
 
 use ab_glyph::{CodepointIdIter, Font, FontArc, FontRef, FontVec, GlyphId, Outline, PxScale, ScaleFont, VariableFont};
 use kition_fontbook::PackagedFont;
-use kition_sheet_engine::pdf::{PACKAGE, want_package_font, want_package_text};
+use kition_sheet_engine::pdf::{PACKAGE, TriedFor, in_order, raised, stands_on, want_package_font, want_package_text};
 
 pub type Rgba = [u8; 4];
 
@@ -111,7 +111,7 @@ pub fn fonts_added() -> bool {
 /// Whether a face the renderer has draws `c` (the text's face, a face added at run time, or a
 /// built-in one); otherwise it shows as an empty box.
 pub fn draws(primary: &FontArc, c: char) -> bool {
-    c.is_control() || face_for(primary, c).1.glyph_id(c).0 != 0
+    c.is_control() || face_for(primary, c).2.0 != 0
 }
 
 /// The faces tried last for a character no other face has: the built-in sans and monospace
@@ -212,21 +212,16 @@ fn styled(bytes: &[u8], (family, bold, italic): (String, bool, bool)) -> Vec<Sty
 /// has no system fonts), tried in the order added.
 static FALLBACKS: RwLock<Vec<Fallback>> = RwLock::new(Vec::new());
 
-/// Faces added at run time for one script, tried after the built-in ones: Nanum Gothic (Korean) has
-/// arrows, stars and box lines too, which keep the built-in symbol faces.
+/// Faces added at run time for one script or for signs, tried after the built-in ones: Nanum Gothic (Korean) and BIZ
+/// UDPGothic (numbers in signs: Ⅱ, ⑵) have arrows, stars and box lines too, which keep the built-in symbol faces.
 static LAST: RwLock<Vec<Fallback>> = RwLock::new(Vec::new());
 
 /// A face tried for the characters others lack.
 struct Fallback {
     face: FontArc,
+    tried_for: TriedFor,
     /// The file the kit brings that it is in, by its place in [`PACKAGE`].
     packaged: Option<usize>,
-}
-
-impl From<FontArc> for Fallback {
-    fn from(face: FontArc) -> Self {
-        Self { face, packaged: None }
-    }
 }
 
 /// A face the kit brings whose file did not come yet. It has the file's characters, and the file is asked
@@ -364,9 +359,12 @@ pub fn fonts_from_package() {
     for (at, font) in PACKAGE.iter().enumerate() {
         let (Some(face), Some(heavy)) = (ToCome::face(at, font.weight, None), ToCome::face(at, 700, None)) else { return };
         let (family, bold) = (font.family.to_ascii_lowercase(), font.weight >= 600);
+        let fallback = || Fallback { face: face.clone(), tried_for: TriedFor::of(&family), packaged: Some(at) };
         if !is_stand_in(&family) {
             let faces = if is_for_one_script(&family) { &mut last } else { &mut fallbacks };
-            faces.push(Fallback { face: face.clone(), packaged: Some(at) });
+            faces.push(fallback());
+        } else if family == HEBREW && !font.italic {
+            last.push(fallback());
         }
         if font.weights.is_some() && !bold {
             families.push(Styled { family: family.clone(), bold: true, italic: font.italic, face: heavy, packaged: Some(at) });
@@ -434,11 +432,14 @@ fn is_stand_in(family: &str) -> bool {
 }
 
 fn is_for_one_script(family: &str) -> bool {
-    ONE_SCRIPT.contains(&family)
+    ONE_SCRIPT.contains(&family) || TriedFor::of(family) != TriedFor::All
 }
 
-/// The families of [`LAST`], as their font files name them.
-const ONE_SCRIPT: &[&str] = &["nanumgothic"];
+/// The families of [`LAST`], as their font files name them, beside those of [`TriedFor`].
+const ONE_SCRIPT: &[&str] = &["nanumgothic", "biz udpgothic", "noto sans arabic"];
+
+/// The one stand-in that is also in [`LAST`]: it has Hebrew.
+const HEBREW: &str = "arimo";
 
 /// The faces the host lent, by their place among the lent faces (`kition_sheet_engine::pdf::lent`,
 /// which finds a family's nearest). They draw only the text that names them: a character another
@@ -480,29 +481,44 @@ pub fn add_fallback(bytes: Vec<u8>) -> usize {
 fn add(bytes: Vec<u8>) -> usize {
     if let Some(added) = stand_ins(&bytes) {
         let count = added.len();
+        let hebrew = added.iter().find(|styled| styled.family == HEBREW && !styled.bold && !styled.italic);
+        LAST.write().unwrap_or_else(|poisoned| poisoned.into_inner()).extend(hebrew.map(|styled| Fallback {
+            face: styled.face.clone(),
+            tried_for: TriedFor::All,
+            packaged: None,
+        }));
         FAMILIES.write().unwrap_or_else(|poisoned| poisoned.into_inner()).extend(added);
         return count;
     }
     let named = family_of(&bytes);
     let last = named.as_ref().is_some_and(|(family, ..)| is_for_one_script(family));
+    let tried_for = named.as_ref().map_or(TriedFor::All, |(family, ..)| TriedFor::of(family));
     if let Some(named) = named {
         FAMILIES.write().unwrap_or_else(|poisoned| poisoned.into_inner()).extend(styled(&bytes, named));
     }
     match FontArc::try_from_vec(bytes) {
         Ok(face) => {
             let faces = if last { &LAST } else { &FALLBACKS };
-            faces.write().unwrap_or_else(|poisoned| poisoned.into_inner()).push(face.into());
+            faces.write().unwrap_or_else(|poisoned| poisoned.into_inner()).push(Fallback { face, tried_for, packaged: None });
             1
         }
         Err(_) => 0,
     }
 }
 
-/// The face that draws `c`: `primary`, or the first fallback that has it. The number tells faces
-/// apart (0 is `primary`), so kerning stays within one face.
-fn face_for(primary: &FontArc, c: char) -> (usize, FontArc) {
-    if c.is_control() || primary.glyph_id(c).0 != 0 {
-        return (0, primary.clone());
+/// The glyph `face` draws `c` with: its own, or that of the character that stands for one it lacks
+/// ([`drawn_as`](kition_sheet_engine::pdf::drawn_as)). 0 when it has neither.
+fn glyph_of(face: &FontArc, c: char) -> GlyphId {
+    face.glyph_id(kition_sheet_engine::pdf::drawn_as(c, |c| face.glyph_id(c).0 != 0))
+}
+
+/// The face that draws `c`, `primary` or the first fallback that has it, and its glyph there (0, the
+/// empty box, when no face has it). The number tells faces apart (0 is `primary`), so kerning stays
+/// within one face.
+fn face_for(primary: &FontArc, c: char) -> (usize, FontArc, GlyphId) {
+    let own = glyph_of(primary, c);
+    if c.is_control() || own.0 != 0 {
+        return (0, primary.clone(), own);
     }
     let fallbacks = FALLBACKS.read().unwrap_or_else(|poisoned| poisoned.into_inner());
     let last = LAST.read().unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -510,10 +526,18 @@ fn face_for(primary: &FontArc, c: char) -> (usize, FontArc) {
         .iter()
         .map(|fallback| &fallback.face)
         .chain(built_in())
-        .chain(last.iter().map(|fallback| &fallback.face))
+        .chain(last.iter().filter(|fallback| fallback.tried_for.takes(c)).map(|fallback| &fallback.face))
         .enumerate()
-        .find(|(_, face)| face.glyph_id(c).0 != 0)
-        .map_or_else(|| (0, primary.clone()), |(index, face)| (index + 1, face.clone()))
+        .map(|(index, face)| (index + 1, face, glyph_of(face, c)))
+        .find(|(_, _, glyph)| glyph.0 != 0)
+        .map_or_else(|| (0, primary.clone(), own), |(which, face, glyph)| (which, face.clone(), glyph))
+}
+
+/// How far above the baseline `face` draws `c`, in ems: a Thai mark stands on the sign `under` it ([`stands_on`]).
+fn rise(face: &FontArc, c: char, under: Option<char>) -> f32 {
+    let ink = |c: char| face.outline(face.glyph_id(c)).map(|outline| outline.bounds);
+    let heights = under.and_then(|under| Some((ink(under)?.min.y, ink(c)?.max.y))).zip(face.units_per_em());
+    heights.map_or(0.0, |((top, bottom), units)| raised(top / units, bottom / units))
 }
 
 /// An area being drawn: `w` × `h` pixels, clipped to `clip` (x0, y0, x1, y1).
@@ -621,21 +645,31 @@ pub fn em_scale(face: &FontArc, size: f32) -> PxScale {
     PxScale::from(if height > 0.0 { size * height / upm } else { size })
 }
 
-/// One line of text set in a face at a pixel size (its em).
+/// One line of text set in a face at a pixel size (its em). Right-to-left words are drawn as they are read,
+/// their letters joined, and Thai marks on the vowels under them ([`in_order`], [`stands_on`]).
 pub struct Line<'a> {
     pub font: &'a FontArc,
     pub size: f32,
     pub text: &'a str,
 }
 
+/// The characters of `text`, each with the one before it and the one after.
+fn with_neighbours(text: &str) -> impl Iterator<Item = (Option<char>, char, Option<char>)> + '_ {
+    let mut before = None;
+    let mut chars = text.chars();
+    std::iter::from_fn(move || {
+        let c = chars.next()?;
+        Some((before.replace(c), c, chars.clone().next()))
+    })
+}
+
 impl Line<'_> {
     pub fn width(&self) -> f64 {
         let mut width = 0.0;
         let mut last = None;
-        for c in self.text.chars() {
-            let (which, face) = face_for(self.font, c);
+        for c in in_order(self.text).chars() {
+            let (which, face, id) = face_for(self.font, c);
             let font = face.as_scaled(em_scale(&face, self.size));
-            let id = font.glyph_id(c);
             if let Some((before, prev)) = last
                 && before == which
             {
@@ -654,10 +688,10 @@ impl Line<'_> {
         let mut path = BezPath::new();
         let mut pen = x;
         let mut last = None;
-        for c in self.text.chars() {
-            let (which, face) = face_for(self.font, c);
+        for (before, c, after) in with_neighbours(&in_order(self.text)) {
+            let (which, face, id) = face_for(self.font, c);
+            let y = y - f64::from(rise(&face, c, stands_on(before, c, after)) * self.size);
             let scaled = face.as_scaled(em_scale(&face, self.size));
-            let id = scaled.glyph_id(c);
             if let Some((before, prev)) = last
                 && before == which
             {
@@ -731,10 +765,10 @@ impl Line<'_> {
         for (pass, dx) in strikes.iter().enumerate() {
             let mut pen = x + dx;
             let mut last = None;
-            for c in self.text.chars() {
-                let (which, face) = face_for(self.font, c);
+            for (before, c, after) in with_neighbours(&in_order(self.text)) {
+                let (which, face, id) = face_for(self.font, c);
+                let y = y - f64::from(rise(&face, c, stands_on(before, c, after)) * self.size);
                 let scaled = face.as_scaled(em_scale(&face, self.size));
-                let id = scaled.glyph_id(c);
                 if let Some((before, prev)) = last
                     && before == which
                 {

@@ -1,0 +1,14 @@
+format: 1
+id: regressions/issue-range-text-ids
+feature: sheet.cells.entry
+intent: >-
+  Writing text IDs read from a range keeps leading zeroes, long digits and codes like 1E3 distinct through XLSX and Remove Duplicates. Numbers, dates and formulas still calculate.
+layer: gate
+dimension: data-safety
+source: { kind: synthetic, from: a workbook written in the test, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, filter: values_only_copy }
+expected:
+  - { actual: out:exit, compare: exit, value: 0 }
+since: "2026-12-29"

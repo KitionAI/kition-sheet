@@ -36,9 +36,9 @@ Generated-in-code art is original and has no file to list: themes (`crates/engin
 | `assets/readme/made-2.png` | the Kition authors | Rendered by Kition Sheet from the showcase sample website-relaunch-gantt (its `thumb.png`) | Apache-2.0 | README picture |
 | `assets/readme/made-3.png` | the Kition authors | Rendered by Kition Sheet from the showcase sample print-shop-invoice (its `thumb.png`) | Apache-2.0 | README picture |
 | `assets/readme/made-4.png` | the Kition authors | Rendered by Kition Sheet from the showcase sample profit-bridge-waterfall (its `thumb.png`) | Apache-2.0 | README picture |
-| `assets/fonts/Ubuntu-Light.ttf` (Ubuntu Light 0.83) | Copyright 2011 Canonical Ltd. (designed by Dalton Maag) | https://design.ubuntu.com/font (Ubuntu font family 0.83, by Canonical and Dalton Maag), unmodified (SHA-256 80307b8d…7a70) | Ubuntu Font Licence 1.0 (`assets/fonts/UFL.txt`) | The sans face cells and shape text are drawn in when no other face is chosen (`crates/engine/engine/src/fonts.rs`) |
+| `assets/fonts/Ubuntu-Light.ttf` (Ubuntu Light 0.83) | Copyright 2011 Canonical Ltd. (designed by Dalton Maag) | https://design.ubuntu.com/font (Ubuntu font family 0.83, by Canonical and Dalton Maag), unmodified (SHA-256 80307b8d…7a70) | Ubuntu Font Licence 1.0 (`assets/fonts/UFL.txt`) | The sans face cells and shape text are drawn in when no other face is chosen (`crates/formats/pdf/src/fonts.rs`) |
 | `assets/fonts/UFL.txt` | Canonical Ltd. | the licence text shipped with the font | Ubuntu Font Licence 1.0 | The licence of `Ubuntu-Light.ttf` |
-| `assets/fonts/Hack-Regular.ttf` (Hack 3.003) | Copyright (c) 2018 Source Foundry Authors; Copyright (c) 2003 Bitstream, Inc. | https://github.com/source-foundry/Hack (release v3.003, by Source Foundry), unmodified (SHA-256 15f55cc0…7125) | MIT and Bitstream Vera (`assets/fonts/Hack-Regular.txt`) | The monospace face (`crates/engine/engine/src/fonts.rs`) |
+| `assets/fonts/Hack-Regular.ttf` (Hack 3.003) | Copyright (c) 2018 Source Foundry Authors; Copyright (c) 2003 Bitstream, Inc. | https://github.com/source-foundry/Hack (release v3.003, by Source Foundry), unmodified (SHA-256 15f55cc0…7125) | MIT and Bitstream Vera (`assets/fonts/Hack-Regular.txt`) | The monospace face (`crates/formats/pdf/src/fonts.rs`) |
 | `assets/fonts/Hack-Regular.txt` | Source Foundry Authors; Bitstream, Inc. | the licence text shipped with the font | MIT and Bitstream Vera | The licence of `Hack-Regular.ttf` |
 | `assets/fonts/NotoEmoji-Regular.ttf` (Noto Emoji 1.05, black and white) | Copyright 2013 Google Inc. | https://github.com/googlefonts/noto-emoji (by Google), unmodified (SHA-256 415dc629…0cb5) | OFL-1.1 (`assets/fonts/OFL-NotoEmoji.txt`) | A symbol face tried last for characters no other face has (★ ☐ ▲ …) |
 | `assets/fonts/OFL-NotoEmoji.txt` | (licence text) | the licence text shipped with the font | OFL-1.1 | The licence of `NotoEmoji-Regular.ttf` |
@@ -51,6 +51,12 @@ From [kition-resources](https://github.com/KitionAI/kition-resources), not kept 
 |---|---|---|
 | Droid Sans Fallback (`DroidSansFallbackFull.ttf`) | Apache-2.0 | Chinese and Japanese text, and characters no other face has |
 | Nanum Gothic (`NanumGothic-Regular.ttf`) | OFL-1.1 | Korean text |
+| Noto Sans Arabic (`NotoSansArabic-Variable.ttf`) | OFL-1.1 | Arabic, Persian and Urdu text |
+| Noto Sans Thai (`NotoSansThai-Variable.ttf`) | OFL-1.1 | Thai text |
+| Noto Sans Devanagari (`NotoSansDevanagari-Variable.ttf`) | OFL-1.1 | Hindi, Marathi, Nepali and Sanskrit text |
+| Noto Sans Symbols (`NotoSansSymbols-Variable.ttf`), Noto Sans Symbols 2 (`NotoSansSymbols2-Regular.ttf`) | OFL-1.1 | Signs no face compiled in has (✦, ✗, ➊) |
+| Noto Sans Math (`NotoSansMath-Regular.ttf`) | OFL-1.1 | Signs and letters of mathematics (⩽, 𝑥) |
+| BIZ UDPGothic (`BIZUDPGothic-Regular.ttf`) | OFL-1.1 | Numbers in signs (Ⅱ, ⑵, ⒉, ⑯) |
 | Ma Shan Zheng (`MaShanZheng-Regular.ttf`) | OFL-1.1 | Cells set in a Kai face |
 | Carlito (regular, bold, italic, bold italic) | OFL-1.1 | Cells set in Calibri, at its widths |
 | Caladea (regular, bold, italic, bold italic) | OFL-1.1 | Cells set in Cambria, at its widths |

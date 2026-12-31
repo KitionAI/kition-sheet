@@ -1,6 +1,7 @@
 //! Filter membership shared by the editor and SUBTOTAL.
 
 use std::cmp::Ordering;
+use std::collections::BTreeSet;
 
 use kition_sheet_core::{CellRef, RangeRef, Value, date::DateTime};
 use kition_sheet_model::{FilterCriterion, Sheet, Table, Workbook};
@@ -220,4 +221,32 @@ pub fn filtered_rows(wb: &Workbook, sh: &Sheet, r: RangeRef, criteria: &[(u32, F
         hide.push((row, !visible));
     }
     hide
+}
+
+/// Files and collaboration snapshots hold criteria and hidden flags, but not the reason a row
+/// is hidden. Infer it on load only. During editing even an empty set of exclusions is meaningful.
+/// Returns whether any exclusions were restored.
+pub fn restore_filtered_rows(wb: &mut Workbook) -> bool {
+    let mut restored = false;
+    for i in 0..wb.sheets.len() {
+        let Some(sh) = wb.sheet(i) else { continue };
+        if !sh.filtered_rows.is_empty() || !sh.rows.values().any(|line| line.hidden) {
+            continue;
+        }
+        let mut excluded = BTreeSet::new();
+        for scope in filter_scopes(sh).into_iter().filter(|f| !f.criteria.is_empty()) {
+            for (row, fails) in filtered_rows(wb, sh, scope.range, &scope.criteria) {
+                if fails && sh.is_row_hidden(row) {
+                    excluded.insert(row);
+                }
+            }
+        }
+        if !excluded.is_empty()
+            && let Some(sheet) = wb.sheet_mut(i)
+        {
+            sheet.filtered_rows = excluded;
+            restored = true;
+        }
+    }
+    restored
 }

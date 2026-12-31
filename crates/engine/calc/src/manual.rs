@@ -16,6 +16,7 @@ impl Calc {
     /// Calculates `wb` as read from a file. In manual calculation the results the file holds stay,
     /// and only the formulas without one are calculated, unless the file asks for all of them.
     pub fn recalc_loaded(&mut self, wb: &mut Workbook) {
+        crate::filter::restore_filtered_rows(wb);
         if wb.calc.full_calc_on_load { self.recalc_all(wb) } else { self.recalc_rearranged(wb, &wb.clone(), &[]) }
     }
 

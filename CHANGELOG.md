@@ -2,16 +2,40 @@
 
 ## Unreleased
 
+- SUBTOTAL excludes filtered rows with every function number. Codes 1 to 11 still count rows hidden by hand.
+  Recalculating a workbook does not reapply a filter after an edit.
+- Emoji and signs such as ➤ and ⚙ are drawn in a PDF as in the grid, where they were question marks. A character no font
+  has is an empty box there too, and stays itself in the PDF's text.
+- Arabic, Persian, Urdu and Hebrew are drawn from right to left, the letters of Arabic words joined, in the grid and in a PDF.
+- Thai and Hindi are drawn, in the grid and in a PDF, where they were empty boxes: Thai tone marks above the vowels they
+  stand on, and Hindi's vowel I left of its letter. The letters of a Hindi group are still drawn apart.
+- Signs that were empty boxes, such as ✦, ✗, ➊, ⩽ and 𝑥, are drawn, in the grid and in a PDF. Signs that were drawn keep their
+  look, and the fonts for the others are fetched only by a workbook that has one.
+- Numbers in signs that Chinese workbooks have (Ⅱ, ⅱ, ⑵, ⒉, ⑯) are drawn, in the grid and in a PDF.
+- An Excel workbook that opens only with a password opens here with it, and stays under that password over edits, saves and
+  a file another program saved. The editor asks for the password and tells a wrong one from a damaged file.
+- Radicals of Chinese characters (such as U+2F08), which text copied out of a PDF often holds for the characters that look the
+  same, are drawn with those characters in the grid and in PDFs.
+
+## 0.2.2026123007
+
+- In General cells, `range.setValues` keeps text codes such as `0012`, `1E3` and digit strings longer than 15 digits as text.
+  Send quantities as numbers.
+- Moving, copying or pasting cells stops before a merged destination can hide a value or formula. A refused move leaves the source intact.
+- The suggested fix for a hidden value or overlapping merged cells names the affected sheet, so a heading at the same address on another sheet stays merged.
+- Total Row leaves occupied cells alone and asks for an empty row below the table before writing totals.
 - A workbook can be read as soon as its editor is there. Its text is drawn with the fonts of the system, as wide
   as it will be, until the kit's own fonts are downloaded. It stayed blank for up to three seconds.
 - `data.sort` says what it did. A key names a column by its letter (`{"column": "B"}`), or a row by its number when columns
   are sorted; a key with no value in the rows to sort, and a sort of empty cells, are refused, naming them. Cells that are
   in the order asked for stay as they are: the answer has `changed: false`, and there is no step to undo. Shapes, charts and
   pictures go with the row or the column they are on, and keep their size; so do the formats of cells without a value.
+- Sorting keeps an array formula together with its cells and refuses a sort that would split or reorder them.
 - `data.subtotal` checks `groupBy` and `columns` before it inserts a row: they are columns of the range by their letters, and
   the column it groups by is not totalled. It inserts all of its rows or none, and the list ends with its last row that holds
   something. A total is a formula in a column formatted as text too. A list where a total would come between a formula and
   the results it fills cells with is refused, naming the formula's cell.
+- SUBTOTAL skips nested subtotals even in a table total row. Quoted text that looks like a call no longer hides a value.
 - Rows and columns are not inserted where a comment, a link, a chart, a picture or a shape would leave the sheet.
 - `data.hideDetail` and `data.showDetail` act on the groups that the lines named are in, and refuse lines that are in none.
 - A key of `data.sort` takes no other members than its own: `desc` or `direction` is refused by name, with the way to sort
@@ -20,7 +44,6 @@
 - `drawing.insert` names what an object of its `kind` does not take: `chart` without `kind: "chart"`, and the text or the look
   of a shape on a chart or a picture. Nothing is drawn then.
 - `drawing.insert` given a table, or the cells of one, names the way to make it: `range.setValues`, then `table.insert`.
-- SUBTOTAL excludes filtered rows with every function number. Codes 1 to 11 still count rows hidden by hand.
 - The command descriptions say where a new sheet is worked on: by the later steps of the same call, and by the next call
   with `target: {"id": "sheet:2"}`. That of `format.set` writes an alignment as the `align` that a style has.
 

@@ -661,6 +661,10 @@ features:
       - regressions/issue-package-fonts
       - regressions/issue-text-before-its-fonts
       - regressions/issue-headless-package-fonts
+      - regressions/issue-radical-glyphs
+      - regressions/issue-signs-and-right-to-left-text
+      - regressions/issue-thai-hindi-and-more-signs
+      - regressions/issue-open-password
       - regressions/issue-column-width-units
       - regressions/issue-rows-not-refit
       - regressions/issue-validation-typing
@@ -912,7 +916,7 @@ features:
     priority: P0
     status: has
     requirements: [AX13]
-    cases: [sheet.agent.recover/formula-error, regressions/issue-unknown-params, regressions/issue-mistyped-params, regressions/issue-failed-run-undo]
+    cases: [sheet.agent.recover/formula-error, regressions/issue-unknown-params, regressions/issue-mistyped-params, regressions/issue-failed-run-undo, regressions/issue-fix-merge-sheet]
     since: "2026-11-17"
   - id: sheet.agent.draft
     title: An agent works in a draft over a conversation
@@ -992,7 +996,7 @@ features:
     paths: [crates/engine/engine/src/cmd/edit.rs, crates/engine/engine/src/cmd/extra.rs, bindings/wasm/src/collab.rs, bindings/wasm/src/lib.rs]
     target: "Excel"
     gap: Save and reopen as .xlsx is proven by command for text, numbers, booleans and formulas (arithmetic, SUM, IF, CONCAT); the feature's other commands are covered by engine tests only.
-    cases: [sheet.cells.entry/save-reopen, regressions/issue-4, regressions/issue-typed-codes, regressions/issue-excel-limits, regressions/issue-formula-argument-count, regressions/issue-entry-past-a-limit-stays-typed, regressions/issue-refused-formula-in-an-import]
+    cases: [sheet.cells.entry/save-reopen, regressions/issue-4, regressions/issue-typed-codes, regressions/issue-excel-limits, regressions/issue-formula-argument-count, regressions/issue-entry-past-a-limit-stays-typed, regressions/issue-refused-formula-in-an-import, regressions/issue-range-text-ids]
     since: "2026-11-17"
   - id: sheet.cells.selection
     title: "Select cells, rows, columns and regions; go to"
@@ -1014,7 +1018,7 @@ features:
     paths: [crates/engine/engine/src/cmd/edit.rs, crates/engine/engine/src/html_table.rs, bindings/wasm/src/collab.rs, bindings/wasm/src/lib.rs, crates/engine/engine/src/cmd/drawing.rs, web/src/App.tsx]
     target: "Excel"
     gap: Copy and paste by key, and pasting another spreadsheet's HTML table, are shown in the editor; undo, redo and paste special are not, and no case reopens a pasted table after saving.
-    cases: [regressions/issue-paste-html, regressions/issue-clipboard-keys, regressions/issue-agent-clipboard, regressions/issue-paste-names-sheet, regressions/issue-cut-same-text, regressions/issue-paste-links, regressions/issue-host-change-in-person-undo, regressions/issue-links-of-a-moved-block, regressions/issue-cut-paste-link, regressions/issue-undo-on-another-sheet, regressions/issue-paste-link-destination, regressions/issue-dragged-cell-pictures, regressions/issue-whole-line-merges, regressions/issue-copy-to-another-workbook-has-pictures]
+    cases: [regressions/issue-paste-html, regressions/issue-clipboard-keys, regressions/issue-agent-clipboard, regressions/issue-paste-names-sheet, regressions/issue-cut-same-text, regressions/issue-paste-links, regressions/issue-host-change-in-person-undo, regressions/issue-links-of-a-moved-block, regressions/issue-cut-paste-link, regressions/issue-undo-on-another-sheet, regressions/issue-paste-link-destination, regressions/issue-dragged-cell-pictures, regressions/issue-whole-line-merges, regressions/issue-copy-to-another-workbook-has-pictures, regressions/issue-visible-merge-destination]
     since: "2026-11-17"
   - id: sheet.edit.fill-clear
     title: "Fill down, right, up, left, series, AutoFill and smart fill; clear contents, formats, comments and links"
@@ -1124,7 +1128,7 @@ features:
     paths: [crates/engine/engine/src/cmd/insert.rs, crates/engine/engine/src/cmd/extra.rs, crates/engine/engine/src/sample.rs, crates/engine/engine/src/cmd/pivot.rs]
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
-    cases: [regressions/issue-table-rename-pivots, sheet.tables.design/save-reopen]
+    cases: [regressions/issue-totals-occupied, regressions/issue-table-rename-pivots, sheet.tables.design/save-reopen]
     since: "2026-11-17"
   - id: sheet.charts.design
     title: "Chart type, data, layout, elements, colours and formatting"
@@ -1336,7 +1340,7 @@ features:
       - crates/engine/engine/tests/data/formula_oracle.tsv
     target: "WPS Office"
     gap: Results that depend on the locale (currency signs, d/m order, weekday and month names) follow Chinese and en-US conventions; the rows that depend on them carry documented zh-CN results. The long tail of statistical and engineering functions is checked by engine tests, not against reference results.
-    cases: [sheet.formulas.results/formula-table, regressions/issue-formula-precision, regressions/issue-today-fixed-date, regressions/issue-manual-results-kept, regressions/issue-formula-result-length]
+    cases: [regressions/issue-subtotal-nested, sheet.formulas.results/formula-table, regressions/issue-formula-precision, regressions/issue-today-fixed-date, regressions/issue-manual-results-kept, regressions/issue-formula-result-length]
     since: "2026-11-17"
   - id: sheet.formulas.references
     title: "References kept right through inserting, deleting, copying, cutting, sorting and sheet changes; recalculation, circular references and iterative calculation"
@@ -1353,7 +1357,7 @@ features:
       - bindings/wasm/src/check.rs
     target: "WPS Office"
     gap: A new circular reference brings no warning dialog; Kition Sheet shows 0 and lists the cells in Error Checking and the workbook check. INDIRECT text naming a renamed sheet is not rewritten.
-    cases: [sheet.formulas.references/structural-edits, sheet.formulas.references/recalculation, regressions/issue-sheet-delete-feature-references, regressions/issue-circular-reference-shows-zero, regressions/issue-long-chains, regressions/issue-sort-links-sheet-refs]
+    cases: [regressions/issue-sort-arrays, sheet.formulas.references/structural-edits, sheet.formulas.references/recalculation, regressions/issue-sheet-delete-feature-references, regressions/issue-circular-reference-shows-zero, regressions/issue-long-chains, regressions/issue-sort-links-sheet-refs]
     since: "2026-11-17"
   - id: sheet.formulas.names
     title: "Defined names"

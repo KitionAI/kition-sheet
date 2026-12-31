@@ -372,7 +372,7 @@ impl SheetModel {
             _ => return false,
         }
         self.cell_index = index;
-        recalc(&mut workbook);
+        Calc::new().recalc_all(&mut workbook);
         // No cell moved.
         Calc::new().keep_results(&self.workbook, &mut workbook, |sheet, cell| Some((sheet, cell)));
         self.workbook = workbook;
@@ -476,9 +476,14 @@ fn written_now(held: &Workbook, book: &[Became<'_>]) -> Workbook {
     now
 }
 
-/// Recalculates every formula (results are not stored in the KDM state).
+/// A fresh KDM read has no formula results. Calculate the filter keys before
+/// distinguishing filtered rows from manually hidden rows.
 fn recalc(wb: &mut Workbook) {
-    Calc::new().recalc_all(wb);
+    let mut calc = Calc::new();
+    calc.recalc_all(wb);
+    if kition_sheet_calc::filter::restore_filtered_rows(wb) {
+        calc.recalc_all(wb);
+    }
 }
 
 impl std::fmt::Debug for SheetModel {

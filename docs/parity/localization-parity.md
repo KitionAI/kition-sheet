@@ -20,14 +20,19 @@ right-to-left sheets and full complex-script support. Part of
   localized function names and `;` separators.
 - **Script support.** The kit brings its own fonts (`resources.lock.json`), each read once a
   workbook's text needs it: Droid Sans Fallback for characters the built-in faces lack (Chinese
-  text), and Nanum Gothic for Korean, which Droid Sans Fallback lacks (`regressions/issue-korean-drawn`; regular weight). There is no complex-text shaping: Arabic and
-  Devanagari don't join or reorder, and there is no bidirectional layout. **Sheet Right-to-Left**
-  is a stored flag (`view.rightToLeft`) but the grid doesn't mirror. An input method composes
+  text), Nanum Gothic for Korean, which Droid Sans Fallback lacks (`regressions/issue-korean-drawn`; regular
+  weight), Noto Sans Arabic, Arimo for Hebrew and BIZ UDPGothic for numbers in signs
+  (`regressions/issue-signs-and-right-to-left-text`), Noto Sans Thai, Noto Sans Devanagari, and Noto Sans
+  Symbols, Symbols 2 and Math for other signs (`regressions/issue-thai-hindi-and-more-signs`).
+  Right-to-left words are drawn in their order with Arabic letters joined, in the grid and in a PDF; while
+  such a cell is typed in, the caret still goes a character at a time from the left. Thai marks stand on the
+  vowels under them. In Devanagari the vowel I stands left of its letter, but the letters of a group are
+  drawn apart, each with its virama. **Sheet Right-to-Left** is a stored flag (`view.rightToLeft`) but the grid doesn't mirror. An input method composes
   in the cell being typed, underlined at the caret, with its candidate window beside the cell
   (`sheet.editor.input-method`, web/tests/hand/ime.mjs, as WPS shows it); checked with Chromium's
   composition only, a real Chinese, Japanese or Korean input method not yet by hand.
 - **PDF export** writes Latin text in the 14 standard PDF fonts, and other text in a subset of a
-  font the host added; scripts without a host font drop out.
+  face the kit has; a character no face has is an empty box, and itself in the PDF's text.
 
 ## Languages
 
@@ -40,8 +45,8 @@ separators, number/date formats, machine translation with agent review, and scri
 | English | en | ~2,200 / ~2,200 (100%, source) | yes | Latin: yes | yes | full |
 | Simplified Chinese (Mandarin) | zh-Hans | 266 (~12%) | no | Droid Sans Fallback added at run time; IME composes in the cell (real input methods not yet tried by hand); PDF with the host's font | no | menus only |
 | Spanish | es | 0 (0%) | no | Latin: yes | no | none |
-| Hindi | hi | 0 (0%) | no | Devanagari: **no shaping** | no | none |
-| Arabic | ar | 0 (0%) | no | **no shaping, no RTL UI, RTL sheet flag not rendered** | no | none |
+| Hindi | hi | 0 (0%) | no | Noto Sans Devanagari, a letter at a time (`regressions/issue-thai-hindi-and-more-signs`): **no conjuncts** | no | none |
+| Arabic | ar | 0 (0%) | no | Noto Sans Arabic, right to left with its letters joined (`regressions/issue-signs-and-right-to-left-text`); no RTL UI, RTL sheet flag not rendered | no | none |
 | French | fr | 0 (0%) | no | Latin: yes | no | none |
 | Portuguese | pt-BR | 266 (~12%) | no | Latin: yes | no | menus only |
 | Indonesian | id | 0 (0%) | no | Latin: yes | no | none |

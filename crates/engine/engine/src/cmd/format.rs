@@ -1548,6 +1548,9 @@ fn hide(s: &mut Session, p: &Json, rows: bool, on: bool) -> Result<Json> {
                 if on {
                     map.entry(i).or_default().hidden = true;
                 } else if let Some(e) = map.get_mut(&i) {
+                    if rows {
+                        sh.filtered_rows.remove(&i);
+                    }
                     e.hidden = false;
                     if e.size == Some(0.0) {
                         e.size = None;

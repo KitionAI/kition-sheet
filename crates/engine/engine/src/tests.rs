@@ -94,6 +94,70 @@ fn entry_and_text_paste_use_inherited_formats_and_cell_overrides() {
 }
 
 #[test]
+fn values_only_copy_keeps_identifiers_distinct_through_xlsx_and_deduplication() {
+    let mut s = s();
+    let ids = ["0012", "12", "00001234567890123456", "1E3", "1234567890123456", "000", "00", "0012"];
+    for (i, id) in ids.iter().enumerate() {
+        s.execute("cell.set", json!({"cell":format!("A{}",i+1),"input":format!("'{id}")})).unwrap();
+    }
+    let rows = s.execute("sheet.read", json!({"range":"A1:A8"})).unwrap();
+    s.execute("range.setValues", json!({"range":"B1","values":rows["values"]})).unwrap();
+    let bytes = crate::io::save_bytes(&s.doc().unwrap().wb, "Codes.xlsx").unwrap();
+    let (wb, _) = crate::io::open_bytes("Codes.xlsx", &bytes).unwrap();
+    let sh = wb.active().unwrap();
+    for (i, id) in ids.iter().enumerate() {
+        let copied = sh.value(CellRef::new(i as u32, 1));
+        // "12" is how the number 12 is written, so it is no code.
+        assert_eq!(copied, if *id == "12" { Value::Number(12.0) } else { Value::text(*id) });
+    }
+    let result = s.execute("data.removeDuplicates", json!({"range":"B1:B8","columns":["B"],"header":false})).unwrap();
+    assert_eq!(result, json!({"removed":1,"remaining":7}));
+    assert_eq!(v(&s, "B1"), Value::text("0012"));
+    assert_eq!(v(&s, "B2"), Value::Number(12.0));
+    assert_eq!(v(&s, "B4"), Value::text("1E3"));
+}
+
+#[test]
+fn values_only_copy_tells_each_code_by_itself() {
+    let mut s = s();
+    s.execute("range.setValues", json!({"range":"A1","values":[["12","42"],[12,3],["0012"],["1e3","=B1+B2"]]})).unwrap();
+    // The codes below it do not change what "12" is.
+    assert_eq!(v(&s, "A1"), Value::Number(12.0));
+    assert_eq!(v(&s, "A2"), Value::Number(12.0));
+    assert_eq!(v(&s, "A3"), Value::text("0012"));
+    assert_eq!(v(&s, "A4"), Value::text("1e3"));
+    assert_eq!(v(&s, "B1"), Value::Number(42.0));
+    assert_eq!(v(&s, "B4"), Value::Number(45.0));
+}
+
+#[test]
+fn values_only_copy_still_accepts_numeric_inputs_and_explicit_cell_formats() {
+    let mut s = s();
+    s.execute("format.set", json!({"range":"A2","style":{"numberFormat":"0000"}})).unwrap();
+    s.execute(
+        "range.setValues",
+        json!({"range":"A1","values":[
+            [12, "42", "0.25", "20%", "=A1+B1", true, null],
+            ["0012", "0", "123456789012345", "2026-01-31", "1.5E-2", "1E+3"]
+        ]}),
+    )
+    .unwrap();
+    assert_eq!(v(&s, "A1"), Value::Number(12.0));
+    assert_eq!(v(&s, "B1"), Value::Number(42.0));
+    assert_eq!(v(&s, "C1"), Value::Number(0.25));
+    assert_eq!(v(&s, "D1"), Value::Number(0.2));
+    assert_eq!(v(&s, "E1"), Value::Number(54.0));
+    assert_eq!(v(&s, "F1"), Value::Bool(true));
+    assert_eq!(v(&s, "G1"), Value::Empty);
+    assert_eq!(v(&s, "A2"), Value::Number(12.0));
+    assert_eq!(v(&s, "B2"), Value::Number(0.0));
+    assert_eq!(v(&s, "C2"), Value::Number(123456789012345.0));
+    assert_eq!(v(&s, "D2"), ymd(2026, 1, 31));
+    assert_eq!(v(&s, "E2"), Value::Number(0.015));
+    assert_eq!(v(&s, "F2"), Value::Number(1000.0));
+}
+
+#[test]
 fn enter_values_and_formulas() {
     let mut s = s();
     s.execute("cell.set", json!({"cell": "A1", "input": "10"})).unwrap();

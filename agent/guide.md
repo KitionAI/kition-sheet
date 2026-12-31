@@ -295,6 +295,11 @@ a target with a `path` names a defined name, which has no picture.
 - `range.setValues` `{"range": "C1", "values": [[...], ...]}` writes rows starting at the range's
   top-left cell. Values are numbers, strings, booleans and `null`; a string that starts with `=` is
   a formula. Each row is a list, also for one column: `[["a"], ["b"]]`.
+- For a values-only copy, a General cell keeps zero-padded digit strings, digit strings longer
+  than 15 digits and codes like `"1E3"` (digits on both sides of E or e) as text. Any other digit
+  string, like `"12"`, is a number, whatever is written beside it. Send quantities as numbers.
+  To keep all text literal, including a date or a single `"12"`, first set the destination to
+  text with `format.set` and `{"style":{"numberFormat":"@"}}`. Use `edit.copy` and `edit.paste` in the same run to copy the cells with their formats.
 - Write a **formula** when the value depends on other cells (totals, ratios, lookups). Write a
   number only when the person gave a number. A total typed as `300` instead of `=SUM(B2:B4)` stops
   updating.
@@ -347,7 +352,10 @@ Each step lands on its own sheet; nothing else moves.
   or deleted rows change; ids (`sheet:2`, `drawing:5`) do not.
 - **Merges:** a merge keeps only its top-left value and clears the rest: read `cleared` in the answer
   of `cell.merge`. A range that covers only part of merged cells is refused: `cell.unmerge` them
-  first, or merge the whole range.
+  first, or merge the whole range. A move, copy or paste that would hide a value or formula under a
+  merge already at the destination is refused. Use its top-left cell or unmerge it first. Copying
+  a whole merged range keeps its original content, including any covered values. Direct writes
+  with `range.setValues` can still address a covered cell, so check for merges before writing.
 
 ## Checks
 
@@ -363,7 +371,7 @@ only when it is what the person asked for. Every code the kit reports is on the
 - `sheet.broken-name` (error): a defined name points nowhere (`#REF!`, a deleted sheet). Fix the
   name's formula or delete it.
 - `sheet.merge-hides-data` (warning): a merge hides other values. Its `fix` is
-  `cell.unmerge` on that range.
+  `cell.unmerge` on the sheet and range named by the check, even if another sheet is active.
 - `sheet.reference-outside-data` (warning): a formula reads one empty cell beyond the sheet's data,
   often a typo (`Z900` instead of `B9`). Ranges such as `SUM(A1:A1000)` are not reported.
 - `sheet.missing-glyph` (warning): a cell's text has characters no font the renderer has draws

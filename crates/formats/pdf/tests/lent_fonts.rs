@@ -137,7 +137,9 @@ fn text_is_set_in_the_lent_face_its_font_names() {
     let texts = [(song, "Total 合计"), (Font::Helvetica.into(), "Total 合计")];
     assert!(!can_draw('合'), "the lent faces that have it are for the text that names them");
     let pdf = page(&texts);
-    assert!(!pdf.contains("+KitionTestHei ") && !pdf.contains("/Type3") && !reads_back(&pdf, "合"));
+    assert!(!pdf.contains("+KitionTestHei ") && !pdf.contains("/Type3"));
+    // It is an empty box, and the character when it is copied.
+    assert!(!pdf.contains("(?) Tj") && reads_back(&pdf, "合"));
     // It comes from the face the kit brings; the rest stays in its own.
     fonts_from_package();
     let droid = "droid-sans-fallback/DroidSansFallbackFull.ttf";

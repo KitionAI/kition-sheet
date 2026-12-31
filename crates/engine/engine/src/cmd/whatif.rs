@@ -913,6 +913,7 @@ fn advanced_filter(s: &mut Session, p: &Json) -> Result<Json> {
         let shm = cx.sheet_mut(si)?;
         for (row, k) in &keep {
             if *k {
+                shm.filtered_rows.remove(row);
                 if let Some(e) = shm.rows.get_mut(row) {
                     e.hidden = false;
                     if *e == kition_sheet_model::LineInfo::default() {
@@ -921,6 +922,7 @@ fn advanced_filter(s: &mut Session, p: &Json) -> Result<Json> {
                 }
             } else {
                 shm.rows.entry(*row).or_default().hidden = true;
+                shm.filtered_rows.insert(*row);
             }
         }
         cx.structural = true;
