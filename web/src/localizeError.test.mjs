@@ -77,3 +77,10 @@ test('a refused paste of cut cells says what to do in both languages', () => {
     assert.equal(localizeError(zh.phrase, zh.t, 'step 0 (`edit.pasteSpecial`) failed: ' + message), chinese)
   }
 })
+
+test('a refused paste that brings merged cells asks for another destination alone', () => {
+  const message = 'The merged cells C1:D1 would hide the value at D1. Choose another destination.'
+  const [en, zh] = [strings('en-US'), strings('zh-CN')]
+  assert.equal(localizeError(en.phrase, en.t, message), message)
+  assert.equal(localizeError(zh.phrase, zh.t, 'step 0 (`edit.pasteSpecial`) failed: ' + message), '合并区域 C1:D1 会遮住 D1 的内容。请换一个位置。')
+})

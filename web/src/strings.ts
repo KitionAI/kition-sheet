@@ -649,6 +649,7 @@ const enUS: Catalog = {
   errorInvalidParams: 'invalid parameters for `{command}`: {reason}',
   errorInternal: 'internal error in `{command}` (the workbook was kept as it was): {reason}',
   errorMergedDestination: 'The merged cells {range} would hide the value at {cell}. Unmerge them first or choose another destination.',
+  errorBroughtMerge: 'The merged cells {range} would hide the value at {cell}. Choose another destination.',
   errorUnreadFormula: "The formula in {cell} can't be read, so it can't be moved. Correct it, or move the other cells alone.",
   errorHiddenFormula: "The formula in {cell} is hidden, so it can't be filled without its format.",
   errorLostToOperation:
@@ -1316,6 +1317,7 @@ const zhCN: Catalog = {
   errorInvalidParams: '参数无效：{reason}',
   errorInternal: '内部错误（工作簿已保持原样）：{reason}',
   errorMergedDestination: '合并区域 {range} 会遮住 {cell} 的内容。请先取消合并，或换一个位置。',
+  errorBroughtMerge: '合并区域 {range} 会遮住 {cell} 的内容。请换一个位置。',
   errorUnreadFormula: '{cell} 的公式无法识别，因此不能移动。请改正公式，或只移动其他单元格。',
   errorHiddenFormula: '{cell} 的公式已隐藏，不能只填充公式而不带格式。',
   errorLostToOperation: '{cell} 的内容无法与 {destination} 中的内容进行运算，粘贴后会丢失。请换一个位置，或不使用运算粘贴。',
@@ -1826,6 +1828,7 @@ const ERROR_PATTERNS: Array<[RegExp, string, string[]]> = [
   [/^invalid parameters for `([^`]+)`: ([\s\S]*)$/, 'errorInvalidParams', ['command', 'reason']],
   [/^internal error in `([^`]+)` \(the workbook was kept as it was\): ([\s\S]*)$/, 'errorInternal', ['command', 'reason']],
   [/^The merged cells (\S+) would hide the value at (\S+)\. Unmerge them first or choose another destination\.$/, 'errorMergedDestination', ['range', 'cell']],
+  [/^The merged cells (\S+) would hide the value at (\S+)\. Choose another destination\.$/, 'errorBroughtMerge', ['range', 'cell']],
   [/^The formula in ([\s\S]+) can't be read, so it can't be moved\. Correct it, or move the other cells alone\.$/, 'errorUnreadFormula', ['cell']],
   [/^The formula in (\S+) is hidden, so it can't be filled without its format\.$/, 'errorHiddenFormula', ['cell']],
   [

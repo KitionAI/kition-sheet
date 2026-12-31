@@ -1305,18 +1305,16 @@ fn check_merged_paste(cx: &Ctx<'_>, index: usize, area: RangeRef, covering: &[Ra
             if at == merged.start || (cell.formula.is_none() && cell.value.is_empty()) || !cx.changed.contains(&(index, at)) || covered(at) {
                 continue;
             }
-            return Err(would_hide(merged, at));
+            return Err(would_hide(merged, at, false));
         }
     }
     Ok(())
 }
 
-pub(crate) fn would_hide(merged: &RangeRef, at: CellRef) -> EngineError {
-    EngineError::Other(format!(
-        "The merged cells {} would hide the value at {}. Unmerge them first or choose another destination.",
-        merged.a1(),
-        at.a1()
-    ))
+/// `brought`: the merged cells come with the paste, so there are none to unmerge yet.
+pub(crate) fn would_hide(merged: &RangeRef, at: CellRef, brought: bool) -> EngineError {
+    let instead = if brought { "Choose another destination." } else { "Unmerge them first or choose another destination." };
+    EngineError::Other(format!("The merged cells {} would hide the value at {}. {instead}", merged.a1(), at.a1()))
 }
 
 /// Refuses merged areas that a paste brings (`landed`) over a value or a formula that a cell holds and the
@@ -1333,7 +1331,7 @@ fn hides_no_more(sheet: &kition_sheet_model::Sheet, landed: &[RangeRef], were: &
             // A damaged file can have areas that overlap, of which the lookup names one.
             && !were.iter().any(|m| m.contains(at) && at != m.start)
         {
-            return Err(would_hide(&merged, at));
+            return Err(would_hide(&merged, at, true));
         }
     }
     Ok(())

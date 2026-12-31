@@ -1,0 +1,18 @@
+format: 1
+id: regressions/issue-brought-merge-message
+feature: sheet.edit.clipboard
+intent: >-
+  A paste refused because the merged cells it brings would hide a value asks for another destination alone: there is
+  nothing to unmerge yet. A paste or a move onto merged cells that are there still says that they can be unmerged.
+  The editor says both in Chinese too.
+layer: gate
+dimension: function
+source: { kind: synthetic, from: a workbook written in the test, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: move_cells, filter: a_refusal_over_merged_cells }
+  - exec: { cmd: [node, --test, web/src/localizeError.test.mjs] }
+expected:
+  - { actual: out:cargo-test, compare: exit, value: 0 }
+  - { actual: out:exec, compare: exit, value: 0 }
+since: "2026-12-30"

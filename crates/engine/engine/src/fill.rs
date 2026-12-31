@@ -162,7 +162,7 @@ pub fn fill(cx: &mut Ctx, sheet: usize, src: RangeRef, target: RangeRef, mode: F
         entered.sort_unstable();
         let mut over = MergedOver::new(covers.iter());
         if let Some((merged, at)) = entered.into_iter().find_map(|at| Some((over.at(at)?, at))) {
-            return Err(would_hide(&merged, at));
+            return Err(would_hide(&merged, at, false));
         }
     }
     let sh = cx.sheet_mut(sheet)?;

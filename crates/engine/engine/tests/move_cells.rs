@@ -421,3 +421,23 @@ fn merge_destination_takes_formats_over_a_value_it_covered_before() {
     assert_eq!(["A5", "B5"].map(|c| text(&s, c)), ["Left", "Right"]);
     assert_eq!(sheet(&s).merges, [RangeRef::parse("A1:B1").unwrap()]);
 }
+
+/// Merged cells that a paste brings are none there yet: the message asks for another destination alone. Those
+/// that are there can be unmerged.
+#[test]
+fn a_refusal_over_merged_cells_says_what_can_be_done() {
+    let mut s = session();
+    set(&mut s, "A1", "100");
+    set(&mut s, "D1", "900");
+    run(&mut s, "cell.merge", json!({"range":"A1:B1"}));
+    run(&mut s, "cell.merge", json!({"range":"C6:D6"}));
+    set(&mut s, "A7", "1");
+    set(&mut s, "B7", "2");
+    run(&mut s, "edit.copy", json!({"range":"A1:B1"}));
+    for params in [json!({"at":"C1","what":"all","skipBlanks":true}), json!({"at":"C1","what":"formats"})] {
+        let error = s.execute("edit.pasteSpecial", params.clone()).unwrap_err().to_string();
+        assert_eq!(error, "The merged cells C1:D1 would hide the value at D1. Choose another destination.", "{params}");
+    }
+    let error = s.execute("edit.moveCells", json!({"from":"A7:B7","to":"C6"})).unwrap_err().to_string();
+    assert_eq!(error, "The merged cells C6:D6 would hide the value at D6. Unmerge them first or choose another destination.");
+}
