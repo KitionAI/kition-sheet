@@ -2400,22 +2400,38 @@ fn word_char(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
 }
 
-/// Where `what` stands as a whole word in `hay` (byte ranges of `hay`), in order.
-fn word_matches(hay: &str, what: &str, case: bool) -> Vec<(usize, usize)> {
+/// Non-overlapping literal matches, in byte offsets of the original cell. Lowercase text can
+/// grow and shrink in the same string, so even equal total byte lengths cannot be relied on.
+fn literal_matches(hay: &str, what: &str, case: bool, word: bool) -> Vec<(usize, usize)> {
     let (h, w) = if case { (hay.to_string(), what.to_string()) } else { (hay.to_lowercase(), what.to_lowercase()) };
-    // Lower-casing that changes lengths leaves the text as it is (the positions must be the text's).
-    let (h, w) = if h.len() == hay.len() { (h, w) } else { (hay.to_string(), what.to_string()) };
     let mut out = Vec::new();
     if w.is_empty() {
         return out;
     }
+    if !h.contains(&w) {
+        return out;
+    }
+    let mut offsets = Vec::new();
+    if !case && !hay.is_ascii() {
+        let mut lower = 0;
+        for (original, ch) in hay.char_indices() {
+            offsets.push((lower, original));
+            lower += ch.to_lowercase().map(char::len_utf8).sum::<usize>();
+        }
+        offsets.push((lower, hay.len()));
+    }
+    let original = |pos| {
+        if offsets.is_empty() { Some(pos) } else { offsets.binary_search_by_key(&pos, |&(lower, _)| lower).ok().map(|i| offsets[i].1) }
+    };
     let mut from = 0;
     while let Some(pos) = h.get(from..).and_then(|rest| rest.find(&w)) {
         let (a, b) = (from + pos, from + pos + w.len());
-        let before = h.get(..a).and_then(|t| t.chars().next_back());
-        let after = h.get(b..).and_then(|t| t.chars().next());
-        if !before.is_some_and(word_char) && !after.is_some_and(word_char) {
-            out.push((a, b));
+        if let (Some(start), Some(end)) = (original(a), original(b))
+            && (!word
+                || (!hay.get(..start).and_then(|t| t.chars().next_back()).is_some_and(word_char)
+                    && !hay.get(end..).and_then(|t| t.chars().next()).is_some_and(word_char)))
+        {
+            out.push((start, end));
             from = b;
         } else {
             // A rejected candidate can overlap the next whole word.
@@ -2459,8 +2475,8 @@ impl FindQuery {
     }
 
     fn hit(&self, text: &str) -> bool {
-        if self.word && !self.cell && !self.text.contains(['*', '?']) {
-            return !word_matches(text, &self.text, self.case).is_empty();
+        if !self.cell && !self.text.contains(['*', '?']) && (self.word || (!self.case && !text.is_ascii())) {
+            return !literal_matches(text, &self.text, self.case, self.word).is_empty();
         }
         matches(text, &self.text, self.case, self.cell)
     }
@@ -2471,15 +2487,7 @@ impl FindQuery {
             return with.to_string();
         }
         if self.word && !self.text.contains(['*', '?']) {
-            let mut out = String::new();
-            let mut at = 0;
-            for (a, b) in word_matches(text, &self.text, self.case) {
-                out.push_str(text.get(at..a).unwrap_or(""));
-                out.push_str(with);
-                at = b;
-            }
-            out.push_str(text.get(at..).unwrap_or(""));
-            return out;
+            return replace_spans(text, with, literal_matches(text, &self.text, self.case, true));
         }
         if self.case { text.replace(&self.text, with) } else { replace_ci(text, &self.text, with) }
     }
@@ -2717,19 +2725,18 @@ fn find_options(s: &mut Session, p: &Json) -> Result<Json> {
 }
 
 fn replace_ci(text: &str, what: &str, with: &str) -> String {
-    let lower = text.to_lowercase();
-    let w = what.to_lowercase();
-    if lower.len() != text.len() || w.is_empty() {
-        return text.replace(what, with);
-    }
+    replace_spans(text, with, literal_matches(text, what, false, false))
+}
+
+fn replace_spans(text: &str, with: &str, spans: Vec<(usize, usize)>) -> String {
     let mut out = String::new();
-    let mut i = 0;
-    while let Some(pos) = lower.get(i..).and_then(|s| s.find(&w)) {
-        out.push_str(text.get(i..i + pos).unwrap_or(""));
+    let mut at = 0;
+    for (start, end) in spans {
+        out.push_str(&text[at..start]);
         out.push_str(with);
-        i += pos + w.len();
+        at = end;
     }
-    out.push_str(text.get(i..).unwrap_or(""));
+    out.push_str(&text[at..]);
     out
 }
 

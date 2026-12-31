@@ -90,3 +90,23 @@ fn a_replace_that_matches_nothing_leaves_no_undo_step() {
     assert_eq!(run(&mut s, "cell.get", json!({"cell": "B2"}))["value"], "Zq1");
     assert_eq!(run(&mut s, "cell.get", json!({"cell": "A5"}))["value"], "zq3");
 }
+
+#[test]
+fn replacing_after_a_case_expansion_preserves_neighbours() {
+    for whole_word in [false, true] {
+        let mut s = session();
+        let old = ["İZMİR TAX", "İ X ẞ", "İXẞ", "TAX TAX İ", "ẞ X İ"];
+        run(&mut s, "range.setValues", json!({"range": "A1:E1", "values": [old]}));
+        for (query, replacement) in [("tax", "fee"), ("x", "Y")] {
+            let answer = run(&mut s, "edit.replace", json!({"text":query, "replacement":replacement, "all":true, "wholeWord":whole_word}));
+            assert_eq!(answer["replaced"], if query == "tax" || whole_word { 2 } else { 3 });
+        }
+        let values = ["A1", "B1", "C1", "D1", "E1"].map(|cell| run(&mut s, "cell.get", json!({"cell":cell}))["value"].clone());
+        assert_eq!(values, ["İZMİR fee", "İ Y ẞ", if whole_word { "İXẞ" } else { "İYẞ" }, "fee fee İ", "ẞ Y İ"]);
+        run(&mut s, "edit.undo", json!({}));
+        run(&mut s, "edit.undo", json!({}));
+        for (at, original) in ["A1", "B1", "C1", "D1", "E1"].iter().zip(old) {
+            assert_eq!(run(&mut s, "cell.get", json!({"cell":at}))["value"], original);
+        }
+    }
+}
