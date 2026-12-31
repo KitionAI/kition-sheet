@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.2026123007
+
 - In General cells, `range.setValues` keeps text codes such as `0012`, `1E3` and digit strings longer than 15 digits as text.
   Send quantities as numbers.
 - Moving, copying or pasting cells stops before a merged destination can hide a value or formula. A refused move leaves the source intact.
