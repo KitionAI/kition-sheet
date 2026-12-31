@@ -15,6 +15,8 @@
   a row below, or a column to the right of, all that the drawings there reach before and after the move. This holds where
   the cells of the sheet go as far as the drawings, the workbook has up to 100,000 cells, and the rows, columns and
   everything else that the call checks are no more than 100,000 together.
+- Consolidate refuses a list containing a source that is not a range string, instead of silently
+  omitting that source and writing a partial total. (#57)
 - On a protected sheet a locked cell that keeps its contents stays locked, and its formula hidden, when something is
   pasted, filled, moved or painted over it and when its formats are cleared. Moving or copying cells is refused where a row
   or a column would lose the format of its own that locks its blank cells. `edit.autoFill` with `mode: "formats"` onto a
