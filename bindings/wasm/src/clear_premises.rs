@@ -1,4 +1,5 @@
-//! Sparse metadata clears hold map entries; cell clears also hold styles and fitted rows.
+//! Sparse metadata clears hold map entries; cell clears also hold styles and fitted rows. All hold
+//! what tells the rows a filter hides, which stay as they are.
 use crate::{
     SheetDocument, ids,
     place::{area, merged, premise, window},
@@ -58,11 +59,13 @@ impl SheetDocument {
         for range in ranges {
             window(&mut under, &sid, "rows", range.start.row as usize, range.end.row as usize + 1);
             window(&mut under, &sid, "columns", range.start.col as usize, range.end.col as usize + 1);
-            if cells {
-                if !state.kdm().is_some_and(|kdm| kdm.kdm_state().map_entries(&axes.object, "constraints").is_ok()) {
-                    return Ok(None);
-                }
-                fields.extend(kdm_model::constraint_fields(range));
+            // A table's filter is among the constraints.
+            if !state.kdm().is_some_and(|kdm| kdm.kdm_state().map_entries(&axes.object, "constraints").is_ok()) {
+                return Ok(None);
+            }
+            fields.extend(kdm_model::constraint_fields(range));
+            if !cells {
+                self.filtered_row_premises(&mut under, si, range);
             }
             for at in range.iter() {
                 let (Some(row), Some(col)) = (axes.rows.get(at.row as usize), axes.cols.get(at.col as usize)) else { return Ok(None) };

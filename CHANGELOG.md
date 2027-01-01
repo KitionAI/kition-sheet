@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- Deleting rows, and formatting a range of cells or painting it with the Format Painter, leave the rows that a filter hid as
-  they are, also when a value under the filter has changed since it was applied.
+- Deleting rows, clearing cells, and formatting a range of cells or painting it with the Format Painter, leave the rows that a
+  filter hid as they are, also when a value under the filter has changed since it was applied.
 
 ## 0.2.2027010100
 

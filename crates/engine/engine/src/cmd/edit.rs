@@ -2202,15 +2202,26 @@ fn clear(s: &mut Session, p: &Json, what: &str) -> Result<Json> {
     }
     let sheet = target_sheet(s, p)?;
     let ranges = target_ranges(s, p)?;
+    // Rows a filter hides are left as they are; rows hidden by hand are cleared.
+    let left_out = super::data::left_out(&s.doc()?.wb, sheet, &ranges);
+    if super::data::all_left_out(&left_out, &ranges) {
+        return Ok(Json::Null);
+    }
+    // Goes through the rows of `r` or those left out, whichever are fewer.
+    let leaves = |r: &RangeRef| match (r.height() as usize) < left_out.len() {
+        true => (r.start.row..=r.end.row).any(|row| left_out.contains(&row)),
+        false => left_out.iter().any(|row| r.start.row <= *row && *row <= r.end.row),
+    };
     edit(s, |cx| {
         // A whole table cleared of its formats loses its style, cleared of everything it goes
-        // (Clear All); part of a table keeps the table's look.
+        // (Clear All); part of a table keeps the table's look, and one with rows left out stays.
         if matches!(what, "all" | "formats") {
             let sh = cx.sheet_mut(sheet)?;
             let whole = |t: &kition_sheet_model::Table| ranges.iter().any(|r| r.contains_range(&t.range));
             if what == "all" {
-                if sh.tables.iter().any(whole) {
-                    sh.tables.retain(|t| !whole(t));
+                let goes = |t: &kition_sheet_model::Table| whole(t) && !leaves(&t.range);
+                if sh.tables.iter().any(goes) {
+                    sh.tables.retain(|t| !goes(t));
                     cx.structural = true;
                 }
             } else {
@@ -2222,13 +2233,13 @@ fn clear(s: &mut Session, p: &Json, what: &str) -> Result<Json> {
         for r in &ranges {
             let sh = cx.sheet_mut(sheet)?;
             if matches!(what, "all" | "comments") {
-                sh.comments.retain(|c, _| !r.contains(*c));
+                sh.comments.retain(|c, _| !r.contains(*c) || left_out.contains(&c.row));
             }
             if matches!(what, "all" | "hyperlinks") {
-                sh.hyperlinks.retain(|c, _| !r.contains(*c));
+                sh.hyperlinks.retain(|c, _| !r.contains(*c) || left_out.contains(&c.row));
             }
             if matches!(what, "all" | "formats") {
-                sh.merges.retain(|m| !r.contains_range(m));
+                sh.merges.retain(|m| !r.contains_range(m) || leaves(m));
             }
             if matches!(what, "comments" | "hyperlinks") {
                 continue;
@@ -2240,8 +2251,11 @@ fn clear(s: &mut Session, p: &Json, what: &str) -> Result<Json> {
                 },
                 None => continue,
             };
-            let cells: Vec<(CellRef, Cell)> =
-                cx.wb.sheet(sheet).map(|sh| sh.cells.iter_range(r).map(|(c, x)| (c, x.clone())).collect()).unwrap_or_default();
+            let cells: Vec<(CellRef, Cell)> = cx
+                .wb
+                .sheet(sheet)
+                .map(|sh| sh.cells.iter_range(r).filter(|(c, _)| !left_out.contains(&c.row)).map(|(c, x)| (c, x.clone())).collect())
+                .unwrap_or_default();
             // A checkbox is the cell's content: Clear Contents takes it, Clear Formats leaves it.
             let mut kept = std::collections::HashMap::new();
             for (_, cell) in &cells {
@@ -2272,7 +2286,7 @@ fn clear(s: &mut Session, p: &Json, what: &str) -> Result<Json> {
                     _ => {}
                 }
             }
-            for c in r.iter().take(1_000_000) {
+            for c in r.iter().take(1_000_000).filter(|c| !left_out.contains(&c.row)) {
                 cx.changed.push((sheet, c));
             }
         }

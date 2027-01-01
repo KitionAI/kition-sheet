@@ -1922,7 +1922,7 @@
   "description": "Puts the active cell into edit mode in the editor (F2); for agents, use cell.set to change a cell."
  },
  "edit.clearAll": {
-  "description": "Clears contents, formats, comments and links from a range (default: the selection).",
+  "description": "Clears contents, formats, comments and links from a range (default: the selection); rows that a filter hides are left as they are.",
   "params": {
    "range": {
     "description": "cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection",
@@ -1934,7 +1934,7 @@
   "description": "Cancels the pending copy or cut so a later paste does nothing; changes no cells."
  },
  "edit.clearContents": {
-  "description": "Deletes the values and formulas in a range (default: the selection) and keeps its formatting, like the Delete key.",
+  "description": "Deletes the values and formulas in a range (default: the selection) and keeps its formatting, like the Delete key; rows that a filter hides are left as they are.",
   "params": {
    "range": {
     "description": "cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection",
@@ -1943,7 +1943,7 @@
   }
  },
  "edit.clearFormats": {
-  "description": "Removes formatting from a range (default: the selection) and keeps its values and formulas.",
+  "description": "Removes formatting from a range (default: the selection) and keeps its values and formulas; rows that a filter hides are left as they are.",
   "params": {
    "range": {
     "description": "cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection",
@@ -1952,7 +1952,7 @@
   }
  },
  "edit.clearHyperlinks": {
-  "description": "Removes hyperlinks from the cells of a range (default: the selection) and keeps their text.",
+  "description": "Removes hyperlinks from the cells of a range (default: the selection) and keeps their text; rows that a filter hides are left as they are.",
   "params": {
    "range": {
     "description": "cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection",

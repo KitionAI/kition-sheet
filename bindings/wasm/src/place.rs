@@ -1085,7 +1085,18 @@ impl SheetDocument {
                 return self.document_premises().map(Some);
             }
             let axes = state.kdm().and_then(|kdm| kdm.model().ids().sheets.get(si));
+            // Clear Comments leaves the rows a filter hides; a comment named by its cell goes.
+            let clears = command == "comment.delete"
+                && ["id", "comment"].iter().all(|key| params.get(*key).is_none())
+                && (params.get("range").is_some() || params.get("cell").is_none());
+            if clears && !state.kdm().zip(axes).is_some_and(|(kdm, ids)| kdm.kdm_state().map_entries(&ids.object, "constraints").is_ok()) {
+                return self.document_premises().map(Some);
+            }
             for range in ranges {
+                if clears {
+                    sheet_fields.extend(kdm_model::constraint_fields(range));
+                    self.filtered_row_premises(&mut under, si, range);
+                }
                 window(&mut under, &sid, "rows", range.start.row as usize, range.end.row as usize + 1);
                 window(&mut under, &sid, "columns", range.start.col as usize, range.end.col as usize + 1);
                 for at in range.iter() {
@@ -1415,6 +1426,9 @@ impl SheetDocument {
                 for range in &ranges {
                     if entry {
                         self.entry_row_premises(&mut under, si, *range);
+                    }
+                    if command == "edit.clearContents" {
+                        self.filtered_row_premises(&mut under, si, *range);
                     }
                     if state.kdm().is_none_or(|kdm| {
                         kdm.model().ids().sheets.get(si).is_some_and(|ids| kdm.kdm_state().map_entries(&ids.object, "constraints").is_ok())

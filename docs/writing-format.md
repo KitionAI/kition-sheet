@@ -366,19 +366,19 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 ### Home > Editing > Clear
 
-- `edit.clearAll` (writes): Clears contents, formats, comments and links from a range (default: the selection).
+- `edit.clearAll` (writes): Clears contents, formats, comments and links from a range (default: the selection); rows that a filter hides are left as they are.
   - `cell` string, read by the command beside its listed parameters
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection
   - `sheet` integer or string, read by the command beside its listed parameters
-- `edit.clearFormats` (writes): Removes formatting from a range (default: the selection) and keeps its values and formulas.
+- `edit.clearFormats` (writes): Removes formatting from a range (default: the selection) and keeps its values and formulas; rows that a filter hides are left as they are.
   - `cell` string, read by the command beside its listed parameters
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection
   - `sheet` integer or string, read by the command beside its listed parameters
-- `edit.clearContents` (writes): Deletes the values and formulas in a range (default: the selection) and keeps its formatting, like the Delete key.
+- `edit.clearContents` (writes): Deletes the values and formulas in a range (default: the selection) and keeps its formatting, like the Delete key; rows that a filter hides are left as they are.
   - `cell` string, read by the command beside its listed parameters
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection
   - `sheet` integer or string, read by the command beside its listed parameters
-- `edit.clearHyperlinks` (writes): Removes hyperlinks from the cells of a range (default: the selection) and keeps their text.
+- `edit.clearHyperlinks` (writes): Removes hyperlinks from the cells of a range (default: the selection) and keeps their text; rows that a filter hides are left as they are.
   - `cell` string, read by the command beside its listed parameters
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection
   - `sheet` integer or string, read by the command beside its listed parameters

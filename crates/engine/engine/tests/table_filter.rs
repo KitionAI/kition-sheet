@@ -311,3 +311,118 @@ fn a_filter_that_goes_with_its_column_shows_every_row_it_hid() {
     run(&mut s, "column.delete", json!({"cols": "A:A"}));
     assert_eq!(hidden(&s), [4]);
 }
+
+/// The texts and amounts of `two_largest`'s rows 2 to 5, as `A 100`.
+fn orders(s: &Session) -> Vec<String> {
+    let sh = s.doc().unwrap().wb.active().unwrap();
+    let text = |row: u32, col: u32| sh.value(kition_sheet_core::CellRef::new(row, col)).display();
+    (1..5).map(|row| format!("{} {}", text(row, 0), text(row, 1)).trim().to_owned()).collect()
+}
+
+#[test]
+fn clearing_leaves_the_rows_a_filter_hides() {
+    for changed in [false, true] {
+        for (command, range) in
+            [("edit.clearContents", "A2:B5"), ("edit.clearAll", "A2:B5"), ("edit.clearContents", "A2:B3"), ("edit.clearContents", "2:5")]
+        {
+            let mut s = two_largest();
+            if changed {
+                // B is among the two largest now, and still not in view.
+                run(&mut s, "cell.set", json!({"cell": "B2", "input": "15"}));
+            }
+            let before = orders(&s);
+            run(&mut s, command, json!({"range": range}));
+            let c = if range == "A2:B3" { "C 50" } else { "" };
+            assert_eq!(orders(&s), ["", "B 20", c, "D 10"], "{command} {range}");
+            assert_eq!(hidden(&s), [3, 5], "{command} {range}");
+            run(&mut s, "edit.undo", json!({}));
+            assert_eq!(orders(&s), before, "one step: {command} {range}");
+        }
+    }
+    // The selection, as the Delete key clears it, and nothing but a hidden row: no step.
+    let mut s = two_largest();
+    run(&mut s, "select.set", json!({"range": "B2:B5"}));
+    run(&mut s, "edit.clearContents", json!({}));
+    assert_eq!(orders(&s), ["A", "B 20", "C", "D 10"]);
+    let steps = s.doc().unwrap().undo.len();
+    run(&mut s, "edit.clearContents", json!({"range": "A3:B3"}));
+    assert_eq!((orders(&s), s.doc().unwrap().undo.len()), (vec!["A".into(), "B 20".into(), "C".into(), "D 10".into()], steps));
+}
+
+#[test]
+fn clearing_formats_links_and_the_whole_table_leaves_the_hidden_rows_theirs() {
+    let mut s = two_largest();
+    run(&mut s, "data.clearFilter", json!({"cell": "B1"}));
+    run(&mut s, "format.bold", json!({"range": "A2:B5", "bold": true}));
+    for cell in ["A2", "A3"] {
+        run(&mut s, "link.insert", json!({"cell": cell, "target": "https://example.com/"}));
+    }
+    run(&mut s, "data.filterBy", json!({"cell": "B1", "top": {"count": 2}}));
+    run(&mut s, "edit.clearFormats", json!({"range": "A2:B5"}));
+    assert_eq!(bold(&s), [3, 5]);
+    let links = |s: &Session| s.doc().unwrap().wb.active().unwrap().hyperlinks.keys().map(|c| c.a1()).collect::<Vec<_>>();
+    assert_eq!(links(&s), ["A2", "A3"]);
+    run(&mut s, "edit.clearHyperlinks", json!({"range": "A2:B5"}));
+    assert_eq!(links(&s), ["A3"]);
+    // A table that keeps rows is not cleared whole: it stays, with its filter.
+    run(&mut s, "edit.clearAll", json!({"range": "A1:B5"}));
+    assert_eq!(orders(&s), ["", "B 20", "", "D 10"]);
+    let sh = s.doc().unwrap().wb.active().unwrap();
+    assert_eq!((sh.tables.len(), sh.tables[0].criteria.len(), hidden(&s)), (1, 1, vec![3, 5]));
+}
+
+#[test]
+fn clearing_takes_the_rows_hidden_by_hand_and_those_of_a_filter_without_criteria() {
+    let mut s = two_largest();
+    run(&mut s, "data.clearFilter", json!({"cell": "B1"}));
+    run(&mut s, "row.hide", json!({"rows": "3:3"}));
+    run(&mut s, "edit.clearContents", json!({"range": "A2:B5"}));
+    assert_eq!(orders(&s), ["", "", "", ""]);
+    // Hidden by hand under a filter that is on.
+    let mut s = two_largest();
+    run(&mut s, "row.hide", json!({"rows": "2:2"}));
+    run(&mut s, "edit.clearContents", json!({"range": "A2:B5"}));
+    assert_eq!(orders(&s), ["", "B 20", "", "D 10"]);
+}
+
+#[test]
+fn clearing_comments_leaves_those_of_the_rows_a_filter_hides() {
+    let noted = |s: &Session| s.doc().unwrap().wb.active().unwrap().comments.keys().map(|c| c.a1()).collect::<Vec<_>>();
+    for (command, params) in
+        [("comment.delete", json!({})), ("comment.delete", json!({"range": "A2:B5"})), ("edit.clearAll", json!({"range": "A2:B5"}))]
+    {
+        let mut s = two_largest();
+        for cell in ["A2", "A3", "B4"] {
+            run(&mut s, "comment.addNote", json!({"cell": cell, "body": "Ask again"}));
+        }
+        run(&mut s, "select.set", json!({"range": "A2:B5"}));
+        run(&mut s, command, params.clone());
+        assert_eq!(noted(&s), ["A3"], "{command} {params}");
+        // Nothing but a hidden row: no step.
+        let steps = s.doc().unwrap().undo.len();
+        run(&mut s, command, json!({"range": "A3:B3"}));
+        assert_eq!((noted(&s).len(), s.doc().unwrap().undo.len()), (1, steps), "{command} {params}");
+        // The very comment, by its cell, goes.
+        run(&mut s, "comment.delete", json!({"cell": "A3"}));
+        assert!(noted(&s).is_empty(), "{command} {params}");
+    }
+}
+
+#[test]
+fn clearing_the_formats_of_a_whole_filtered_table_takes_its_look_and_the_merges_in_view() {
+    let mut s = two_largest();
+    for row in 2..=5 {
+        run(&mut s, "cell.merge", json!({"range": format!("D{row}:E{row}")}));
+    }
+    let of = |s: &Session| {
+        let sh = s.doc().unwrap().wb.active().unwrap();
+        (sh.tables[0].style.clone(), sh.merges.iter().map(|m| m.a1()).collect::<Vec<_>>())
+    };
+    let (style, _) = of(&s);
+    assert!(!style.is_empty());
+    run(&mut s, "edit.clearFormats", json!({"range": "A1:E5"}));
+    assert_eq!(of(&s), (String::new(), vec!["D3:E3".to_owned(), "D5:E5".to_owned()]));
+    assert_eq!(hidden(&s), [3, 5]);
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!((of(&s).0, of(&s).1.len()), (style, 4));
+}

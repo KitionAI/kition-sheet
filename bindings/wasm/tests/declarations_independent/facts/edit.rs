@@ -243,6 +243,12 @@ fn merge(out: &mut Facts, command: &str, params: &Value, cx: &Context, si: usize
 
 fn clear(out: &mut Facts, command: &str, params: &Value, cx: &Context, si: usize) {
     let range = cx.range(params);
+    // data.rs::left_out: the rows a filter hides are left, by their marks and the filters' criteria.
+    cx.constraints(out, si, range);
+    out.add(&cx.sid(si), ["autoFilter"]);
+    for row in range.start.row..=range.end.row {
+        cx.line(out, si, true, row, &["info.hidden", "info.filtered"]);
+    }
     if command == "edit.clearHyperlinks" {
         let field = "hyperlinks";
         for at in range.iter().take(100_000) {

@@ -779,10 +779,10 @@ pub fn tells_text_from_dates(wb: &Workbook, sheet: usize, at: CellRef) -> bool {
     criterion.is_some_and(|(_, criterion)| !told_apart(wb, sh, scope.range, at.col, criterion).is_empty())
 }
 
-/// The rows a filter leaves out among those of `named`, which formatting, pasting formats and deleting
-/// rows leave alone: the hidden ones marked as filtered, whatever their cells say since the filter ran.
-/// A file may not hold the mark, so of the other hidden rows those that fail the criteria are left out
-/// too. One that meets them was hidden by hand and is the command's as any other; under the sheet's own
+/// The rows a filter leaves out among those of `named`, which formatting, pasting formats, clearing and
+/// deleting rows leave alone: the hidden ones marked as filtered, whatever their cells say since the
+/// filter ran. A file may not hold the mark, so of the other hidden rows those that fail the criteria
+/// are left out too. One that meets them was hidden by hand and is the command's as any other; under the sheet's own
 /// filter only when every row named is hidden.
 pub(crate) fn left_out(wb: &Workbook, sheet: usize, named: &[RangeRef]) -> std::collections::HashSet<u32> {
     let mut out = std::collections::HashSet::new();
@@ -806,6 +806,11 @@ pub(crate) fn left_out(wb: &Workbook, sheet: usize, named: &[RangeRef]) -> std::
         out.extend(rows.filter(|(row, fails)| hidden.contains(row) && (*fails || (own && in_view))).map(|(row, _)| row));
     }
     out
+}
+
+/// Whether `left_out` has every row of `named`: a command on them has nothing to do.
+pub(crate) fn all_left_out(left_out: &std::collections::HashSet<u32>, named: &[RangeRef]) -> bool {
+    !named.is_empty() && named.iter().all(|r| (r.start.row..=r.end.row).all(|row| left_out.contains(&row)))
 }
 
 /// Hides the rows of a filter's range that fail its criteria and shows the others.

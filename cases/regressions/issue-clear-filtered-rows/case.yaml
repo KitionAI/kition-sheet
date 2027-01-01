@@ -1,0 +1,25 @@
+format: 1
+id: regressions/issue-clear-filtered-rows
+feature: sheet.data.sort-filter
+intent: >-
+  Clearing a selection across filtered rows, with the Delete key or any of the Clear commands, leaves the rows that the
+  filter hid with their contents, formats, comments and links, and a table that keeps such rows stays with its filter.
+  Rows hidden by hand under a table's filter are cleared. It is one step to undo, and no step when nothing but rows the
+  filter hides is selected.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/table_filter.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: table_filter
+      filter: clearing_
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2027-01-01"

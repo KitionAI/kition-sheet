@@ -200,6 +200,26 @@ impl SheetDocument {
         }
     }
 
+    /// What tells the rows of `range` that a filter hides, which clearing leaves as they are: the
+    /// sheet's filter and each row's own mark. A table's filter is in the constraint fields, and the
+    /// command's windows hold which rows they are.
+    pub(crate) fn filtered_row_premises(&self, under: &mut Under, si: usize, range: kition_sheet_engine::core::RangeRef) {
+        const MARKS: [&str; 2] = ["info.hidden", "info.filtered"];
+        if let Ok(state) = self.doc_state()
+            && let Some(sheet) = state.wb.sheet(si)
+        {
+            let axes = state.kdm().and_then(|kdm| kdm.model().ids().sheets.get(si));
+            let mut fields = vec!["autoFilter".to_owned()];
+            for row in range.start.row..=range.end.row {
+                match axes.and_then(|axes| axes.rows.get(row as usize)) {
+                    Some(raw) => under.premises.push(premise(format!("row:{raw}"), MARKS)),
+                    None => fields.extend(MARKS.map(|mark| format!("rows.{row}.{mark}"))),
+                }
+            }
+            under.premises.push(premise(ids::sheet_tool_id(sheet), fields));
+        }
+    }
+
     pub(crate) fn row_layout_values(&self, requested: &[Value], names: &[String], found: &mut Vec<DerivedValues>) -> Result<(), String> {
         if !names.is_empty() && !names.iter().any(|name| matches!(name.as_str(), "layout" | "fit" | "style" | "outline" | "hidden")) {
             return Ok(());

@@ -419,6 +419,14 @@ fn comments(out: &mut Facts, command: &str, params: &Value, cx: &Context) {
     for at in range.iter() {
         map_entry(out, cx, si, "comments", at);
     }
+    // data.rs::left_out: the rows a filter hides keep theirs, unless `cell` names the comment.
+    if command == "comment.delete" && params.get("cell").is_none() {
+        cx.constraints(out, si, range);
+        out.add(&cx.sid(si), ["autoFilter"]);
+        for row in range.start.row..=range.end.row {
+            cx.line(out, si, true, row, &["info.hidden", "info.filtered"]);
+        }
+    }
     // A moved thread holds the cell it goes to on the same sheet too.
     if command == "comment.move"
         && let Some(to) = params.pointer("/anchor/label").and_then(Value::as_str).and_then(area)

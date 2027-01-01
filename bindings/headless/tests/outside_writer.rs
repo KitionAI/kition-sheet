@@ -464,8 +464,8 @@ async fn conditional_format_numeric_sheet_holds_its_tab_position() {
 #[tokio::test(flavor = "multi_thread")]
 async fn clear_families_hold_the_metadata_or_cells_they_actually_clear() {
     let mut problems = Vec::new();
-    for command in ["edit.clearAll", "edit.clearFormats", "comment.delete", "edit.clearHyperlinks"] {
-        for change in ["unrelated", "target-note", "target-link", "target-style", "target-value", "before", "other-note"] {
+    for command in ["edit.clearAll", "edit.clearFormats", "edit.clearContents", "comment.delete", "edit.clearHyperlinks"] {
+        for change in ["unrelated", "target-note", "target-link", "target-style", "target-value", "before", "other-note", "filter"] {
             let f = Fixture::new();
             f.colleague(&[
                 ("comment.addNote", json!({"cell":"Data!B7","body":"observed"})),
@@ -480,15 +480,23 @@ async fn clear_families_hold_the_metadata_or_cells_they_actually_clear() {
                 "target-style" => ("format.bold", json!({"range":"Data!B7","bold":true})),
                 "target-value" => ("range.setValues", json!({"range":"Data!B7","values":[["99"]]})),
                 "before" => ("row.insert", json!({"rows":"Data!2"})),
+                // The rows it hides are left as they are.
+                "filter" => ("data.filter", json!({"range":"Data!A1:B10"})),
                 _ => ("comment.addNote", json!({"cell":"Data!A12","body":"unrelated"})),
             };
-            f.colleague(&[colleague]);
+            let mut steps = vec![colleague];
+            if change == "filter" {
+                steps.push(("data.filterBy", json!({"column":"B","criterion":{"kind":"custom","operator":">","value":"7","and":true}})));
+            }
+            f.colleague(&steps);
             let before = f.bytes();
             // An agent deletes a comment or a note by its id, and clears the others by their cells.
             let params = if command == "comment.delete" { json!({"id":note}) } else { json!({"range":"Data!A7:B8"}) };
             let result = f.run(basis, command, params).await;
             let necessary = change == "before"
-                || matches!(command, "edit.clearAll" | "edit.clearFormats") && matches!(change, "target-style" | "target-value")
+                || change == "filter" && command != "comment.delete"
+                || matches!(command, "edit.clearAll" | "edit.clearFormats" | "edit.clearContents")
+                    && matches!(change, "target-style" | "target-value")
                 || matches!(command, "edit.clearAll" | "comment.delete") && change == "target-note"
                 || matches!(command, "edit.clearAll" | "edit.clearHyperlinks") && change == "target-link";
             if necessary {
