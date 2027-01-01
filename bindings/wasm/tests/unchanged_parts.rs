@@ -627,6 +627,8 @@ fn a_file_with_filtered_rows_keeps_what_sheet_does_not_show_beside_its_kdm_state
     let mut doc = SheetDocument::create(NAME, 0, 0).unwrap();
     run(&mut doc, "range.setValues", json!({"range": "A1", "values": [["State", "Cost"], ["Paid", 10], ["Void", 20]]}));
     run(&mut doc, "range.setValues", json!({"range": "D1", "values": [["State"], ["Paid"]]}));
+    // A result that hangs on what hid a row.
+    set(&mut doc, "F1", "=SUBTOTAL(9,B2:B3)");
     let mut with_views = parts(&save(&doc));
     let sheet = text(&with_views, TAB).replace("<pageMargins", &format!("{VIEWS}<pageMargins"));
     with_views.insert(TAB.to_owned(), sheet.into_bytes());

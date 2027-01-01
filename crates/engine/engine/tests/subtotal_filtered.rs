@@ -972,12 +972,15 @@ fn a_filter_for_blanks_shows_the_rows_of_formulas_that_answer_an_empty_text() {
     }
 }
 
-/// The copy lies where no filter is, so its hidden row is one like those hidden by hand.
+/// The copy lies where no filter hides a row, so its hidden row is one like those hidden by hand.
 #[test]
 fn a_filtered_row_copied_beside_the_filter_is_hidden_and_counted() {
     let mut s = sheet_of(json!([["State", "Amount"], ["Paid", 100], ["Void", 200], ["Paid", 50]]), "G1", "=SUBTOTAL(9,B10:B12)");
     s.execute("data.filter", json!({"range":"A1:B4"})).unwrap();
     s.execute("data.filterBy", json!({"column":"A","values":["Paid"]})).unwrap();
+    // The filter of this table hides none.
+    s.execute("range.setValues", json!({"range":"D9:D12","values":[["Name"],["Ann"],["Bob"],["Cid"]]})).unwrap();
+    s.execute("table.insert", json!({"range":"D9:D12","header":true})).unwrap();
     s.execute("edit.moveCells", json!({"from":"2:4","to":"A10","copy":true})).unwrap();
     let marks = |s: &Session, row| {
         let sheet = s.doc().unwrap().wb.active().unwrap();

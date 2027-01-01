@@ -10,7 +10,7 @@ use kdm_model::kition_kit::kdm::Version;
 use kdm_model::{LineIds, SheetSession};
 use kition_office_core::original::Source;
 use kition_sheet_formula::adjust::Edit;
-use kition_sheet_model::{LineInfo, Sheet, SheetIdentities, Workbook};
+use kition_sheet_model::{Cell, LineInfo, Sheet, SheetIdentities, Workbook};
 use kition_sheet_xlsx::Names;
 
 use crate::kdm_bridge::file_content;
@@ -185,12 +185,21 @@ fn lines_of(kdm: Option<&SheetSession>) -> OnceCell<Lines> {
     kdm.map(|kdm| OnceCell::from(kdm.lines().into_iter().map(Some).collect::<Lines>())).unwrap_or_default()
 }
 
+/// Whether two cells are the same but for the result of their formula, which hangs on the day and on what hid
+/// the rows it reads.
+fn alike(a: &Cell, b: &Cell) -> bool {
+    let Cell { value, formula, style, rich } = a;
+    (formula.is_some() || *value == b.value) && (formula, style, rich) == (&b.formula, &b.style, &b.rich)
+}
+
 /// The rows and columns `lines` of the sheets of `wb`, of those that are the same in `file`.
 fn in_place(lines: OnceCell<Lines>, wb: &Workbook, file: &Workbook) -> Lines {
     // The file does not say what hid a row ([`file_content`]).
     let line = |(at, line): (&u32, &LineInfo)| (*at, LineInfo { filtered: false, ..*line });
     let rows = |a: &Sheet, b: &Sheet| a.rows.iter().map(line).eq(b.rows.iter().map(line));
-    let same = |a: &Sheet, b: &Sheet| a.sheet_id == b.sheet_id && a.cells == b.cells && rows(a, b) && a.cols == b.cols && a.merges == b.merges;
+    let cells =
+        |a: &Sheet, b: &Sheet| a.cells.len() == b.cells.len() && a.cells.iter().zip(b.cells.iter()).all(|(a, b)| a.0 == b.0 && alike(a.1, b.1));
+    let same = |a: &Sheet, b: &Sheet| a.sheet_id == b.sheet_id && cells(a, b) && rows(a, b) && a.cols == b.cols && a.merges == b.merges;
     let stays = |at: usize| wb.sheets.get(at).zip(file.sheets.get(at)).is_some_and(|(a, b)| Arc::ptr_eq(a, b) || same(a, b));
     lines.into_inner().unwrap_or_default().into_iter().enumerate().map(|(at, lines)| lines.filter(|_| stays(at))).collect()
 }

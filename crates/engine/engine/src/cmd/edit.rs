@@ -3079,8 +3079,9 @@ fn move_block(s: &mut Session, sheet: usize, from: RangeRef, to: CellRef, copy: 
                 let Some(dest) = u32::try_from(i64::from(*line) + shift).ok() else { continue };
                 match info {
                     Some(info) => {
-                        // A copy beside every filter was hidden by none.
-                        let in_filter = filters.iter().any(|filter| filter.range.start.row < dest && dest <= filter.range.end.row);
+                        // A copy beside every filter that hides rows was hidden by none.
+                        let hides = |filter: &super::data::FilterScope| !filter.criteria.is_empty();
+                        let in_filter = filters.iter().any(|filter| hides(filter) && filter.range.start.row < dest && dest <= filter.range.end.row);
                         let filtered = info.filtered && (!copy || in_filter);
                         map.insert(dest, kition_sheet_model::LineInfo { filtered, ..*info });
                     }
