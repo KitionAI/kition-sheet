@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-54
+feature: sheet.data.tools
+intent: >-
+  Text to Columns keeps quotation marks in unquoted values and honours explicitly quoted empty fields.
+  Quoted commas, escaped quotes and runs of delimiters still work.
+layer: gate
+dimension: fidelity
+source:
+  kind: issue
+  from: https://github.com/KitionAI/kition-sheet/issues/54
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: quoted_fields }
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2027-01-01"
