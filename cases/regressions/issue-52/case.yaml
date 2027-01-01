@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-52
+feature: sheet.editor.find-replace
+intent: >-
+  Replace All without Match Case uses offsets in the original cell, including for Whole Word,
+  when lowercasing changes the length of a letter. Undo restores the complete original text.
+layer: gate
+dimension: function
+source:
+  kind: issue
+  from: https://github.com/KitionAI/kition-sheet/issues/52
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: find_replace
+      filter: replacing_after_a_case_expansion_preserves_neighbours
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2027-01-01"

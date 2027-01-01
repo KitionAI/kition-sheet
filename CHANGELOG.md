@@ -71,6 +71,8 @@
 - Moving cut cells within a workbook is refused, naming the cell, when what it holds would go nowhere: a value that the
   `operation` can't combine with the text or the picture that is there, or a formula that can't be read, which a file can
   bring. A text that is moved keeps the formats of its parts.
+- Replace All keeps the text around each match when changing case alters character widths.
+  Replacing x in İXẞ without Match Case now changes X and keeps both neighbouring letters (#52).
 - Where a protected sheet does not let cells be formatted, a locked text keeps the formats of its parts when the same text
   is entered plain. Moving another text that reads the same to its place is refused if that would change them.
 - A whole row or column brings its merged cells with `what: "all"`, unless it is transposed. With blanks skipped, with an
