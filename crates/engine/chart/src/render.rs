@@ -322,13 +322,12 @@ fn draw_kind(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx) {
                 return;
             }
             match data.plot {
-                Bar | StackedBar | PercentBar => cartesian(ctx, chart, data, area, true),
                 Scatter | ScatterLines | Bubble => scatter(ctx, chart, data, area),
                 Histogram => histogram(ctx, chart, data, area),
                 Waterfall => waterfall(ctx, chart, data, area),
                 BoxWhisker => box_whisker(ctx, data, area),
                 Stock => stock(ctx, data, area),
-                _ => cartesian(ctx, chart, data, area, false),
+                _ => cartesian(ctx, chart, data, area),
             }
         }
     }
@@ -468,15 +467,17 @@ impl ValAxis<'_> {
     }
 }
 
-/// Draws gridlines, axis labels and the category axis line; returns the plot rectangle.
-fn frame(ctx: &mut Ctx, area: Bx, cat: CatAxis, y: &ValAxis, y2: Option<&ValAxis>, horizontal: bool, grid: bool) -> Bx {
+/// Draws gridlines, axis labels and the category axis line; returns the plot rectangle. The values of
+/// `y` run up the left, or along the bottom (`horizontal`); those of the secondary axis `y2` up the
+/// right, or along the top (its flag).
+fn frame(ctx: &mut Ctx, area: Bx, cat: CatAxis, y: &ValAxis, y2: Option<(&ValAxis, bool)>, horizontal: bool, grid: bool) -> Bx {
     let ls = LABEL_SIZE;
     let lh = ls * 1.4;
     let ylabels = y.labels();
     let maxw = |ctx: &Ctx, l: &[(f64, String)]| l.iter().map(|(_, t)| ctx.tw(t, ls)).fold(0.0f32, f32::max);
     if !horizontal {
         let left = if y.hidden { 4.0 } else { (maxw(ctx, &ylabels) + 6.0).min(area.w * 0.4) };
-        let y2labels = y2.map(|a| a.labels());
+        let y2labels = y2.filter(|(a, _)| !a.hidden).map(|(a, _)| a.labels());
         let right = match (&y2labels, &cat) {
             (Some(l), _) => (maxw(ctx, l) + 6.0).min(area.w * 0.3),
             (None, CatAxis::Numeric(s, f)) => (ctx.tw(&f.format(s.max, Some(s.step)), ls) / 2.0).min(area.w * 0.2),
@@ -495,7 +496,7 @@ fn frame(ctx: &mut Ctx, area: Bx, cat: CatAxis, y: &ValAxis, y2: Option<&ValAxis
                 ctx.text(plot.x - 4.0, yy, t, ls, ctx.p.text, HAlign::Right, VAlign::Middle);
             }
         }
-        if let (Some(a), Some(l)) = (y2, &y2labels) {
+        if let (Some((a, _)), Some(l)) = (y2, &y2labels) {
             for (v, t) in l {
                 let yy = plot.bottom() - a.scale.frac(*v) * plot.h;
                 ctx.text(plot.right() + 4.0, yy, t, ls, ctx.p.text, HAlign::Left, VAlign::Middle);
@@ -538,8 +539,14 @@ fn frame(ctx: &mut Ctx, area: Bx, cat: CatAxis, y: &ValAxis, y2: Option<&ValAxis
             CatAxis::Numeric(..) => vec![],
         };
         let lw = (labels.iter().take(2000).map(|t| ctx.tw(t, ls)).fold(0.0f32, f32::max) + 6.0).min(area.w * 0.35);
-        let right = ylabels.last().map(|(_, t)| ctx.tw(t, ls) / 2.0).unwrap_or(0.0).min(area.w * 0.2) + 2.0;
-        let plot = Bx { x: area.x + lw, y: area.y + 2.0, w: area.w - lw - right, h: area.h - lh - 6.0 };
+        let y2labels = y2.filter(|(a, _)| !a.hidden).map(|(a, top)| (a, top, a.labels()));
+        let (top, beside) = match &y2labels {
+            Some((_, true, _)) => (lh + 2.0, 0.0),
+            Some((_, false, l)) => (2.0, (maxw(ctx, l) + 6.0).min(area.w * 0.3)),
+            None => (2.0, 0.0),
+        };
+        let right = (ylabels.last().map(|(_, t)| ctx.tw(t, ls) / 2.0).unwrap_or(0.0).min(area.w * 0.2) + 2.0).max(beside);
+        let plot = Bx { x: area.x + lw, y: area.y + top, w: area.w - lw - right, h: area.h - lh - 4.0 - top };
         if !plot.ok() {
             return plot;
         }
@@ -553,6 +560,17 @@ fn frame(ctx: &mut Ctx, area: Bx, cat: CatAxis, y: &ValAxis, y2: Option<&ValAxis
             }
             if i % k == 0 && !y.hidden {
                 ctx.text(xx, plot.bottom() + 3.0, t, ls, ctx.p.text, HAlign::Center, VAlign::Top);
+            }
+        }
+        if let Some((a, top, l)) = &y2labels {
+            let widest = (maxw(ctx, l) + 6.0) * l.len() as f32 / plot.w;
+            for (v, t) in l.iter().step_by(if *top { (widest.ceil() as usize).max(1) } else { 1 }) {
+                let at = a.scale.frac(*v);
+                if *top {
+                    ctx.text(plot.x + at * plot.w, plot.y - 3.0, t, ls, ctx.p.text, HAlign::Center, VAlign::Bottom);
+                } else {
+                    ctx.text(plot.right() + 4.0, plot.bottom() - at * plot.h, t, ls, ctx.p.text, HAlign::Left, VAlign::Middle);
+                }
             }
         }
         let zero = if y.scale.min <= 0.0 && y.scale.max >= 0.0 { 0.0 } else { y.scale.min };
@@ -819,15 +837,28 @@ fn is_line(f: Fam) -> bool {
     matches!(f, Fam::Line | Fam::LineStack)
 }
 
-fn cartesian(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx, horizontal: bool) {
+fn cartesian(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx) {
     let ncat = data.categories.len().max(data.series.iter().map(|s| s.values.len()).max().unwrap_or(0)).min(MAX_CATS);
     if ncat == 0 {
         return;
     }
-    let kinds: Vec<Plot> = data.series.iter().map(|s| if horizontal { data.plot } else { plot_kind(data, s) }).collect();
+    let kinds: Vec<Plot> = data.series.iter().map(|s| plot_kind(data, s)).collect();
     let fams: Vec<Fam> = kinds.iter().map(|k| family(*k)).collect();
     let any_primary = data.series.iter().any(|s| !s.secondary);
-    let sec: Vec<bool> = data.series.iter().map(|s| s.secondary && any_primary && !horizontal).collect();
+    let sec: Vec<bool> = data.series.iter().map(|s| s.secondary && any_primary && !data.plot.is_bar()).collect();
+    // Bars lie across the chart, their values along its bottom; so does what shares their axes.
+    // Bars on the secondary axes lie across beside others that do.
+    let lies = |axis: bool| kinds.iter().zip(&sec).any(|(k, s)| *s == axis && k.is_bar());
+    let across = (lies(false), lies(false) && lies(true));
+    let is_across = |i: usize| if sec.get(i).copied().unwrap_or(false) { across.1 } else { across.0 };
+    // Points alone on a pair of axes stand at their X values; beside columns, lines or areas, at
+    // their categories, as those do.
+    let x_axis_of = |axis: bool| {
+        let on = || data.series.iter().zip(&kinds).zip(&sec).filter(move |(_, s)| **s == axis).map(|(on, _)| on);
+        let points = on().all(|(_, k)| matches!(k, Plot::Scatter | Plot::ScatterLines));
+        points.then(|| x_scale(on().map(|(s, _)| s), (!axis).then(|| x_axis(chart)).as_ref())).flatten()
+    };
+    let (x1, x2) = (x_axis_of(false), x_axis_of(true));
 
     // Totals for 100% stacking, per axis.
     let mut totals = [vec![0.0f64; ncat], vec![0.0f64; ncat]];
@@ -928,18 +959,26 @@ fn cartesian(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx, horizonta
     let y1 = ValAxis { scale: *s1, fmt: f1, hidden: y_axis(chart).hidden };
     let y2 = axes.get(1).map(|(s, f)| ValAxis { scale: *s, fmt: f, hidden: chart.secondary_axis().is_some_and(|a| a.hidden) });
     let labels: Vec<String> = if x_axis(chart).hidden { Vec::new() } else { (0..ncat).map(|j| cat_label(data, j)).collect() };
-    let plot = frame(ctx, area, CatAxis::Labels(&labels), &y1, y2.as_ref(), horizontal, gridlines(chart));
+    let fx = Fmt::new(x_axis(chart).number_format.as_deref().unwrap_or("General"));
+    let x = x1.filter(|_| !x_axis(chart).hidden).map_or(CatAxis::Labels(&labels), |scale| CatAxis::Numeric(scale, &fx));
+    let plot = frame(ctx, area, x, &y1, y2.as_ref().map(|a| (a, across.1)), across.0, gridlines(chart));
     if !plot.ok() {
         return;
     }
+    let x_of = |i: usize| if sec.get(i).copied().unwrap_or(false) { x2 } else { x1 };
     let scale_of = |i: usize| -> Scale { if sec.get(i).copied().unwrap_or(false) { y2.as_ref().map(|a| a.scale).unwrap_or(*s1) } else { *s1 } };
-    let cat_len = if horizontal { plot.h } else { plot.w };
-    let cw = cat_len / ncat as f32;
-    let center = |j: usize| if horizontal { plot.bottom() - (j as f32 + 0.5) * cw } else { plot.x + (j as f32 + 0.5) * cw };
-    let vpos = |v: f64, sc: &Scale| if horizontal { plot.x + sc.frac(v) * plot.w } else { plot.bottom() - sc.frac(v) * plot.h };
+    // Along the categories and along the values, `across` the chart or up it.
+    let cat_width = |across: bool| (if across { plot.h } else { plot.w }) / ncat as f32;
+    let center = |j: usize, across: bool| {
+        let at = (j as f32 + 0.5) * cat_width(across);
+        if across { plot.bottom() - at } else { plot.x + at }
+    };
+    let xpos = |x: f64, sc: &Scale| plot.x + sc.frac(x) * plot.w;
+    let vpos = |v: f64, sc: &Scale, across: bool| if across { plot.x + sc.frac(v) * plot.w } else { plot.bottom() - sc.frac(v) * plot.h };
 
-    // Column slots: each clustered series gets one, each stack group shares one.
-    let mut slot_keys: Vec<(bool, Fam, usize)> = Vec::new();
+    // Column slots: each clustered series gets one, each stack group shares one; those that lie
+    // across share the height, the others the width.
+    let (mut slots_up, mut slots_across): (Vec<(bool, Fam, usize)>, Vec<(bool, Fam, usize)>) = Default::default();
     let mut slot_of = vec![0usize; data.series.len()];
     for (i, f) in fams.iter().enumerate() {
         if !is_col(*f) {
@@ -947,19 +986,20 @@ fn cartesian(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx, horizonta
         }
         let a = sec.get(i).copied().unwrap_or(false);
         let key = if *f == Fam::Col { (a, *f, i) } else { (a, *f, usize::MAX) };
-        let k = match slot_keys.iter().position(|k| *k == key) {
+        let slots = if is_across(i) { &mut slots_across } else { &mut slots_up };
+        let k = match slots.iter().position(|k| *k == key) {
             Some(p) => p,
             None => {
-                slot_keys.push(key);
-                slot_keys.len() - 1
+                slots.push(key);
+                slots.len() - 1
             }
         };
         if let Some(s) = slot_of.get_mut(i) {
             *s = k;
         }
     }
-    let nslots = slot_keys.len().max(1) as f32;
-    let bw = cw / (nslots + 1.5);
+    let slots = |across: bool| (if across { &slots_across } else { &slots_up }).len().max(1) as f32;
+    let bar_width = |across: bool| cat_width(across) / (slots(across) + 1.5);
     let labels_on = chart.labels.value && ncat <= MAX_LABELS;
 
     // Areas first, then columns, then lines on top.
@@ -975,6 +1015,9 @@ fn cartesian(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx, horizonta
                 continue;
             }
             let sc = scale_of(i);
+            let h = is_across(i);
+            let (cw, bw, nslots) = (cat_width(h), bar_width(h), slots(h));
+            let at = |along: f32, v: f64| if h { [vpos(v, &sc, h), along] } else { [along, vpos(v, &sc, h)] };
             let fmt = Fmt::new(&s.number_format);
             let row = match spans.get(i) {
                 Some(r) => r,
@@ -986,15 +1029,13 @@ fn cartesian(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx, horizonta
                     let mut base = Vec::with_capacity(ncat);
                     for (j, sp) in row.iter().enumerate() {
                         let (b, t) = sp.unwrap_or((0.0, 0.0));
-                        let c = center(j);
-                        top.push([c, vpos(t, &sc)]);
-                        base.push([c, vpos(b, &sc)]);
-                    }
-                    if top.len() == 1 {
-                        // A single point: give it some width.
-                        if let (Some(t), Some(b)) = (top.first().copied(), base.first().copied()) {
-                            top = vec![[t[0] - cw * 0.3, t[1]], [t[0] + cw * 0.3, t[1]]];
-                            base = vec![[b[0] - cw * 0.3, b[1]], [b[0] + cw * 0.3, b[1]]];
+                        let c = center(j, h);
+                        top.push(at(c, t));
+                        base.push(at(c, b));
+                        if ncat == 1 {
+                            // A single point: give it some width.
+                            top = vec![at(c - cw * 0.3, t), at(c + cw * 0.3, t)];
+                            base = vec![at(c - cw * 0.3, b), at(c + cw * 0.3, b)];
                         }
                     }
                     let top = decimate(top, MAX_LINE_PTS * 2);
@@ -1009,11 +1050,11 @@ fn cartesian(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx, horizonta
                     let k = slot_of.get(i).copied().unwrap_or(0) as f32;
                     for (j, sp) in row.iter().enumerate() {
                         let Some((b, t)) = sp else { continue };
-                        let (pb, pt) = (vpos(*b, &sc), vpos(*t, &sc));
-                        let c = center(j);
+                        let (pb, pt) = (vpos(*b, &sc, h), vpos(*t, &sc, h));
+                        let c = center(j, h);
                         let lo = pb.min(pt);
                         let len = (pb - pt).abs();
-                        if horizontal {
+                        if h {
                             let y = c + nslots * bw / 2.0 - (k + 1.0) * bw;
                             ctx.rect(lo, y, len, bw, s.color, None);
                         } else {
@@ -1021,21 +1062,22 @@ fn cartesian(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx, horizonta
                             ctx.rect(x, lo, bw, len, s.color, None);
                         }
                         if labels_on && let Some(v) = s.values.get(j).copied().flatten() {
-                            let across = if horizontal { c + nslots * bw / 2.0 - (k + 0.5) * bw } else { c - nslots * bw / 2.0 + (k + 0.5) * bw };
+                            let across = if h { c + nslots * bw / 2.0 - (k + 0.5) * bw } else { c - nslots * bw / 2.0 + (k + 0.5) * bw };
                             // A stacked bar's label sits in its middle by default.
                             let place = label_pos(chart).unwrap_or(if fam != Fam::Col { "center" } else { "outsideEnd" });
-                            bar_label(ctx, place, horizontal, across, (pb, pt), &fmt.format(v, None), s.color);
+                            bar_label(ctx, place, h, across, (pb, pt), &fmt.format(v, None), s.color);
                         }
                     }
                 }
                 _ => {
-                    let pts: Vec<Option<[f32; 2]>> = row.iter().enumerate().map(|(j, sp)| sp.map(|(_, t)| [center(j), vpos(t, &sc)])).collect();
-                    if s.line_width != Some(0.0) {
+                    let along = |j: usize| x_of(i).map_or(Some(center(j, h)), |x| x_value(s, j).map(|v| xpos(v, &x)));
+                    let pts: Vec<Option<[f32; 2]>> = row.iter().enumerate().map(|(j, sp)| along(j).zip(*sp).map(|(a, (_, t))| at(a, t))).collect();
+                    let k = kinds.get(i).copied().unwrap_or(Plot::Line);
+                    if s.line_width != Some(0.0) && k != Plot::Scatter {
                         draw_runs(ctx, &pts, s.color, s.line_width.unwrap_or(2.25), s.smooth.then_some(plot));
                     }
-                    let k = kinds.get(i).copied().unwrap_or(Plot::Line);
-                    let symbol = s.marker.as_deref().unwrap_or(if k == Plot::LineMarkers { "circle" } else { "none" });
-                    if cw >= 3.0 {
+                    let symbol = s.marker.as_deref().unwrap_or(if matches!(k, Plot::LineMarkers | Plot::Scatter) { "circle" } else { "none" });
+                    if cw >= 3.0 || k == Plot::Scatter {
                         draw_markers(ctx, pts.iter().flatten().copied(), 3.5, s.color, symbol);
                     }
                     if labels_on {
@@ -1057,19 +1099,23 @@ fn cartesian(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx, horizonta
             continue;
         }
         let sc = scale_of(i);
+        let h = is_across(i);
+        let (cw, bw, nslots) = (cat_width(h), bar_width(h), slots(h));
         let k = slot_of.get(i).copied().unwrap_or(0) as f32;
         let offset = if !is_col(fam) {
             0.0
-        } else if horizontal {
+        } else if h {
             nslots * bw / 2.0 - (k + 0.5) * bw
         } else {
             -nslots * bw / 2.0 + (k + 0.5) * bw
         };
-        let step = if horizontal { -cw } else { cw };
-        let along = |x: f64| center(0) + (x as f32 - 1.0) * step + offset;
-        let at = |a: f32, v: f64| if horizontal { [vpos(v, &sc), a] } else { [a, vpos(v, &sc)] };
-        let data_pts: Vec<(f64, f64)> = s.values.iter().take(ncat).enumerate().filter_map(|(j, v)| Some((j as f64 + 1.0, (*v)?))).collect();
-        let span = if horizontal { (plot.y, plot.bottom()) } else { (plot.x, plot.right()) };
+        let step = if h { -cw } else { cw };
+        let own_x = x_of(i);
+        let along = |x: f64| own_x.map_or_else(|| center(0, h) + (x as f32 - 1.0) * step + offset, |scale| xpos(x, &scale));
+        let at = |a: f32, v: f64| if h { [vpos(v, &sc, h), a] } else { [a, vpos(v, &sc, h)] };
+        let x = |j: usize| if own_x.is_some() { x_value(s, j) } else { Some(j as f64 + 1.0) };
+        let data_pts: Vec<(f64, f64)> = s.values.iter().take(ncat).enumerate().filter_map(|(j, v)| Some((x(j)?, (*v)?))).collect();
+        let span = if h { (plot.y, plot.bottom()) } else { (plot.x, plot.right()) };
         trend_marks(ctx, s, &data_pts, &along, &at, (sc.min, sc.max), span);
     }
 }
@@ -1128,33 +1174,35 @@ fn trend_marks(
 
 // ---------------------------------------------------------------- scatter & bubble
 
-fn scatter(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx) {
-    let pts_of = |s: &SeriesData| -> Vec<Option<(f64, f64)>> {
-        s.values
-            .iter()
-            .enumerate()
-            .map(|(j, v)| {
-                let x = match &s.x {
-                    Some(xs) => xs.get(j).copied().flatten(),
-                    None => Some((j + 1) as f64),
-                };
-                match (x, v) {
-                    (Some(x), Some(y)) => Some((x, *y)),
-                    _ => None,
-                }
-            })
-            .collect()
-    };
-    let all: Vec<Vec<Option<(f64, f64)>>> = data.series.iter().map(pts_of).collect();
-    let Some((xlo, xhi)) = value_range(all.iter().flatten().flatten().map(|p| p.0)) else { return };
-    // The X axis reaches as far as a trendline forecasts, forward and backward.
+/// The X value of point `j` of a scatter or bubble series: its own, or its number from 1.
+fn x_value(s: &SeriesData, j: usize) -> Option<f64> {
+    match &s.x {
+        Some(xs) => xs.get(j).copied().flatten(),
+        None => Some((j + 1) as f64),
+    }
+}
+
+/// The points of a scatter or bubble series, those without an X or a Y value left out.
+fn points_of(s: &SeriesData) -> Vec<Option<(f64, f64)>> {
+    s.values.iter().enumerate().map(|(j, y)| x_value(s, j).zip(*y)).collect()
+}
+
+/// The scale of the X axis of `series`, with its bounds and unit as `axis` sets them: it reaches as
+/// far as a trendline forecasts, forward and backward. `None` without a point.
+fn x_scale<'a>(series: impl Iterator<Item = &'a SeriesData> + Clone, axis: Option<&Axis>) -> Option<Scale> {
+    let (lo, hi) = value_range(series.clone().flat_map(points_of).flatten().map(|p| p.0))?;
     let reach = |pick: fn(&kition_office_core::chart::Trendline) -> Option<f64>| {
-        data.series.iter().filter_map(|s| s.trendline.as_ref().and_then(pick)).filter(|v| v.is_finite() && *v > 0.0).fold(0.0f64, f64::max).min(1e12)
+        series.clone().filter_map(|s| s.trendline.as_ref().and_then(pick)).filter(|v| v.is_finite() && *v > 0.0).fold(0.0f64, f64::max).min(1e12)
     };
-    let (xlo, xhi) = (xlo - reach(|t| t.backward), xhi + reach(|t| t.forward));
+    let scale = nice_scale(lo - reach(|t| t.backward), hi + reach(|t| t.forward), false);
+    Some(axis.map_or(scale, |a| with_bounds(scale, a.min, a.max, a.major)))
+}
+
+fn scatter(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx) {
+    let all: Vec<Vec<Option<(f64, f64)>>> = data.series.iter().map(points_of).collect();
     let Some((ylo, yhi)) = value_range(all.iter().flatten().flatten().map(|p| p.1)) else { return };
     let (xa, ya) = (&x_axis(chart), &y_axis(chart));
-    let xs = with_bounds(nice_scale(xlo, xhi, false), xa.min, xa.max, xa.major);
+    let Some(xs) = x_scale(data.series.iter(), Some(xa)) else { return };
     let ys = with_bounds(nice_scale(ylo, yhi, false), ya.min, ya.max, ya.major);
     let fx = Fmt::new(xa.number_format.as_deref().unwrap_or("General"));
     let fy = Fmt::new(ya.number_format.as_deref().unwrap_or(data.series.first().map(|s| s.number_format.as_str()).unwrap_or("General")));

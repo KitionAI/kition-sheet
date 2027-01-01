@@ -1153,16 +1153,36 @@ impl Plot {
         matches!(self, Plot::Pie | Plot::Doughnut)
     }
 
+    /// Bars, which lie across the chart: their categories are on its left and their values along its bottom.
+    pub fn is_bar(self) -> bool {
+        matches!(self, Plot::Bar | Plot::StackedBar | Plot::PercentBar)
+    }
+
     /// Its points on numeric X values (scatter, bubble).
     pub fn is_xy(self) -> bool {
         matches!(self, Plot::Scatter | Plot::ScatterLines | Plot::Bubble)
     }
 }
 
-/// Whether a chart is a combination: a series has a type other than the chart's, or sits on the
-/// secondary value axis.
+/// Whether a chart is a combination: a series has a type or grouping other than the chart's, or sits
+/// on the secondary value axis.
 pub fn is_combination(chart: &stored::Chart) -> bool {
-    chart.series.iter().any(|s| s.secondary || s.kind.as_ref().is_some_and(|k| *k != chart.kind))
+    chart.series.iter().any(|s| s.secondary || !follows_chart(chart, s))
+}
+
+/// The grouping of the columns or bars a chart's `overlap` is for: its first series of them on the
+/// main axes, else on the others. Columns of another grouping beside them overlap as their own does.
+pub fn overlap_grouping(chart: &stored::Chart) -> Option<Grouping> {
+    let (main, others): (Vec<_>, Vec<_>) = chart.series.iter().partition(|s| !s.secondary);
+    main.into_iter()
+        .chain(others)
+        .map(|s| Plot::of_series(chart, s).kind())
+        .find_map(|(kind, g)| matches!(kind, ChartKind::Column | ChartKind::Bar).then_some(g))
+}
+
+/// Whether series `s` is drawn as the chart's own type: it has no type of its own, or the chart's.
+pub fn follows_chart(chart: &stored::Chart, s: &stored::Series) -> bool {
+    s.kind.as_ref().is_none_or(|k| *k == chart.kind) && chart.grouping_of(s) == chart.grouping
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

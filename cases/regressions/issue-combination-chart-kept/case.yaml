@@ -1,0 +1,25 @@
+format: 1
+id: regressions/issue-combination-chart-kept
+feature: sheet.charts.design
+intent: >-
+  A combination chart is the same chart on screen, when described, in the saved file and opened again: each series
+  keeps its type, its grouping, its place among the others and its axes, and the chart keeps its own type.
+  Changing the chart's type changes the series that follow it and not one given a type of its own. Bars beside a
+  line lie across the chart. Points on axes of their own stand at their X values, and have one marker in the file;
+  the overlap of columns goes with their grouping. What cannot be one chart is refused with the next step.
+layer: gate
+dimension: fidelity
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/combination_charts.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: combination_charts
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2027-01-01"

@@ -4,14 +4,14 @@
 
 use std::fmt::Write as _;
 
-use kition_office_core::chart::LegendPos;
+use kition_office_core::chart::{ChartKind, Grouping, LegendPos};
 use kition_sheet_core::Value;
 use kition_sheet_formula::{Expr, SheetSel};
 use kition_sheet_model::chart_words;
 use kition_sheet_model::stored::{
     self, AxisKind, AxisPos, BarType, CellRef, DataPoint, ErrorBars, Fill, LabelPos, NumberData, SeriesName, Trendline,
 };
-use kition_sheet_model::{Anchor, Chart, MainAxes, Plot, Workbook};
+use kition_sheet_model::{Anchor, Chart, MainAxes, Plot, Workbook, follows_chart, overlap_grouping};
 
 use crate::dml::{color_xml, read_color, read_line};
 use crate::xml::{El, esc, esc_attr, num};
@@ -256,17 +256,43 @@ fn percent(g: Option<&El>, name: &str, written: Option<f64>) -> Option<f64> {
 pub fn read_chart(root: &El) -> Option<Chart> {
     let chart = root.child("chart")?;
     let plot = chart.child("plotArea")?;
-    let plain_lines =
-        root.child("extLst").is_some_and(|l| l.kids("ext").any(|e| e.attr("uri") == Some(PLAIN_LINES_URI) && e.child("plainLines").is_some()));
+    let note = |uri: &str, name: &str| root.child("extLst").and_then(|l| l.kids("ext").find(|e| e.attr("uri") == Some(uri))?.child(name));
+    let plain_note = note(PLAIN_LINES_URI, "plainLines");
+    let listed: Option<Vec<&str>> = plain_note.and_then(|n| n.attr("series")).map(|v| v.split_whitespace().collect());
+    let plain_lines = plain_note.is_some() && listed.is_none();
     let groups: Vec<(&El, Plot)> =
         plot.children.iter().filter_map(|g| group_kind(g).map(|k| (g, if plain_lines && k == Plot::LineMarkers { Plot::Line } else { k }))).collect();
-    let (first, first_kind) = *groups.first()?;
-    let first_axes = axis_ids(first);
+    // A series has its group's type; one of a line group, the type the kit's note says.
+    let own_kind = |s: &El, group: Plot| match &listed {
+        Some(plain) if matches!(group, Plot::Line | Plot::LineMarkers) => {
+            if s.child_val("order").is_some_and(|order| plain.contains(&order)) {
+                Plot::Line
+            } else {
+                Plot::LineMarkers
+            }
+        }
+        _ => group,
+    };
+    let first = *groups.first()?;
+    let first_kind = first.0.kids("ser").next().map_or(first.1, |s| own_kind(s, first.1));
+    let combination = groups.len() > 1 || first.0.kids("ser").any(|s| own_kind(s, first.1) != first_kind);
+    let first_axes = groups.iter().map(|(g, _)| axis_ids(g)).find(|ids| !ids.is_empty()).unwrap_or_default();
     let mut out = stored::Chart::default();
     first_kind.set(&mut out);
+    if combination {
+        // A combination's own type is the kit's note, else its first series'.
+        let note = note(CHART_KIND_URI, "chartKind");
+        if let Some(kind) = note.and_then(|n| n.attr("val")).and_then(ChartKind::parse) {
+            out.kind = kind;
+            out.grouping = Grouping::from_ooxml(note.and_then(|n| n.attr("grouping")).unwrap_or_default());
+        }
+        out.scatter_style = groups.iter().find_map(|(_, k)| k.scatter_style()).map(str::to_string);
+    }
+    let mut orders = Vec::new();
     for (g, k) in &groups {
         for s in g.kids("ser") {
             let (mut ser, inline) = read_series(s);
+            let k = own_kind(s, *k);
             // A marker is the series' own where it is not its type's.
             let default = match k {
                 Plot::Line | Plot::StackedLine | Plot::ScatterLines => "none",
@@ -275,12 +301,13 @@ pub fn read_chart(root: &El) -> Option<Chart> {
             if ser.marker.as_deref() == Some(default) {
                 ser.marker = None;
             }
-            // In a combination every series has its group's type.
-            if groups.len() > 1 {
+            // In a combination every series has a type of its own.
+            if combination {
                 let (kind, grouping) = k.kind();
                 ser.kind = Some(kind);
                 ser.grouping = Some(grouping).filter(|g| !g.is_clustered());
-                ser.secondary = axis_ids(g) != first_axes;
+                let axes = axis_ids(g);
+                ser.secondary = !axes.is_empty() && axes != first_axes;
             }
             if out.categories.is_empty()
                 && let Some(c) = inline
@@ -288,7 +315,14 @@ pub fn read_chart(root: &El) -> Option<Chart> {
                 out.categories = c;
             }
             out.series.push(ser);
+            orders.push(s.child_val("order").and_then(|v| v.trim().parse::<u32>().ok()).unwrap_or(u32::MAX));
         }
+    }
+    // The series as the chart numbers them, whichever group holds each.
+    if groups.len() > 1 {
+        let mut numbered: Vec<_> = orders.into_iter().zip(std::mem::take(&mut out.series)).collect();
+        numbered.sort_by_key(|(order, _)| *order);
+        out.series = numbered.into_iter().map(|(_, s)| s).collect();
     }
     let show_val = |e: &El| e.child("dLbls").and_then(|d| d.child_val("showVal")).is_some_and(|v| v == "1" || v == "true");
     let val_axes: Vec<&El> = plot.kids("valAx").collect();
@@ -301,7 +335,10 @@ pub fn read_chart(root: &El) -> Option<Chart> {
         (cat_ax, val_axes.first().copied())
     };
     let group = |names: &[&str]| groups.iter().map(|(g, _)| *g).find(|g| names.contains(&g.name.as_str()));
-    let bars = group(&["barChart", "bar3DChart"]);
+    // The bars whose gap and overlap the chart has (`overlap_grouping`): those on the main axes first.
+    let is_bars = |g: &&El| matches!(g.name.as_str(), "barChart" | "bar3DChart");
+    let on_main = |g: &&El| matches!(axis_ids(g), ids if ids.is_empty() || ids == first_axes);
+    let bars = groups.iter().map(|(g, _)| *g).filter(is_bars).find(on_main).or_else(|| group(&["barChart", "bar3DChart"]));
     let stacked = bars.and_then(|b| b.child_val("grouping")).is_some_and(|g| g == "stacked" || g == "percentStacked");
     let pie = group(&["pieChart", "pie3DChart", "ofPieChart", "doughnutChart"]);
     // A title taken off stays an empty one: without any, a chart of one series shows that series' name.
@@ -330,9 +367,14 @@ pub fn read_chart(root: &El) -> Option<Chart> {
         };
         let (x_side, y_side) = if bar { (AxisPos::Left, AxisPos::Bottom) } else { (AxisPos::Bottom, AxisPos::Left) };
         out.axes = vec![axis_of(x_ax, 1, x_kind, x_side, 2), axis_of(y_ax, 2, AxisKind::Value, y_side, 1)];
-        // The secondary value axis (on the right, 4): the value axis of the secondary series' group.
-        if !xy && out.series.iter().any(|s| s.secondary) {
-            let secondary = val_axes.iter().copied().find(|a| y_ax.is_none_or(|y| !std::ptr::eq(*a, y)));
+        // The secondary value axis (on the right, 4): the value axis of the secondary series' group,
+        // which names it after its category or X axis.
+        if out.series.iter().any(|s| s.secondary) {
+            let secondary = groups
+                .iter()
+                .map(|(g, _)| axis_ids(g))
+                .find(|ids| !ids.is_empty() && *ids != first_axes)
+                .and_then(|ids| ids.iter().rev().find_map(|id| val_axes.iter().copied().find(|a| a.child_val("axId") == Some(id))));
             let made = kition_sheet_model::new_secondary_axis();
             out.axes.push(stored::Axis { crosses: made.crosses, ..axis_of(secondary, made.id, made.kind, made.position, made.cross_axis) });
         }
@@ -352,19 +394,40 @@ pub fn read_chart(root: &El) -> Option<Chart> {
     Some(Chart { id: 0, anchor: Anchor::default(), chart: out })
 }
 
-/// The kit's own note that its line groups are plain lines (`line`, not `lineMarkers`). A line group
-/// says `<c:marker val="1"/>` and a plain line's series say `<c:symbol val="none"/>`, so a plain line
-/// group whose every series has a marker of its own reads, by that convention, as a line with
-/// markers; the note is written only then. Files without it are read by the convention.
+/// The kit's own note of its plain lines (`line`, not `lineMarkers`). A line group says
+/// `<c:marker val="1"/>` and a plain line's series say `<c:symbol val="none"/>`: by that convention a
+/// group reads as plain lines when a series of it says so, else as lines with markers. Where a series
+/// is not what its group reads as, the note is written: `series` lists the plain lines by number and
+/// the others have markers; without `series` they are all plain. Files without it are read by the
+/// convention.
 const PLAIN_LINES_URI: &str = "https://kition.ai/sheet/chart-plain-lines";
-const PLAIN_LINES_EXT: &str =
-    "<c:ext uri=\"https://kition.ai/sheet/chart-plain-lines\"><k:plainLines xmlns:k=\"https://kition.ai/sheet\" val=\"1\"/></c:ext>";
 
-/// Whether the convention reads a written group as a line with markers though it is a plain line.
-fn reads_as_markers(g: G, series: &[(usize, &stored::Series)]) -> bool {
-    g == (G::Line { stacked: false, markers: false })
-        && !series.is_empty()
-        && series.iter().all(|(_, s)| s.marker.as_deref().is_some_and(|m| m != "none" && MARKERS.contains(&m)))
+/// The kit's own note of a combination's type (`val`, `grouping`), the one the series without a type
+/// of their own follow. Written only where it is not the first series' in the file, which a file
+/// without the note is read by.
+const CHART_KIND_URI: &str = "https://kition.ai/sheet/chart-kind";
+
+/// The note of the plain lines of `groups` ([`PLAIN_LINES_URI`]), where a series needs it.
+/// A chart of lines with markers alone, one of them without, reads as the convention says.
+fn plain_lines_note(groups: &[Group<'_>], combination: bool) -> Option<String> {
+    let mut plain = Vec::new();
+    let (mut marked, mut misread) = (false, false);
+    for group in groups {
+        let lines = group.series.iter().filter_map(|(i, s, g)| match g {
+            G::Line { stacked: false, markers } => Some((i, s.marker.as_deref().filter(|m| MARKERS.contains(m)), *markers)),
+            _ => None,
+        });
+        let reads_plain = lines.clone().any(|(_, marker, markers)| marker.map_or(!markers, |m| m == "none"));
+        for (i, _, markers) in lines {
+            marked |= markers;
+            misread |= markers == reads_plain && (combination || !markers);
+            if !markers {
+                plain.push(i.to_string());
+            }
+        }
+    }
+    let series = if marked { format!(" series=\"{}\"", plain.join(" ")) } else { String::new() };
+    misread.then(|| format!("<c:ext uri=\"{PLAIN_LINES_URI}\"><k:plainLines xmlns:k=\"https://kition.ai/sheet\" val=\"1\"{series}/></c:ext>"))
 }
 
 /// Marker symbols (DrawingML `ST_MarkerStyle`).
@@ -432,6 +495,71 @@ fn group_for(k: Plot) -> G {
         // Combo charts start from clustered columns; chartex kinds have their own part.
         _ => G::Bar { bar: false, grouping: "clustered" },
     }
+}
+
+/// A chart group of the file (`c:barChart`, `c:lineChart`…): the series of one type on one pair of
+/// axes, each with its number in the chart and the type it is written as.
+struct Group<'a> {
+    secondary: bool,
+    plot: Plot,
+    series: Vec<(usize, &'a stored::Series, G)>,
+}
+
+impl Group<'_> {
+    fn g(&self) -> G {
+        match group_for(self.plot) {
+            // A stock chart has 3 or 4 series (high-low-close, open-high-low-close).
+            G::Stock if !(3..=4).contains(&self.series.len()) => G::Line { stacked: false, markers: false },
+            g => g,
+        }
+    }
+}
+
+/// The chart's groups, those of the main axes first: one, or a combination's, by type and axes. On
+/// each pair of axes areas come first, then columns or bars, then lines and points, as they lie over
+/// one another. Lines with and without markers are one group, as a file has them.
+fn chart_groups(ch: &stored::Chart) -> Vec<Group<'_>> {
+    let plot = Plot::of(ch);
+    if plot != Plot::Combo {
+        let mut whole = Group { secondary: false, plot, series: vec![] };
+        whole.series = ch.series.iter().enumerate().map(|(i, s)| (i, s, group_for(plot))).collect();
+        let g = whole.g();
+        whole.series.iter_mut().for_each(|s| s.2 = g);
+        return vec![whole];
+    }
+    let plain = |p: Plot| if p == Plot::LineMarkers { Plot::Line } else { p };
+    // Without a series on the main axes, the others have them.
+    let main = ch.series.iter().any(|s| !s.secondary);
+    let mut groups: Vec<Group<'_>> = Vec::new();
+    for (i, s) in ch.series.iter().enumerate() {
+        let (secondary, plot) = (s.secondary && main, Plot::of_series(ch, s));
+        let own = (i, s, group_for(plot));
+        match groups.iter_mut().find(|g| g.secondary == secondary && plain(g.plot) == plain(plot)) {
+            Some(group) => {
+                if plot == Plot::Line {
+                    group.plot = plot;
+                }
+                group.series.push(own);
+            }
+            None => groups.push(Group { secondary, plot, series: vec![own] }),
+        }
+    }
+    groups.sort_by_key(|group| {
+        let layer = match group_for(group.plot) {
+            G::Area { .. } => 0,
+            G::Bar { .. } => 1,
+            G::Line { .. } => 2,
+            _ => 3,
+        };
+        (group.secondary, layer)
+    });
+    for group in &mut groups {
+        let g = group.g();
+        if group.plot == Plot::Stock {
+            group.series.iter_mut().for_each(|s| s.2 = g);
+        }
+    }
+    groups
 }
 
 const MAX_CACHE: u64 = 100_000;
@@ -594,49 +722,45 @@ fn series_xml(s: &stored::Series, idx: usize, g: G, ch: &Chart, wb: &Workbook, s
         SeriesName::Text(_) => {}
     }
     let color = solid_xml(s.fill.as_ref());
+    let points = g == (G::Scatter { lines: false });
     let line_like = matches!(g, G::Line { .. } | G::Radar | G::Scatter { lines: true });
     let width = s.stroke.width.filter(|w| w.is_finite() && *w >= 0.0).map(|w| (w.min(1584.0) * 12_700.0).round() as i64);
     match (&color, line_like) {
+        _ if points => x.push_str("<c:spPr><a:ln w=\"19050\"><a:noFill/></a:ln></c:spPr>"),
         (Some(c), true) => {
             let _ = write!(x, "<c:spPr><a:ln w=\"{}\" cap=\"rnd\"><a:solidFill>{c}</a:solidFill><a:round/></a:ln></c:spPr>", width.unwrap_or(28575));
         }
         (None, true) if width.is_some() => {
             let _ = write!(x, "<c:spPr><a:ln w=\"{}\" cap=\"rnd\"><a:round/></a:ln></c:spPr>", width.unwrap_or(28575));
         }
-        (Some(c), false) if g == (G::Scatter { lines: false }) => {
-            let _ = write!(
-                x,
-                "<c:spPr><a:ln w=\"19050\"><a:noFill/></a:ln></c:spPr><c:marker><c:symbol val=\"circle\"/><c:size val=\"5\"/><c:spPr><a:solidFill>{c}</a:solidFill></c:spPr></c:marker>"
-            );
-        }
         (Some(c), false) => {
             let outline = width.map(|w| format!("<a:ln w=\"{w}\"/>")).unwrap_or_default();
             let _ = write!(x, "<c:spPr><a:solidFill>{c}</a:solidFill>{outline}</c:spPr>");
         }
-        (None, false) if width.is_some() && !matches!(g, G::Scatter { lines: false } | G::Stock) => {
+        (None, false) if width.is_some() && g != G::Stock => {
             let _ = write!(x, "<c:spPr><a:ln w=\"{}\"/></c:spPr>", width.unwrap_or(0));
         }
-        (None, _) if g == (G::Scatter { lines: false }) || g == G::Stock => x.push_str("<c:spPr><a:ln w=\"19050\"><a:noFill/></a:ln></c:spPr>"),
+        (None, _) if g == G::Stock => x.push_str("<c:spPr><a:ln w=\"19050\"><a:noFill/></a:ln></c:spPr>"),
         _ => {}
     }
     let marked = matches!(g, G::Line { .. } | G::Scatter { .. } | G::Radar);
-    match g {
-        _ if marked && s.marker.as_deref().is_some_and(|m| MARKERS.contains(&m)) => {
-            let m = s.marker.as_deref().unwrap_or("auto");
+    // The marker the series says; points alone hold their colour in theirs.
+    let own = s.marker.as_deref().filter(|m| marked && MARKERS.contains(m));
+    match (g, own.or((points && color.is_some()).then_some("circle"))) {
+        (_, Some(m)) => {
             let _ = write!(x, "<c:marker><c:symbol val=\"{m}\"/>");
             if m != "none" {
                 x.push_str("<c:size val=\"5\"/>");
-                if let Some(c) = &color {
-                    let _ = write!(x, "<c:spPr><a:solidFill>{c}</a:solidFill></c:spPr>");
-                }
+            }
+            if let Some(c) = color.as_ref().filter(|_| m != "none" || points) {
+                let _ = write!(x, "<c:spPr><a:solidFill>{c}</a:solidFill></c:spPr>");
             }
             x.push_str("</c:marker>");
         }
-        G::Bar { .. } => x.push_str("<c:invertIfNegative val=\"0\"/>"),
-        G::Line { markers: false, .. } | G::Scatter { lines: true } | G::Stock => x.push_str("<c:marker><c:symbol val=\"none\"/></c:marker>"),
+        (G::Bar { .. } | G::Bubble, _) => x.push_str("<c:invertIfNegative val=\"0\"/>"),
+        (G::Line { markers: false, .. } | G::Scatter { lines: true } | G::Stock, _) => x.push_str("<c:marker><c:symbol val=\"none\"/></c:marker>"),
         // Stated, so a series without markers beside it does not make it a line chart's.
-        G::Line { markers: true, .. } => x.push_str("<c:marker><c:symbol val=\"auto\"/></c:marker>"),
-        G::Bubble => x.push_str("<c:invertIfNegative val=\"0\"/>"),
+        (G::Line { markers: true, .. }, _) => x.push_str("<c:marker><c:symbol val=\"auto\"/></c:marker>"),
         _ => {}
     }
     // Points with their own colour.
@@ -717,15 +841,19 @@ fn pct(v: f64) -> i64 {
     (v * 100.0).round() as i64
 }
 
-fn group_xml(g: G, series: &[(usize, &stored::Series)], ch: &Chart, axes: (u32, u32), wb: &Workbook, si: usize) -> String {
-    let sers: String = series.iter().map(|(i, s)| series_xml(s, *i, g, ch, wb, si)).collect();
+fn group_xml(group: &Group<'_>, ch: &Chart, wb: &Workbook, si: usize) -> String {
+    let g = group.g();
+    let axes = if group.secondary { (3, 4) } else { (1, 2) };
+    let sers: String = group.series.iter().map(|(i, s, own)| series_xml(s, *i, *own, ch, wb, si)).collect();
     let position = ch.labels.position.map(LabelPos::ooxml);
     let dl = dlbls(ch.labels.value, position.filter(|p| ch.labels.value && positions_for(g).contains(p)), ch.labels.format.number_format.as_deref());
     let ax = format!("<c:axId val=\"{}\"/><c:axId val=\"{}\"/>", axes.0, axes.1);
     let first_slice = if (0.0..=360.0).contains(&ch.first_slice_angle) { ch.first_slice_angle.round() as i64 } else { 0 };
     match g {
         G::Bar { bar, grouping } => {
-            let overlap = match ch.overlap.filter(|v| v.is_finite()) {
+            // The chart's overlap is for one grouping; columns of another beside them have their own.
+            let given = ch.overlap.filter(|v| v.is_finite() && overlap_grouping(ch) == Some(Grouping::from_ooxml(grouping)));
+            let overlap = match given {
                 Some(v) => format!("<c:overlap val=\"{}\"/>", pct(v).clamp(-100, 100)),
                 None if grouping == "clustered" => String::new(),
                 None => "<c:overlap val=\"100\"/>".into(),
@@ -848,66 +976,34 @@ pub fn write_chart(wb: &Workbook, si: usize, ch: &Chart) -> String {
         None => s.push_str("<c:autoTitleDeleted val=\"0\"/>"),
     }
     s.push_str("<c:plotArea><c:layout/>");
-    let all: Vec<(usize, &stored::Series)> = ch.series.iter().enumerate().collect();
-    let primary_g;
-    let mut secondary: Option<G> = None;
-    // Whether a plain line group is written that the file's convention reads as a line with markers.
-    let mut plain_marked = false;
-    let mut mark = |g: G, series: &[(usize, &stored::Series)]| plain_marked |= reads_as_markers(g, series);
-    let plot = Plot::of(ch);
-    if plot == Plot::Combo {
-        // Each series' own type, else the chart's.
-        let kind = |x: &stored::Series| Plot::of_series(ch, x);
-        let is_line = |k: Plot| matches!(group_for(k), G::Line { .. } | G::Area { .. } | G::Radar | G::Scatter { .. });
-        let bars: Vec<(usize, &stored::Series)> = all.iter().filter(|(_, x)| !x.secondary && !is_line(kind(x))).copied().collect();
-        let lines: Vec<(usize, &stored::Series)> = all.iter().filter(|(_, x)| !x.secondary && is_line(kind(x))).copied().collect();
-        let sec: Vec<(usize, &stored::Series)> = all.iter().filter(|(_, x)| x.secondary).copied().collect();
-        primary_g = G::Bar { bar: false, grouping: "clustered" };
-        if !bars.is_empty() || (lines.is_empty() && sec.is_empty()) {
-            s.push_str(&group_xml(primary_g, &bars, ch, (1, 2), wb, si));
+    let groups = chart_groups(ch);
+    for group in &groups {
+        s.push_str(&group_xml(group, ch, wb, si));
+    }
+    let plain_lines = plain_lines_note(&groups, Plot::of(ch) == Plot::Combo);
+    // The type the series without one of their own follow, where the first series has another.
+    let first = groups.first().and_then(|group| group.series.first()).map(|(_, s, _)| Plot::of_series(ch, s).kind());
+    let followed = ch.series.iter().find(|s| follows_chart(ch, s)).map(|s| Plot::of_series(ch, s).kind());
+    let chart_kind = followed.filter(|kind| first.as_ref() != Some(kind));
+    // Each pair of axes its groups are drawn on (a pie or doughnut has none): bars lie across, and
+    // points alone have an X axis of values.
+    for secondary in [false, true] {
+        let on: Vec<Plot> = groups.iter().map(|g| (g.secondary, g.plot)).filter(|(s, p)| *s == secondary && !p.is_pie()).map(|(_, p)| p).collect();
+        if on.is_empty() {
+            continue;
         }
-        if !lines.is_empty() {
-            mark(G::Line { stacked: false, markers: false }, &lines);
-            s.push_str(&group_xml(G::Line { stacked: false, markers: false }, &lines, ch, (1, 2), wb, si));
-        }
-        if !sec.is_empty() {
-            let g = match sec.first().map(|(_, x)| group_for(kind(x))) {
-                Some(b @ G::Bar { .. }) => b,
-                _ => G::Line { stacked: false, markers: false },
-            };
-            mark(g, &sec);
-            s.push_str(&group_xml(g, &sec, ch, (3, 4), wb, si));
-            secondary = Some(g);
-        }
-    } else {
-        primary_g = match group_for(plot) {
-            // A stock chart has 3 or 4 series (high-low-close, open-high-low-close).
-            G::Stock if !(3..=4).contains(&ch.series.len()) => G::Line { stacked: false, markers: false },
-            g => g,
+        let categories = !on.iter().all(|p| p.is_xy());
+        let bars = on.iter().any(|p| p.is_bar());
+        let (x_pos, y_pos) = match (bars, secondary) {
+            (false, false) => ("b", "l"),
+            (false, true) => ("b", "r"),
+            (true, false) => ("l", "b"),
+            (true, true) => ("l", "t"),
         };
-        mark(primary_g, &all);
-        s.push_str(&group_xml(primary_g, &all, ch, (1, 2), wb, si));
-    }
-    let x_axis = |cat: bool, pos: &'static str| Ax { cat, id: 1, cross: 2, pos, delete: false, crosses_max: false, axis: ch.category_axis() };
-    let y_axis = |pos: &'static str| Ax { cat: false, id: 2, cross: 1, pos, delete: false, crosses_max: false, axis: ch.value_axis() };
-    match primary_g {
-        G::Pie | G::Doughnut => {}
-        G::Scatter { .. } | G::Bubble => {
-            s.push_str(&axis_xml(&x_axis(false, "b")));
-            s.push_str(&axis_xml(&y_axis("l")));
-        }
-        G::Bar { bar: true, .. } => {
-            s.push_str(&axis_xml(&x_axis(true, "l")));
-            s.push_str(&axis_xml(&y_axis("b")));
-        }
-        _ => {
-            s.push_str(&axis_xml(&x_axis(true, "b")));
-            s.push_str(&axis_xml(&y_axis("l")));
-        }
-    }
-    if secondary.is_some() {
-        s.push_str(&axis_xml(&Ax { cat: true, id: 3, cross: 4, pos: "b", delete: true, crosses_max: false, axis: None }));
-        s.push_str(&axis_xml(&Ax { cat: false, id: 4, cross: 3, pos: "r", delete: false, crosses_max: true, axis: ch.secondary_axis() }));
+        let (x, y) = if secondary { (3, 4) } else { (1, 2) };
+        let (x_axis, y_axis) = if secondary { (None, ch.secondary_axis()) } else { (ch.category_axis(), ch.value_axis()) };
+        s.push_str(&axis_xml(&Ax { cat: categories, id: x, cross: y, pos: x_pos, delete: secondary, crosses_max: false, axis: x_axis }));
+        s.push_str(&axis_xml(&Ax { cat: false, id: y, cross: x, pos: y_pos, delete: false, crosses_max: secondary, axis: y_axis }));
     }
     s.push_str("</c:plotArea>");
     if let Some(p) = ch.legend {
@@ -922,7 +1018,7 @@ pub fn write_chart(wb: &Workbook, si: usize, ch: &Chart) -> String {
             crate::dml::rpr_xml("a:defRPr", &ch.text.props)
         );
     }
-    if ch.source.is_some() || plain_marked {
+    if ch.source.is_some() || plain_lines.is_some() || chart_kind.is_some() {
         s.push_str("<c:extLst>");
         if let Some(source) = &ch.source {
             let _ = write!(
@@ -932,8 +1028,17 @@ pub fn write_chart(wb: &Workbook, si: usize, ch: &Chart) -> String {
                 u8::from(ch.by_rows)
             );
         }
-        if plain_marked {
-            s.push_str(PLAIN_LINES_EXT);
+        if let Some(note) = &plain_lines {
+            s.push_str(note);
+        }
+        if let Some((kind, grouping)) = chart_kind
+            && let Ok(serde_json::Value::String(kind)) = serde_json::to_value(kind)
+        {
+            let _ = write!(
+                s,
+                "<c:ext uri=\"{CHART_KIND_URI}\"><k:chartKind xmlns:k=\"https://kition.ai/sheet\" val=\"{kind}\" grouping=\"{}\"/></c:ext>",
+                grouping.name()
+            );
         }
         s.push_str("</c:extLst>");
     }

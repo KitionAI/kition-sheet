@@ -121,6 +121,13 @@
   or one of the results that a formula lays out over several cells. The message names the merged cells and that cell.
 - SEARCH and SEARCHB return positions in the original text when lowercasing expands a letter such as İ.
   A question mark in a search or criterion still matches exactly one character (#49).
+- A combination chart is the same chart on screen, when it is read, in a saved `.xlsx` and opened again: every series keeps
+  its type, its grouping, its order and its axes, and the chart its own type. Scatter series on axes of their own stand at
+  their X values; one with a colour and a marker has one marker in the file; stacked columns do not take the overlap that
+  clustered ones had.
+- `drawing.chart {kind}` changes the series that follow the chart; a series given a kind of its own keeps it. When every
+  series has one, the call says so and changes nothing. Bars lie across the chart, so a line beside them goes on the
+  secondary axis, and a combination that cannot be one chart is refused with what to change.
 
 ## 0.2.2026123020
 

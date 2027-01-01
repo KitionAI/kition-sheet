@@ -256,13 +256,13 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `drawing.chart` (writes): Changes the charts in `ids` as drawing.describe writes them: kind and grouping, title, legend, data labels (labels), text (size, colour, font, weight), axes by id (1 the category axis, 2 the value axis, 4 the secondary value axis once a series is secondary; bounds, unit, number format, title, gridlines), series colours and point colours, and each series' format (seriesFormat).
   - `axes` object[], the axes changed, each by the id drawing.describe gives (1 the category or X axis, 2 the value axis): {id, min?, max?, major?, numberFormat?, hidden?, title?: text|null, majorGridlines?: {} (shown) or null (hidden)}; a category axis has no bounds
   - `categories` json, read by the command beside its listed parameters
-  - `grouping` string, one of `clustered` | `stacked` | `percentStacked`, how a column, bar, line or area chart's series stand
+  - `grouping` string, one of `clustered` | `stacked` | `percentStacked`, how a column, bar, line or area chart's series stand; a series with a kind of its own keeps its grouping
   - `ids` array, required
-  - `kind` string, a chart kind such as column, bar, line, pie
+  - `kind` string, the chart's kind, such as column, bar, line or pie. The series of the chart's own kind and grouping follow it; one seriesFormat gave another keeps it. When every series has a kind of its own, none would follow, and the call is refused: change them with seriesFormat
   - `labels` object, the data labels: {value?: bool (show the values), position?: center|insideBase|insideEnd|outsideEnd|bestFit|left|right|top|bottom (null: the type's), numberFormat?: a format code (null: the values')}
   - `legend` string or null
   - `series` object[], [{name, values, color?, points?, lineWidth?, marker?, smooth?, trendline?, errorBars?, secondary? (true: drawn against axis 4), kind?, grouping?}] (names, values and categories are the cells', as drawing.describe reads them; a scatter chart's X values are its categories); true: drawn against axis 4; names, values and categories are the cells', as drawing.describe reads them; a scatter chart's X values are its categories
-  - `seriesFormat` json[], per series, by index from 0: {index, kind?: column|bar|line|lineMarkers|area|scatter and grouping?: clustered|stacked|percentStacked (a series of another type than the chart's makes it a combination; null: the chart's), secondary?: bool (the second value axis), color?: a colour object such as {rgb: "#RRGGBB"} (null: automatic), lineWidth?: points, marker?: none|circle|square|diamond|triangle|x|star|dash|dot|plus, smooth?: bool, trendline?: {kind: linear|exponential|logarithmic|polynomial|power|movingAverage, order?, period?, forward?, backward?}|null, errorBars?: {kind: fixedValue|percentage|standardDeviation|standardError, value?}|null}
+  - `seriesFormat` json[], per series, by index from 0: {index, kind?: column|bar|line|lineMarkers|area|scatter and grouping?: clustered|stacked|percentStacked (a series of another type than the chart's makes it a combination and keeps its type when the chart's changes; null: the chart's), secondary?: bool (the second value axis; beside bar series, which lie across the chart, a series of another type has to be on it), color?: a colour object such as {rgb: "#RRGGBB"} (null: automatic), lineWidth?: points, marker?: none|circle|square|diamond|triangle|x|star|dash|dot|plus, smooth?: bool, trendline?: {kind: linear|exponential|logarithmic|polynomial|power|movingAverage, order?, period?, forward?, backward?}|null, errorBars?: {kind: fixedValue|percentage|standardDeviation|standardError, value?}|null}
   - `text` json, office.Chart.TextMarks {fontSize?: pt, color?, fontFamily?, bold?} | null (all of its text; the members given change, the others stay); all of its text; the members given change, the others stay
   - `title` string or null
 - `spelling.addToDictionary` (reads): Adds a word to the dictionary so spelling no longer reports it.
@@ -602,7 +602,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `kind` string, required, one of `bubble` | `histogram` | `waterfall` | `funnel` | `treemap` | `sunburst` | `boxWhisker` | `stock`, not `column`, `bar`, `line`, `area`, `pie`, `doughnut`, `scatter`, `radar`: use drawing.insert {kind: "chart", range, chart: {kind, grouping, title}, frame}; not `combo`: use drawing.insert {kind: "chart", range, chart: {kind: "column"}}, then drawing.chart {ids, seriesFormat: [{index, kind, secondary}]}
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection
   - `secondary` integer[], kind: combo: the series (by index from 0) drawn against a second value axis
-  - `seriesKinds` string[], kind: combo: each series' kind in order (column, stackedColumn, bar, line, lineMarkers, area, scatter); series not listed: the first column, the others line
+  - `seriesKinds` string[], kind: combo: each series' kind in order (column, bar, line, lineMarkers, area, scatter); series not listed: the first column, the others line
   - `subtype` string, one of `clustered` | `stacked` | `stacked100` | `markers`
   - `title` string
   - `totals` integer[], type: waterfall: the points (by index from 0) set as totals, drawn from the axis with their own value, such as [0, 8] for an opening and a closing balance
@@ -618,7 +618,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `dy` number, points from the top edge of its cell
   - `gridlines` boolean, true shows the value axis's major gridlines, false hides them
   - `height` number, the chart's height in points, 20 to 10000
-  - `kind` string, a chart kind such as column, bar, line, pie, or one drawing.describe reads (stackedColumn)
+  - `kind` string, a chart kind such as column, bar, line, pie, or one drawing.describe reads (lineMarkers)
   - `legend` string, one of `none` | `bottom` | `top` | `left` | `right`
   - `style` integer, a chart style number, clamped to 1 through 16; the answer's `style` is the one stored
   - `title` string
@@ -916,7 +916,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 - `chart.changeType` (writes): Changes a chart's type (column, line, pie…) and subtype, keeping its data.
   - `chart` integer or string, a chart id from file.inspect; default: the selected chart
-  - `kind` string, a chart kind such as column, bar, line, pie, or one drawing.describe reads (stackedColumn)
+  - `kind` string, a chart kind such as column, bar, line, pie, or one drawing.describe reads (lineMarkers)
   - `subtype` string
 
 ### Chart Design > Location

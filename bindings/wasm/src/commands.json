@@ -893,7 +893,7 @@
     "type": "string"
    },
    "kind": {
-    "description": "a chart kind such as column, bar, line, pie, or one drawing.describe reads (stackedColumn)",
+    "description": "a chart kind such as column, bar, line, pie, or one drawing.describe reads (lineMarkers)",
     "type": "string"
    }
   }
@@ -991,7 +991,7 @@
     "type": "string"
    },
    "kind": {
-    "description": "a chart kind such as column, bar, line, pie, or one drawing.describe reads (stackedColumn)",
+    "description": "a chart kind such as column, bar, line, pie, or one drawing.describe reads (lineMarkers)",
     "type": "string"
    },
    "xTitle": {
@@ -1719,10 +1719,10 @@
     "items": {
      "type": "json"
     },
-    "description": "per series, by index from 0: {index, kind?: column|bar|line|lineMarkers|area|scatter and grouping?: clustered|stacked|percentStacked (a series of another type than the chart's makes it a combination; null: the chart's), secondary?: bool (the second value axis), color?: a colour object such as {rgb: \"#RRGGBB\"} (null: automatic), lineWidth?: points, marker?: none|circle|square|diamond|triangle|x|star|dash|dot|plus, smooth?: bool, trendline?: {kind: linear|exponential|logarithmic|polynomial|power|movingAverage, order?, period?, forward?, backward?}|null, errorBars?: {kind: fixedValue|percentage|standardDeviation|standardError, value?}|null}"
+    "description": "per series, by index from 0: {index, kind?: column|bar|line|lineMarkers|area|scatter and grouping?: clustered|stacked|percentStacked (a series of another type than the chart's makes it a combination and keeps its type when the chart's changes; null: the chart's), secondary?: bool (the second value axis; beside bar series, which lie across the chart, a series of another type has to be on it), color?: a colour object such as {rgb: \"#RRGGBB\"} (null: automatic), lineWidth?: points, marker?: none|circle|square|diamond|triangle|x|star|dash|dot|plus, smooth?: bool, trendline?: {kind: linear|exponential|logarithmic|polynomial|power|movingAverage, order?, period?, forward?, backward?}|null, errorBars?: {kind: fixedValue|percentage|standardDeviation|standardError, value?}|null}"
    },
    "kind": {
-    "description": "a chart kind such as column, bar, line, pie",
+    "description": "the chart's kind, such as column, bar, line or pie. The series of the chart's own kind and grouping follow it; one seriesFormat gave another keeps it. When every series has a kind of its own, none would follow, and the call is refused: change them with seriesFormat",
     "type": "string"
    },
    "legend": {
@@ -1754,7 +1754,7 @@
    "grouping": {
     "type": "string",
     "enum": ["clustered", "stacked", "percentStacked"],
-    "description": "how a column, bar, line or area chart's series stand"
+    "description": "how a column, bar, line or area chart's series stand; a series with a kind of its own keeps its grouping"
    },
    "labels": {
     "type": "object",
@@ -3865,7 +3865,7 @@
     "items": {
      "type": "string"
     },
-    "description": "kind: combo: each series' kind in order (column, stackedColumn, bar, line, lineMarkers, area, scatter); series not listed: the first column, the others line"
+    "description": "kind: combo: each series' kind in order (column, bar, line, lineMarkers, area, scatter); series not listed: the first column, the others line"
    },
    "secondary": {
     "type": "array",

@@ -102,7 +102,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Insert Chart",
             ["Insert", "Charts"],
             None,
-            "{range?, kind?: column|bar|line|pie|doughnut|area|scatter|bubble|radar|combo|histogram|waterfall|funnel|treemap|sunburst|boxWhisker|stock (or a kind drawing.describe reads, such as stackedColumn), subtype?: clustered|stacked|stacked100|markers, title?, at?: \"H2\", width?, height?, seriesKinds?: [column|line|area…], secondary?: [series index], totals?: [point index]}",
+            "{range?, kind?: column|bar|line|pie|doughnut|area|scatter|bubble|radar|combo|histogram|waterfall|funnel|treemap|sunburst|boxWhisker|stock (or a kind drawing.describe reads, lineMarkers), subtype?: clustered|stacked|stacked100|markers, title?, at?: \"H2\", width?, height?, seriesKinds?: [column|line|area…], secondary?: [series index], totals?: [point index]}",
             has_doc,
             insert_chart
         ),
@@ -1071,9 +1071,9 @@ fn table_convert(s: &mut Session, p: &Json) -> Result<Json> {
 // ---------------------------------------------------------------- charts
 
 /// The chart kinds `chart.insert`, `chart.set` and `chart.changeType` take.
-pub const CHART_KINDS: &str = "column, bar, line, pie, doughnut, area, scatter, bubble, radar, combo, histogram, waterfall, funnel, treemap, sunburst, boxWhisker, stock, or a kind drawing.describe reads (stackedColumn, percentBar, lineMarkers, ...)";
+pub const CHART_KINDS: &str = "column, bar, line, pie, doughnut, area, scatter, bubble, radar, combo, histogram, waterfall, funnel, treemap, sunburst, boxWhisker, stock, or a kind drawing.describe reads (lineMarkers)";
 
-/// The plot of chart kind `t` with `subtype` `sub`; a kind `drawing.describe` reads (`stackedColumn`)
+/// The plot of chart kind `t` with `subtype` `sub`; a kind `drawing.describe` reads (`lineMarkers`)
 /// names its plot alone. `None`: no such kind.
 /// The subtypes chart kind `t` takes (any kind takes none, `""`).
 fn chart_subtypes(t: &str) -> &'static [&'static str] {
@@ -1161,26 +1161,27 @@ const CHART_KIND_WORDS: [&str; 17] = [
 /// columns, the others lines, where they have none); another type is the chart's and its series'
 /// (none keeps a type of its own or the secondary axis). A scatter or bubble chart's series take
 /// their categories as their X values, another type's their X values as categories.
-pub fn retype(c: &mut stored::Chart, plot: Plot) {
+pub(crate) fn retype(c: &mut stored::Chart, plot: Plot) -> std::result::Result<(), chart_spec::Clash> {
+    let before = c.clone();
+    plot.set(c);
     if plot == Plot::Combo {
-        c.kind = kition_office_core::chart::ChartKind::Column;
-        c.grouping = Grouping::Clustered;
-        c.scatter_style = None;
         for (i, s) in c.series.iter_mut().enumerate() {
             if s.kind.is_none() {
                 s.kind = Some(if i == 0 { kition_office_core::chart::ChartKind::Column } else { kition_office_core::chart::ChartKind::Line });
             }
         }
+        chart_spec::settle_types(c, &before)?;
     } else {
-        plot.set(c);
         for s in &mut c.series {
             s.kind = None;
             s.grouping = None;
             s.secondary = false;
         }
+        if overlap_grouping(c) != overlap_grouping(&before) {
+            c.overlap = None;
+        }
     }
-    let kind = c.kind.clone();
-    let xy = Plot::of_kind(&kind, c.grouping, None).is_xy();
+    let xy = plot.is_xy();
     for s in &mut c.series {
         if xy && s.x_values.is_none() {
             s.x_values = s.categories.take().map(stored::NumberData::Ref);
@@ -1192,6 +1193,7 @@ pub fn retype(c: &mut stored::Chart, plot: Plot) {
             s.x_values = None;
         }
     }
+    Ok(())
 }
 
 /// Builds series from a block (or blocks side by side, sharing their rows: `A1:A5,C1:D5`):
@@ -1281,9 +1283,9 @@ fn chart_areas(s: &Session, p: &Json) -> Result<Vec<RangeRef>> {
 
 /// Series kinds a combination chart takes (`seriesKinds`), as `drawing.chart` names them.
 fn combo_series_kind(name: &str) -> Result<kition_office_core::chart::ChartKind> {
-    kition_office_core::chart::ChartKind::parse(name).filter(|k| !k.is_pie() && *k != kition_office_core::chart::ChartKind::Radar).ok_or_else(|| {
-        bad("chart.insert", format!("a combination's series are column, stackedColumn, bar, line, lineMarkers, area or scatter, not `{name}`"))
-    })
+    kition_office_core::chart::ChartKind::parse(name)
+        .filter(|k| !k.is_pie() && *k != kition_office_core::chart::ChartKind::Radar)
+        .ok_or_else(|| bad("chart.insert", format!("a combination's series are column, bar, line, lineMarkers, area or scatter, not `{name}`")))
 }
 
 fn insert_chart(s: &mut Session, p: &Json) -> Result<Json> {
@@ -1378,6 +1380,7 @@ fn insert_chart(s: &mut Session, p: &Json) -> Result<Json> {
     };
     if kind == Plot::Combo {
         stored_chart.kind = chart_type;
+        chart_spec::check_axes(&stored_chart).map_err(|clash| bad("chart.insert", clash.says("chart.insert")))?;
     } else {
         kind.set(&mut stored_chart);
     }
@@ -1484,7 +1487,7 @@ fn chart_set(s: &mut Session, p: &Json) -> Result<Json> {
         c.anchor = anchor;
         if let Some(t) = kind {
             let unknown = || bad(C, format!("unknown chart kind `{t}`: `kind` is one of {CHART_KINDS}"));
-            retype(c, chart_kind(t, chart_subtype(C, t, p)?).ok_or_else(unknown)?);
+            retype(c, chart_kind(t, chart_subtype(C, t, p)?).ok_or_else(unknown)?).map_err(|clash| bad(C, clash.says(C)))?;
         }
         if let Some(totals) = totals_param(C, p, Plot::of(c))?
             && let Some(first) = c.series.first_mut()

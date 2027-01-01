@@ -6,11 +6,11 @@
 //! are edited, or the chart given other ranges (Select Data).
 
 use kition_office_core::Xfrm;
-use kition_office_core::chart::{ChartKind as Kind, ChartSpec, Grouping};
+use kition_office_core::chart::{ChartKind as Kind, ChartSpec, Grouping, SeriesSpec};
 use kition_office_core::model::{self as dm, DrawingObject};
 use kition_office_core::ops::DrawingError;
 use kition_sheet_chart::WorkbookCells;
-use kition_sheet_model::{Chart, MainAxes, Plot, Sheet, Workbook};
+use kition_sheet_model::{Chart, MainAxes, Plot, Sheet, Workbook, follows_chart, overlap_grouping};
 use kition_sheet_model::{chart_words, stored};
 use serde_json::json;
 
@@ -79,10 +79,12 @@ pub fn spec_of(wb: &Workbook, si: usize, c: &Chart) -> ChartSpec {
             s.error_bars = None;
         }
     }
-    // A series is described with a type of its own only where it differs from the chart's.
-    for s in &mut spec.series {
-        if s.kind.as_ref() == Some(&spec.kind) {
+    // A series is described with a type of its own only where it differs from the chart's, which the
+    // others follow.
+    for (s, stored) in spec.series.iter_mut().zip(&c.series) {
+        if follows_chart(c, stored) {
             s.kind = None;
+            s.grouping = None;
         }
     }
     spec
@@ -155,6 +157,13 @@ pub fn write_back(sheet: &Sheet, c: &mut Chart, before: &DrawingObject, after: &
         return Err(DrawingError::unsupported("chart.series", "a chart shows the sheet's cells: edit the cells, or give it other ranges"));
     }
     let retyped = now.kind != was.kind || now.grouping != was.grouping;
+    let given = |a: &SeriesSpec, b: &SeriesSpec| (&a.kind, a.grouping) != (&b.kind, b.grouping);
+    // A series' own type, or the chart's: that of a series given the chart's kind and no grouping.
+    let own = |(s, b): (&SeriesSpec, &SeriesSpec)| match &s.kind {
+        Some(kind) if *kind != now.kind || s.grouping.is_some() || !given(s, b) => (kind.clone(), now.grouping_of(s)),
+        _ => (now.kind.clone(), now.grouping),
+    };
+    let before_types = c.chart.clone();
     if retyped {
         if matches!(was.kind, Kind::Other(_)) {
             return Err(DrawingError::unsupported("chart.kind", "this chart keeps its type"));
@@ -165,6 +174,11 @@ pub fn write_back(sheet: &Sheet, c: &mut Chart, before: &DrawingObject, after: &
         let k = type_of(&now.kind, now.grouping).ok_or_else(|| DrawingError::unsupported("chart.kind", "this type is not one a chart changes to"))?;
         if now.kind.is_pie() && c.series.len() > 1 {
             return Err(DrawingError::invalid("a pie or doughnut chart shows one series: give it one range"));
+        }
+        if !now.series.is_empty() && now.series.iter().zip(&was.series).all(|s| own(s) != (now.kind.clone(), now.grouping)) {
+            return Err(DrawingError::invalid(
+                "every series of this chart has a kind of its own, which it keeps: change them with `seriesFormat: [{index, kind, grouping}]` (`kind: null, grouping: null` follows the chart)",
+            ));
         }
         k.set(c);
         // As Insert › Chart sets them up for the type: a pie has no axes.
@@ -203,32 +217,34 @@ pub fn write_back(sheet: &Sheet, c: &mut Chart, before: &DrawingObject, after: &
             p => c.labels.position = p.and_then(stored::LabelPos::parse),
         }
     }
-    // A series' own type: a combination (each series keeps its type), or one type again.
-    if retyped || now.series.iter().zip(&was.series).any(|(a, b)| a.kind != b.kind || a.grouping != b.grouping) {
-        let own = |s: &kition_office_core::chart::SeriesSpec| s.kind.clone().unwrap_or_else(|| now.kind.clone());
-        let combo = now.series.iter().any(|s| own(s) != now.kind);
+    // The series' types: those that follow the chart take its, the others keep their own (a
+    // combination); or one type again.
+    let typed = retyped || now.series.iter().zip(&was.series).any(|(a, b)| given(a, b));
+    if typed {
+        let types: Vec<(Kind, Grouping)> = now.series.iter().zip(&was.series).map(own).collect();
+        let combo = types.iter().any(|t| *t != (now.kind.clone(), now.grouping));
         if combo {
-            let mut kinds = Vec::with_capacity(now.series.len());
-            for s in &now.series {
-                let k = own(s);
-                if k.is_pie() || k == Kind::Radar {
+            for (k, grouping) in &types {
+                if k.is_pie() || *k == Kind::Radar {
                     return Err(DrawingError::unsupported("chart.series.kind", "a combination mixes column, bar, line, area and scatter series"));
                 }
-                let grouping = s.grouping.unwrap_or_default();
-                type_of(&k, grouping).ok_or_else(|| DrawingError::unsupported("chart.series.kind", "this type is not one a series changes to"))?;
-                kinds.push((k, grouping));
+                type_of(k, *grouping).ok_or_else(|| DrawingError::unsupported("chart.series.kind", "this type is not one a series changes to"))?;
+                if !grouping.is_clustered() && (!k.stacks() || insert_type(k, *grouping).is_none()) {
+                    return Err(DrawingError::unsupported("chart.series.grouping", format!("a {} series is not {}", kind_name(k), grouping.name())));
+                }
             }
             type_of(&now.kind, now.grouping).ok_or_else(|| DrawingError::unsupported("chart.kind", "this type is not one a chart changes to"))?;
-            for (s, (k, grouping)) in c.series.iter_mut().zip(kinds) {
-                s.kind = Some(k);
-                s.grouping = Some(grouping).filter(|g| !g.is_clustered());
-            }
-        } else {
-            for s in &mut c.series {
-                s.kind = None;
-                s.grouping = None;
-            }
         }
+        for (s, (k, grouping)) in c.series.iter_mut().zip(types) {
+            s.kind = combo.then_some(k);
+            s.grouping = Some(grouping).filter(|g| combo && !g.is_clustered());
+        }
+    }
+    if typed || now.series.iter().zip(&was.series).any(|(a, b)| a.secondary != b.secondary) {
+        for (s, given) in c.series.iter_mut().zip(&now.series) {
+            s.secondary = given.secondary;
+        }
+        settle_types(c, &before_types).map_err(|clash| DrawingError::invalid(clash.says("drawing.chart")))?;
     }
     for (s, (a, b)) in c.chart.series.iter_mut().zip(now.series.iter().zip(&was.series)) {
         s.smooth = a.smooth;
@@ -237,9 +253,6 @@ pub fn write_back(sheet: &Sheet, c: &mut Chart, before: &DrawingObject, after: &
         }
         if a.marker != b.marker {
             s.marker.clone_from(&a.marker);
-        }
-        if a.secondary != b.secondary {
-            s.secondary = a.secondary;
         }
         if a.trendline != b.trendline {
             // The described members change; the trendline's own name, line and intercept stay.
@@ -317,6 +330,103 @@ pub fn write_back(sheet: &Sheet, c: &mut Chart, before: &DrawingObject, after: &
     c.legend = now.legend;
     c.labels.value = now.labels.value;
     c.labels.format.number_format.clone_from(&now.labels.number_format);
+    Ok(())
+}
+
+/// Finishes a change of the types or axes of a chart's series (`before`: the chart until then), or
+/// refuses a combination that is not one chart. A chart has the type of one of its series: left with
+/// none of it, it takes its first series' own. Its scatter series stay as they are drawn, with lines
+/// or without, and the overlap of its columns or bars goes with the grouping it was given for.
+pub(crate) fn settle_types(c: &mut stored::Chart, before: &stored::Chart) -> Result<(), Clash> {
+    if Plot::of(c) == Plot::Combo
+        && !c.series.iter().any(|s| follows_chart(c, s))
+        && let Some(first) = c.series.iter().find(|s| !s.secondary).or(c.series.first())
+    {
+        Plot::of_series(c, first).set(c);
+    }
+    let points = c.series.iter().any(|s| *s.kind.as_ref().unwrap_or(&c.kind) == Kind::Scatter);
+    c.scatter_style = before.scatter_style.clone().filter(|_| points);
+    if overlap_grouping(c) != overlap_grouping(before) {
+        c.overlap = None;
+    }
+    check_axes(c)
+}
+
+/// Why the series of a combination are not one chart.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Clash {
+    /// None is on the main axes.
+    AllSecondary,
+    /// A pie, a doughnut or a radar chart among them, which has no axes of this kind.
+    Round,
+    /// Bars, which lie across the chart, and what stands up on the same axes.
+    Bars,
+    /// Columns (bars, lines, areas) of this kind on the same axes, of the first grouping, the
+    /// chart's where it is one of them, and of the other.
+    Groupings(Kind, Grouping, Grouping),
+}
+
+impl Clash {
+    /// The refusal, with the next step in the words of `command`.
+    pub(crate) fn says(&self, command: &str) -> String {
+        let (insert, drawing) = (command == "chart.insert", command == "drawing.chart");
+        let (what, next) = match self {
+            Clash::AllSecondary => (
+                "every series is on the secondary axis".to_string(),
+                if insert { "leave one of them out of `secondary`" } else { "leave one on the main axes" }.to_string(),
+            ),
+            Clash::Round => ("a pie, doughnut or radar chart has no secondary axis".into(), "give its series `secondary: false`".into()),
+            Clash::Bars => (
+                "bar series lie across the chart, so a series of another kind has axes of its own".into(),
+                if insert {
+                    "keep the bars on the main axes and list the other series' indexes in `secondary`, or give `column` in `seriesKinds` for the bars"
+                } else {
+                    "bars on the main axes, the others with `secondary: true`; or make the bars `kind: \"column\"`"
+                }
+                .into(),
+            ),
+            Clash::Groupings(kind, a, b) => (
+                format!("the {} series on the same axes have one `grouping`, not {} and {}", kind_name(kind), a.name(), b.name()),
+                format!(
+                    "give the {} one `grouping: \"{}\"` like the others, `kind: null, grouping: null` to follow the chart, or `secondary: true`",
+                    b.name(),
+                    a.name()
+                ),
+            ),
+        };
+        // What these two take is the chart's kind: its series are changed one by one.
+        let first = if insert || drawing { "" } else { "first, with drawing.chart {ids, seriesFormat: [{index, ...}]}: " };
+        format!("{what}: {first}{next}")
+    }
+}
+
+/// What keeps a combination from being one chart, drawn and saved the same: each pair of axes has
+/// its series lying one way, and its columns (bars, lines, areas) standing one way.
+pub(crate) fn check_axes(c: &stored::Chart) -> Result<(), Clash> {
+    if Plot::of(c) != Plot::Combo {
+        return Ok(());
+    }
+    let on = |secondary: bool| c.series.iter().filter(move |s| s.secondary == secondary).map(move |s| Plot::of_series(c, s));
+    if on(false).next().is_none() {
+        return Err(Clash::AllSecondary);
+    }
+    if on(true).chain(on(false)).any(|p| p.is_pie() || p == Plot::Radar) {
+        return Err(Clash::Round);
+    }
+    if on(false).any(Plot::is_bar) != on(false).all(Plot::is_bar) || on(true).any(Plot::is_bar) && !on(false).all(Plot::is_bar) {
+        return Err(Clash::Bars);
+    }
+    for secondary in [false, true] {
+        for kinds in [&[Kind::Column][..], &[Kind::Bar], &[Kind::Line, Kind::LineMarkers], &[Kind::Area]] {
+            let mut groupings = on(secondary).map(Plot::kind).filter(|(k, _)| kinds.contains(k)).map(|(_, grouping)| grouping);
+            if let (Some(first), Some(kind)) = (groupings.next(), kinds.first())
+                && let Some(other) = groupings.find(|g| *g != first)
+            {
+                let (first, other) = if other == c.grouping { (other, first) } else { (first, other) };
+                return Err(Clash::Groupings(kind.clone(), first, other));
+            }
+        }
+    }
     Ok(())
 }
 
