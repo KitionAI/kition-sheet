@@ -42,7 +42,7 @@ land work, then this list. The comparison with the target application is in
 - `sheet.tables.design` (P1, partial): Table styles, style options, totals, resizing and conversion. Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
 - `sheet.draw.ink-tools` (P2, partial): Draw tab pens, highlighter, eraser, lasso and ink to shape. Few of these commands have a case that shows them working in the editor. ink.eraser, ink.select, ink.shape, ink.lasso and ink.state are the session's, and nothing of them is saved.
 - `sheet.insert.smart-graphic` (P2, partial): Smart graphics in opened workbooks: kept on save, drawn in the editor (with empty nodes' prompts) and printed. Diagrams can't be inserted or edited (insert.smartGraphic), only kept, moved with inserted rows and columns, drawn and printed; the editor doesn't draw their pictures; text is drawn in the theme's body font, one line per paragraph as the shared reader lays it out.
-- `sheet.page.themes` (P2, partial): Themes, theme colours, fonts and effects; sheet background. Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
+- `sheet.page.themes` (P2, partial): Themes, theme colours, fonts and effects; sheet background. The editor can apply theme and colour presets and set theme fonts. Theme effects are unavailable, and the editor does not have a save-and-reopen case for sheet backgrounds.
 
 ## Differences on working features
 

@@ -36,6 +36,7 @@
     "test:gate-rows-cols": "node tests/gate-rows-cols.mjs chromium && node tests/gate-rows-cols.mjs webkit",
     "test:gate-view": "node tests/gate-view.mjs chromium && node tests/gate-view.mjs webkit",
     "test:view-state": "node tests/view-state.mjs chromium && node tests/view-state.mjs webkit",
+    "test:gate-theme": "node tests/gate-theme.mjs chromium && node tests/gate-theme.mjs webkit",
     "test:gate-format": "node tests/gate-format.mjs chromium && node tests/gate-format.mjs webkit",
     "test:gate-table-style": "node tests/gate-table-style.mjs chromium && node tests/gate-table-style.mjs webkit",
     "test:gate-insert": "node tests/gate-insert.mjs chromium && node tests/gate-insert.mjs webkit",

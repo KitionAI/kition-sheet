@@ -178,9 +178,37 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   const editor = useKitEditorState(session, host, t, 'sheet', phrase, undefined, {
     report: (title, error) => toast('error', title, localizeError(phrase, t, error)),
   })
-  const { opens, run } = editor
+  const { byId, enabled, opens, run, setDialog } = editor
   useEffect(() => opens('edit.goTo', openGoTo), [opens])
   useEffect(() => opens('edit.findOptions', () => void run('edit.find')), [opens, run])
+
+  // The theme commands accept empty calls, but opening a menu must leave the workbook as it is.
+  useEffect(() => {
+    const palette = byId.get('theme.set')?.schema?.name as { enum?: string[] } | undefined
+    const openPalette = (id: 'theme.set' | 'theme.colors') => {
+      const command = byId.get(id)
+      if (command && enabled(id) && palette?.enum?.length) {
+        setDialog({ ...command, schema: { name: { ...palette, enum: ['', ...palette.enum], required: true } } })
+      }
+    }
+    const closeTheme = opens('theme.set', () => openPalette('theme.set'))
+    const closeColors = opens('theme.colors', () => openPalette('theme.colors'))
+    const closeFonts = opens('theme.fonts', () => {
+      const command = byId.get('theme.fonts')
+      if (command && enabled('theme.fonts')) {
+        setDialog({ ...command, schema: { major: { type: 'string', required: true }, minor: { type: 'string', required: true } } })
+      }
+    })
+    const closeEffects = opens('theme.effects', () => {
+      if (enabled('theme.effects')) tell(phrase('Effects'), t('themeEffectsUnavailable'), 'sheet-theme-effects')
+    })
+    return () => {
+      closeTheme()
+      closeColors()
+      closeFonts()
+      closeEffects()
+    }
+  }, [byId, enabled, opens, phrase, setDialog, t])
   const { doc, change, state } = session
   // Escape cancels first (KitPointer 4.4): the select tool takes Escape only while the engine has
   // something for it to cancel (`escape`: typing in a cell or a shape, a gesture, a shape chosen to
@@ -1028,6 +1056,14 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
         exportOptions={exportOptions}
         commentOptions={commentOptions}
         findOptions={findOptions}
+        commandDialog={{
+          label: (key, command) => {
+            if (command.id === 'theme.set' || command.id === 'theme.colors') return t('themePreset')
+            if (command.id === 'theme.fonts') return t(key === 'major' ? 'themeHeadingFont' : 'themeBodyFont')
+          },
+          choice: (key, value, command) =>
+            key === 'name' && value === '' && (command.id === 'theme.set' || command.id === 'theme.colors') ? t('themeChoosePreset') : undefined,
+        }}
         propertiesOptions={{ factLabels: (key) => (key === 'cells' ? t('sheetFactCells') : key === 'formulas' ? t('sheetFactFormulas') : key === 'lastModifiedBy' ? t('sheetFactLastModifiedBy') : undefined) }}
         ownKeys={OWN_KEYS}
         onKeyDown={keyDown}

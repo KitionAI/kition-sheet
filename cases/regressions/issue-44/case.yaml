@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-44
+feature: sheet.page.themes
+intent: Page Layout theme commands wait for a person's choice. Cancelling keeps the custom palette, confirmed choices survive reopening, and Effects explains its current limit.
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: https://github.com/KitionAI/kition-sheet/issues/44
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/gate-theme.mjs, chromium]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 180
+since: "2026-12-31"
