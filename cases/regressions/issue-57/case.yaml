@@ -1,0 +1,19 @@
+format: 1
+id: regressions/issue-57
+feature: sheet.data.tools
+intent: >-
+  Consolidate refuses a malformed source before writing any partial result. Valid lists and semicolon-separated ranges still work.
+layer: gate
+dimension: data-safety
+source:
+  kind: issue
+  from: https://github.com/KitionAI/kition-sheet/issues/57
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: consolidation_sources }
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2027-01-01"

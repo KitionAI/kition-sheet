@@ -997,12 +997,15 @@ fn consolidate(s: &mut Session, p: &Json) -> Result<Json> {
     let top = bool_param(p, "topRow").unwrap_or(false);
     let left = bool_param(p, "leftColumn").unwrap_or(false);
     let d = s.doc()?;
-    let srcs: Vec<String> = p
-        .get("sources")
-        .and_then(Json::as_array)
-        .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
-        .or_else(|| str_param(p, "sources").map(|t| t.split(';').map(str::to_string).collect()))
-        .unwrap_or_default();
+    let srcs: Vec<&str> = match p.get("sources") {
+        Some(Json::Array(items)) => items
+            .iter()
+            .enumerate()
+            .map(|(i, item)| item.as_str().ok_or_else(|| bad(CMD, format!("source {} must be a range such as A1:B2", i + 1))))
+            .collect::<Result<_>>()?,
+        Some(Json::String(text)) => text.split(';').collect(),
+        _ => Vec::new(),
+    };
     if srcs.is_empty() {
         return Err(bad(CMD, "give at least one source range in `sources`"));
     }
@@ -1031,7 +1034,7 @@ fn consolidate(s: &mut Session, p: &Json) -> Result<Json> {
             }
         }
     };
-    for t in &srcs {
+    for t in srcs {
         let (si, r) = parse_range(&d.wb, t, CMD)?;
         total = total.saturating_add(r.count());
         if total > MAX_CONSOLIDATE_CELLS {
