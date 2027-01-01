@@ -359,6 +359,18 @@ async fn a_merge_answers_what_it_cleared_and_refuses_part_of_a_merge() {
     ws.close().await;
 }
 
+/// A workbook has no size of its own: one given for a new workbook is refused, and no file is made.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_workbook_takes_no_size() {
+    let ws = Workspace::new();
+    let message = ws.refused("sheet_create", json!({ "path": "Sized.xlsx", "size": { "width": 1280, "height": 720 } })).await;
+    assert!(message.contains("no size of their own") && message.contains("leave `size` out"), "{message}");
+    assert!(!ws.path("Sized.xlsx").exists());
+    ws.ok("sheet_create", json!({ "path": "Sized.xlsx" })).await;
+    assert!(ws.path("Sized.xlsx").exists());
+    ws.close().await;
+}
+
 /// `sheet.insert` says where the new sheet is worked on: the later steps of its call land on it, and the
 /// next call names it by the id answered. `format.set` writes an alignment as the `align` it takes.
 #[tokio::test(flavor = "multi_thread")]

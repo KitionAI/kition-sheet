@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- A combination chart is the same chart on screen, when it is read, in a saved `.xlsx` and opened again: every series keeps
+  its type, its grouping, its order and its axes, and the chart its own type. Scatter series on axes of their own stand at
+  their X values; one with a colour and a marker has one marker in the file; stacked columns do not take the overlap that
+  clustered ones had.
+- `drawing.chart {kind}` changes the series that follow the chart; a series given a kind of its own keeps it. When every
+  series has one, the call says so and changes nothing. Bars lie across the chart, so a line beside them goes on the
+  secondary axis, and a combination that cannot be one chart is refused with what to change.
+- An icon is described, moved, formatted and deleted by the id `icon.insert` answers, as a shape is. Words given with
+  `drawing.text`, or typed on it, are written on it. Bold, a font or a colour while a shape's text is typed keeps what was
+  typed.
+- `data.dataTable` without a formula where its formulas belong is refused and says which cells they go in. One with some of
+  them names the others (`withoutFormula`) and leaves their lines as they are.
+- An agent's `edit.find` with `all` answers a count of 0 and an empty list when nothing matches.
+- `data.group`, `data.ungroup`, `data.hideDetail` and `data.showDetail` refuse `rows` and `cols` together, which took the
+  rows alone.
+- `view.gridlineColor` answers the colour an `.xlsx` file keeps (`xlsxColor`) when it is not the colour given.
+- A new workbook has no size: the tool that makes one no longer lists `size`, and refuses it.
+- The descriptions of `table.*` and `pivot.*` name a table, a pivot table and a style of the workbook by its id, and that of
+  `view.freezePanes` says what `top` is and what the command does without `cell`, which answers `top` too.
 - Deleting rows, clearing cells, and formatting a range of cells or painting it with the Format Painter, leave the rows that a
   filter hid as they are, also when a value under the filter has changed since it was applied.
 
@@ -121,24 +140,6 @@
   or one of the results that a formula lays out over several cells. The message names the merged cells and that cell.
 - SEARCH and SEARCHB return positions in the original text when lowercasing expands a letter such as İ.
   A question mark in a search or criterion still matches exactly one character (#49).
-- A combination chart is the same chart on screen, when it is read, in a saved `.xlsx` and opened again: every series keeps
-  its type, its grouping, its order and its axes, and the chart its own type. Scatter series on axes of their own stand at
-  their X values; one with a colour and a marker has one marker in the file; stacked columns do not take the overlap that
-  clustered ones had.
-- `drawing.chart {kind}` changes the series that follow the chart; a series given a kind of its own keeps it. When every
-  series has one, the call says so and changes nothing. Bars lie across the chart, so a line beside them goes on the
-  secondary axis, and a combination that cannot be one chart is refused with what to change.
-- An icon is described, moved, formatted and deleted by the id `icon.insert` answers, as a shape is. Words given with
-  `drawing.text`, or typed on it, are written on it. Bold, a font or a colour while a shape's text is typed keeps what was
-  typed.
-- `data.dataTable` without a formula where its formulas belong is refused and says which cells they go in. One with some of
-  them names the others (`withoutFormula`) and leaves their lines as they are.
-- An agent's `edit.find` with `all` answers a count of 0 and an empty list when nothing matches.
-- `data.group`, `data.ungroup`, `data.hideDetail` and `data.showDetail` refuse `rows` and `cols` together, which took the
-  rows alone.
-- `view.gridlineColor` answers the colour an `.xlsx` file keeps (`xlsxColor`) when it is not the colour given.
-- The descriptions of `table.*` and `pivot.*` name a table, a pivot table and a style of the workbook by its id, and that of
-  `view.freezePanes` says what `top` is and what the command does without `cell`, which answers `top` too.
 
 ## 0.2.2026123020
 
