@@ -18,6 +18,8 @@
 - `data.group`, `data.ungroup`, `data.hideDetail` and `data.showDetail` refuse `rows` and `cols` together, which took the
   rows alone.
 - `view.gridlineColor` answers the colour an `.xlsx` file keeps (`xlsxColor`) when it is not the colour given.
+- A fraction given as a preset shape's guide value (`adjust: {"adj": 0.2}`) is refused with the value to write (`20000`). It
+  was answered as done and saved as 0.
 - A new workbook has no size: the tool that makes one no longer lists `size`, and refuses it.
 - The descriptions of `table.*` and `pivot.*` name a table, a pivot table and a style of the workbook by its id, and that of
   `view.freezePanes` says what `top` is and what the command does without `cell`, which answers `top` too.
