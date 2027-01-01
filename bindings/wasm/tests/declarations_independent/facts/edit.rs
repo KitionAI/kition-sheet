@@ -55,7 +55,7 @@ pub(super) fn expected(row: &Reading, params: &Value, cx: &Context) -> Facts {
         | "row.autofitHeight"
         | "column.autofitWidth" => lines(&mut out, command, params, cx, si),
         "column.setDefaultWidth" => {
-            out.add(&sid, ["props.defaultColumnWidth"]);
+            out.add(&sid, ["props.defaultColumnWidth", "props.protection"]);
             cx.shared(&mut out, si, None, false);
         }
         "row.insert" | "column.insert" | "row.delete" | "column.delete" => structure(&mut out, command, params, cx, si),
@@ -352,8 +352,8 @@ fn lines(out: &mut Facts, command: &str, params: &Value, cx: &Context, si: usize
     }
     if matches!(command, "row.autofitHeight" | "column.autofitWidth") {
         out.add("workbook", ["props.defaultStyle", "props.dateSystem"]);
-        out.add(&cx.sid(si), ["props.protection"]);
     }
+    out.add(&cx.sid(si), ["props.protection"]);
     cx.shared(out, si, None, matches!(command, "row.hide" | "column.hide" | "row.show" | "column.show"));
 }
 

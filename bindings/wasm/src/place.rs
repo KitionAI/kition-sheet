@@ -201,7 +201,7 @@ fn property_fields(command: &str, params: &Value) -> Option<Vec<String>> {
         "view.showZeros" => &["props.showZeros"],
         "view.rightToLeft" => &["props.rightToLeft"],
         "view.gridlineColor" => &["props.gridlineColor"],
-        "column.setDefaultWidth" => &["props.defaultColumnWidth"],
+        "column.setDefaultWidth" => &["props.defaultColumnWidth", "props.protection"],
         "page.orientation" => &["props.print.orientation"],
         "page.size" => &["props.print.paper"],
         "page.margins" => &["props.print.margins", "props.print.headerDistance", "props.print.footerDistance"],
@@ -1008,6 +1008,8 @@ impl SheetDocument {
         }
 
         if fixed_axes {
+            // Whether the sheet's protection lets its rows or columns be formatted.
+            sheet_fields.push("props.protection".into());
             let rows = matches!(command, "row.setHeight" | "row.hide" | "row.show");
             let unhide = matches!(command, "row.show" | "column.show");
             let spans = kition_sheet_engine::cmd::format::line_targets(&self.session, &params, rows).map_err(crate::engine_error)?;
