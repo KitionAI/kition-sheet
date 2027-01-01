@@ -3,7 +3,7 @@
 use kition_kit::{
     KitDocument,
     kdm::{ActorId, KdmState, reread::diff_read_again},
-    session::model::{Exchange, KdmStatePort},
+    session::model::{Exchange, KdmStatePort, ModelErrorCode},
 };
 use kition_sheet_kit::SheetDocument;
 use serde_json::{Value, json};
@@ -393,7 +393,8 @@ fn saved_identity_references_do_not_churn_when_cells_are_omitted() {
 
 /// Each path a receipt names is one `set` writes: the values before, written at those paths,
 /// give back the document as it was, and the values after give the edit again. Checked for a
-/// cell's input and style, a sheet's name and filter, a validation and a comment's text. (A
+/// cell's input and style, a sheet's name and filter and a validation. A comment's text, which only
+/// the comment commands write, is refused as read-only and the document stays as it was. (A
 /// reply is an item of an owning list, and a move of conditional formats changes the order of a
 /// list, which `set` does not write as a value; neither is covered here.)
 #[test]
@@ -445,6 +446,25 @@ fn the_paths_a_receipt_names_are_written_by_set() {
                 .collect();
             json!({ "ops": ops })
         };
+        if command.starts_with("comment.") {
+            for (side, text) in [("before", "First"), ("after", "First, edited")] {
+                let ops = writes(side);
+                // No `set` shows that the receipt is right here, so its field and value are read.
+                let named: Vec<_> = ops["ops"].as_array().unwrap().iter().map(|op| (&op["field"], &op["value"])).collect();
+                if named != [(&json!("body"), &json!(text))] {
+                    problems.push(format!("{command}: the receipt's {side} values are {ops}"));
+                }
+                match exchange.batch(&mut doc, &ops, false) {
+                    Err(error) if error.code == ModelErrorCode::ReadOnly && error.index == Some(0) => {}
+                    other => problems.push(format!("{command}: the {side} values are not refused as read-only: {other:?}\n{ops}")),
+                }
+                let difference = diff_read_again(&schema, &after, &state(&mut doc)).to_json();
+                if difference != json!({"created":[],"changed":[],"moved":[],"deleted":[]}) {
+                    problems.push(format!("{command}: the refused {side} values at {ops} leave {difference}"));
+                }
+            }
+            continue;
+        }
         for (side, expected) in [("before", &before), ("after", &after)] {
             let ops = writes(side);
             if let Err(e) = exchange.batch(&mut doc, &ops, false) {
