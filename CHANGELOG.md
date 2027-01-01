@@ -28,6 +28,9 @@
   Excel knows them by.
 - Undo and redo bring back what was typed into an inserted row or column, also after other rows or columns were deleted.
 
+- UNIQUE, GROUPBY and PIVOTBY keep distinct rows separate even when a text field contains CHAR(1).
+  A value in one group could otherwise be counted in another (#47).
+
 - A paste that skips blanks, or gives formats alone, and brings merged cells that do not overlap each other is refused where
   they would newly hide a value or a formula that the paste leaves in its cell. The message names the merged cells and that
   cell, and asks for another destination.

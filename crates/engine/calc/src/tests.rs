@@ -518,3 +518,37 @@ fn formula_text_is_limited_per_cell() {
     assert_eq!(t.get("D2"), Value::Error(CellError::Value));
     assert_eq!(t.get("E1"), Value::Error(CellError::Value));
 }
+
+#[test]
+fn distinct_orders_with_an_embedded_separator() {
+    let mut t = T::new();
+    for (at, input) in [
+        ("A1", "North"),
+        ("B1", r#"="tea"&CHAR(1)&"tRed""#),
+        ("C1", "10"),
+        ("A2", r#"="North"&CHAR(1)&"ttea""#),
+        ("B2", "Red"),
+        ("C2", "25"),
+        ("D1", "Paid"),
+        ("D2", "Paid"),
+        ("E1", "=UNIQUE(A1:B2)"),
+        ("H1", "=GROUPBY(A1:B2,C1:C2,SUM,0,0)"),
+        ("L1", "=PIVOTBY(A1:B2,D1:D2,C1:C2,SUM,0,0,1,0)"),
+        ("P1", "=ROWS(UNIQUE(A1:B2,FALSE,TRUE))"),
+    ] {
+        t.set(at, input);
+    }
+    assert_eq!(t.get("E2"), t.get("A2"));
+    assert_eq!(t.get("F2"), t.get("B2"));
+    assert_eq!(t.num("P1"), 2.0);
+    assert_eq!((t.num("J1"), t.num("J2")), (10.0, 25.0));
+    assert_eq!((t.num("N2"), t.num("N3")), (10.0, 25.0));
+
+    // Same two fields, apart from case: one group again.
+    t.set("A2", "north");
+    t.set("B2", "=B1");
+    assert_eq!(t.get("E2"), Value::Empty);
+    assert_eq!(t.num("J1"), 35.0);
+    assert_eq!(t.num("N2"), 35.0);
+    assert_eq!(t.get("P1"), Value::Error(CellError::Calc));
+}

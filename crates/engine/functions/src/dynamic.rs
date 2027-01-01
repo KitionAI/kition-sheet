@@ -83,13 +83,11 @@ fn key_of(v: &Value) -> String {
     }
 }
 
-fn row_key(r: &[Value]) -> String {
-    let mut s = String::new();
-    for v in r {
-        s.push_str(&key_of(v));
-        s.push('\u{1}');
-    }
-    s
+// Keep field boundaries independent of any character a text value can contain.
+type RowKey = Vec<String>;
+
+fn row_key(r: &[Value]) -> RowKey {
+    r.iter().map(key_of).collect()
 }
 
 fn truthy(v: &Value) -> R<bool> {
@@ -225,7 +223,7 @@ fn unique(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let once = opt_bool(args, 2, false)?;
     let base = if by_col { a.transpose() } else { a };
     let lines = rows_of(&base);
-    let mut counts: HashMap<String, usize> = HashMap::new();
+    let mut counts: HashMap<RowKey, usize> = HashMap::new();
     for l in &lines {
         *counts.entry(row_key(l)).or_insert(0) += 1;
     }
@@ -735,7 +733,7 @@ impl<'a> Grouping<'a> {
 
     /// The groups that differ in these fields.
     fn split(&self, rows: &[usize], fields: std::ops::Range<usize>) -> Vec<Vec<usize>> {
-        let mut places: HashMap<String, usize> = HashMap::new();
+        let mut places: HashMap<RowKey, usize> = HashMap::new();
         let mut groups: Vec<Vec<usize>> = Vec::new();
         for r in rows {
             let key: Vec<Value> = fields.clone().map(|c| self.fields.get(*r, c).cloned().unwrap_or(Value::Empty)).collect();
