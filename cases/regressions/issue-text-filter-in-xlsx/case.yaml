@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-text-filter-in-xlsx
+feature: sheet.data.sort-filter
+intent: >-
+  A filter by how a text begins, ends or what it contains shows the same rows after it is saved as .xlsx and opened again.
+layer: gate
+dimension: fidelity
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/filter_texts_in_xlsx.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: filter_texts_in_xlsx
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-30"

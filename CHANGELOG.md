@@ -130,6 +130,8 @@
   of a shape on a chart or a picture. Nothing is drawn then.
 - `drawing.insert` given a table, or the cells of one, names the way to make it: `range.setValues`, then `table.insert`.
 - SUBTOTAL excludes filtered rows with every function number. Codes 1 to 11 still count rows hidden by hand.
+- A filter by how a text begins, ends or what it contains is the same filter in a saved `.xlsx`.
+- A filter for blanks shows the rows of formulas that give an empty text, and its list counts them as blanks.
 - The command descriptions say where a new sheet is worked on: by the later steps of the same call, and by the next call
   with `target: {"id": "sheet:2"}`. That of `format.set` writes an alignment as the `align` that a style has.
 
