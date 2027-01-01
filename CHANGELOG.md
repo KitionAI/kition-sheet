@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.2027010100
+
 - SUBTOTAL excludes filtered rows with every function number. Codes 1 to 11 still count rows hidden by hand.
 - Showing the lines of a group leaves those of height or width 0 hidden, and SUBTOTAL 101 to 111 leaves such rows out.
 - A filter by how a text begins, ends or what it contains is the same filter in a saved `.xlsx`.
