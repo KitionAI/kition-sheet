@@ -23,7 +23,7 @@ pub(crate) fn type_of(k: &Kind, grouping: Grouping) -> Option<Plot> {
 
 /// `chart.insert`'s `type` and `subtype` for a shared type and grouping: the editor's subtype
 /// `stacked` is the grouping `stacked`, `stacked100` is `percentStacked`. A grouping the type does
-/// not stack by (a percent-stacked line or area) has none.
+/// not stack by has none.
 pub fn insert_type(k: &Kind, grouping: Grouping) -> Option<(&'static str, &'static str)> {
     Some(match (k, grouping) {
         (Kind::Column, Grouping::Clustered) => ("column", "clustered"),
@@ -35,8 +35,10 @@ pub fn insert_type(k: &Kind, grouping: Grouping) -> Option<(&'static str, &'stat
         (Kind::Line, Grouping::Clustered) => ("line", ""),
         (Kind::LineMarkers, Grouping::Clustered) => ("line", "markers"),
         (Kind::Line, Grouping::Stacked) => ("line", "stacked"),
+        (Kind::Line, Grouping::PercentStacked) => ("line", "stacked100"),
         (Kind::Area, Grouping::Clustered) => ("area", ""),
         (Kind::Area, Grouping::Stacked) => ("area", "stacked"),
+        (Kind::Area, Grouping::PercentStacked) => ("area", "stacked100"),
         (Kind::Pie, _) => ("pie", ""),
         (Kind::Doughnut, _) => ("doughnut", ""),
         (Kind::Scatter, _) => ("scatter", ""),
@@ -224,12 +226,15 @@ pub fn write_back(sheet: &Sheet, c: &mut Chart, before: &DrawingObject, after: &
         let types: Vec<(Kind, Grouping)> = now.series.iter().zip(&was.series).map(own).collect();
         let combo = types.iter().any(|t| *t != (now.kind.clone(), now.grouping));
         if combo {
-            for (k, grouping) in &types {
+            for ((k, grouping), (a, b)) in types.iter().zip(now.series.iter().zip(&was.series)) {
                 if k.is_pie() || *k == Kind::Radar {
                     return Err(DrawingError::unsupported("chart.series.kind", "a combination mixes column, bar, line, area and scatter series"));
                 }
                 type_of(k, *grouping).ok_or_else(|| DrawingError::unsupported("chart.series.kind", "this type is not one a series changes to"))?;
-                if !grouping.is_clustered() && (!k.stacks() || insert_type(k, *grouping).is_none()) {
+                // A line is stacked to 100% with the chart, not alone; what a file brings stays as it is.
+                let alone = given(a, b) && (k, *grouping) != (&now.kind, now.grouping);
+                let percent_line = alone && (k, *grouping) == (&Kind::Line, Grouping::PercentStacked);
+                if !grouping.is_clustered() && (percent_line || !k.stacks() || insert_type(k, *grouping).is_none()) {
                     return Err(DrawingError::unsupported("chart.series.grouping", format!("a {} series is not {}", kind_name(k), grouping.name())));
                 }
             }

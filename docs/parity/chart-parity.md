@@ -13,9 +13,9 @@ Sources: `crates/engine/model/src/features.rs` (`Chart`, `Plot`; the stored char
 |---|---|---|---|
 | Column | clustered, stacked, 100% stacked, 3-D clustered/stacked/100%, 3-D column | 3 of 7 | no 3-D |
 | Bar | clustered, stacked, 100%, 3-D ×3 | 3 of 6 | no 3-D |
-| Line | line, stacked, 100% stacked, with markers ×3, 3-D line | 3 of 7 (line, with markers, stacked) | no 100% stacked; smoothed lines per series |
+| Line | line, stacked, 100% stacked, with markers ×3, 3-D line | 4 of 7 (line, with markers, stacked, 100% stacked) | smoothed lines per series |
 | Pie | pie, 3-D pie, pie of pie, bar of pie, doughnut | 2 of 5 (pie, doughnut) | no exploded, pie of pie, bar of pie |
-| Area | area, stacked, 100%, 3-D ×3 | 2 of 6 | no 100%, no 3-D |
+| Area | area, stacked, 100%, 3-D ×3 | 3 of 6 | no 3-D |
 | X Y (scatter) | markers, smooth lines (±markers), straight lines (±markers) | 2 of 5 | smoothed lines per series |
 | Bubble | bubble, 3-D bubble | 1 of 2 | |
 | Stock | high-low-close, open-high-low-close, volume-HLC, volume-OHLC | 1 kind | |
@@ -27,7 +27,7 @@ Sources: `crates/engine/model/src/features.rs` (`Chart`, `Plot`; the stored char
 | Waterfall, Funnel | 2 | 2 of 2 | written as chartex parts; waterfall totals kept |
 | Filled map | 1 | 0 | needs geographic boundary data (licensing decision) |
 | Combo | custom combinations, secondary axis | yes (line on secondary axis) | |
-| **Total** | ~60 subtypes | **25 (~42%)** | usage-weighted breadth higher (~65%): column, bar, line, pie and scatter dominate |
+| **Total** | ~60 subtypes | **27 (~45%)** | usage-weighted breadth higher (~65%): column, bar, line, pie and scatter dominate |
 
 ## Chart elements and formatting
 
@@ -67,6 +67,6 @@ back.
 1. Preserve unmodelled chart XML on round-trip (keep the original part, patch only edited fields).
 2. The remaining axis options, label options, gridlines per axis, legend formatting.
 3. Trendline equations and R², custom error bars.
-4. Per-element Format pane parity, exploded pie, pie/bar of pie, 100% variants.
+4. Per-element Format pane parity, exploded pie, pie/bar of pie.
 5. 3-D column/bar/pie/area, surface and contour, Pareto.
 6. Chart sheets, pivot charts, templates. Filled map: maintainer decision on boundary data.

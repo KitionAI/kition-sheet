@@ -1003,8 +1003,10 @@ pub enum Plot {
     Line,
     LineMarkers,
     StackedLine,
+    PercentLine,
     Area,
     StackedArea,
+    PercentArea,
     Pie,
     Doughnut,
     /// Markers only.
@@ -1029,7 +1031,7 @@ const SCATTER_LINES: [&str; 4] = ["lineMarker", "line", "smooth", "smoothMarker"
 
 impl Plot {
     /// Every plot.
-    pub const ALL: [Plot; 25] = [
+    pub const ALL: [Plot; 27] = [
         Plot::Column,
         Plot::StackedColumn,
         Plot::PercentColumn,
@@ -1039,10 +1041,12 @@ impl Plot {
         Plot::Line,
         Plot::LineMarkers,
         Plot::StackedLine,
+        Plot::PercentLine,
         Plot::Pie,
         Plot::Doughnut,
         Plot::Area,
         Plot::StackedArea,
+        Plot::PercentArea,
         Plot::Scatter,
         Plot::ScatterLines,
         Plot::Bubble,
@@ -1068,10 +1072,12 @@ impl Plot {
             (ChartKind::Bar, Grouping::Stacked) => Plot::StackedBar,
             (ChartKind::Bar, Grouping::PercentStacked) => Plot::PercentBar,
             (ChartKind::Line, Grouping::Clustered) => Plot::Line,
-            (ChartKind::Line, _) => Plot::StackedLine,
+            (ChartKind::Line, Grouping::Stacked) => Plot::StackedLine,
+            (ChartKind::Line, Grouping::PercentStacked) => Plot::PercentLine,
             (ChartKind::LineMarkers, _) => Plot::LineMarkers,
             (ChartKind::Area, Grouping::Clustered) => Plot::Area,
-            (ChartKind::Area, _) => Plot::StackedArea,
+            (ChartKind::Area, Grouping::Stacked) => Plot::StackedArea,
+            (ChartKind::Area, Grouping::PercentStacked) => Plot::PercentArea,
             (ChartKind::Pie, _) => Plot::Pie,
             (ChartKind::Doughnut, _) => Plot::Doughnut,
             (ChartKind::Scatter, _) if scatter_style.is_some_and(|s| SCATTER_LINES.contains(&s)) => Plot::ScatterLines,
@@ -1117,8 +1123,10 @@ impl Plot {
             Plot::Line => plain(ChartKind::Line),
             Plot::LineMarkers => plain(ChartKind::LineMarkers),
             Plot::StackedLine => (ChartKind::Line, Grouping::Stacked),
+            Plot::PercentLine => (ChartKind::Line, Grouping::PercentStacked),
             Plot::Area => plain(ChartKind::Area),
             Plot::StackedArea => (ChartKind::Area, Grouping::Stacked),
+            Plot::PercentArea => (ChartKind::Area, Grouping::PercentStacked),
             Plot::Pie => plain(ChartKind::Pie),
             Plot::Doughnut => plain(ChartKind::Doughnut),
             Plot::Scatter | Plot::ScatterLines => plain(ChartKind::Scatter),

@@ -1079,8 +1079,8 @@ pub const CHART_KINDS: &str = "column, bar, line, pie, doughnut, area, scatter, 
 fn chart_subtypes(t: &str) -> &'static [&'static str] {
     match t {
         "column" | "bar" => &["clustered", "stacked", "stacked100"],
-        "line" => &["markers", "stacked"],
-        "area" => &["stacked"],
+        "line" => &["markers", "stacked", "stacked100"],
+        "area" => &["stacked", "stacked100"],
         "scatter" => &["lines"],
         _ => &[],
     }
@@ -1115,10 +1115,12 @@ pub fn chart_kind(t: &str, sub: &str) -> Option<Plot> {
         ("bar", _) => Plot::Bar,
         ("line", "markers") => Plot::LineMarkers,
         ("line", "stacked") => Plot::StackedLine,
+        ("line", "stacked100") => Plot::PercentLine,
         ("line", _) => Plot::Line,
         ("pie", _) => Plot::Pie,
         ("doughnut", _) => Plot::Doughnut,
         ("area", "stacked") => Plot::StackedArea,
+        ("area", "stacked100") => Plot::PercentArea,
         ("area", _) => Plot::Area,
         ("scatter", "lines") => Plot::ScatterLines,
         ("scatter", _) => Plot::Scatter,

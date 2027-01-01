@@ -28,6 +28,9 @@
 - A table made of cells without a header moves all that is under them down with its cells, as `cell.insert` does: merged
   areas, comments, links, rules, another table, and what formulas read. Where that would take a merged area or a table
   apart, or push something off the sheet, no table is made and the answer says why.
+- Lines and areas stacked to 100% in an `.xlsx` file are drawn so and saved so, alone and in a combination; they became
+  stacked ones. `chart.insert` and `chart.changeType` take `stacked100` for a line and an area chart too, and `drawing.chart`
+  takes `percentStacked`.
 
 ## 0.2.2027010100
 

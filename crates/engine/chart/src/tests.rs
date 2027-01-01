@@ -7,7 +7,7 @@ use kition_sheet_model::{Anchor, Chart, Plot, SparklineKind, Style, Workbook};
 
 use crate::*;
 
-const ALL_KINDS: [Plot; 25] = Plot::ALL;
+const ALL_KINDS: [Plot; 27] = Plot::ALL;
 
 fn chart(kind: Plot) -> Chart {
     let mut c = Chart {

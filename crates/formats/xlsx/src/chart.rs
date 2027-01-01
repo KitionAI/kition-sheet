@@ -35,8 +35,10 @@ fn group_kind(g: &El) -> Option<Plot> {
             }
         }
         "lineChart" | "line3DChart" => {
-            if stacked || pct {
+            if stacked {
                 Plot::StackedLine
+            } else if pct {
+                Plot::PercentLine
             } else {
                 let group_markers = g.child_val("marker").is_none_or(|v| v == "1" || v == "true");
                 // A line chart's series have no markers; one with a marker of its own stays a line
@@ -48,8 +50,10 @@ fn group_kind(g: &El) -> Option<Plot> {
         "pieChart" | "pie3DChart" | "ofPieChart" => Plot::Pie,
         "doughnutChart" => Plot::Doughnut,
         "areaChart" | "area3DChart" => {
-            if stacked || pct {
+            if stacked {
                 Plot::StackedArea
+            } else if pct {
+                Plot::PercentArea
             } else {
                 Plot::Area
             }
@@ -295,7 +299,7 @@ pub fn read_chart(root: &El) -> Option<Chart> {
             let k = own_kind(s, *k);
             // A marker is the series' own where it is not its type's.
             let default = match k {
-                Plot::Line | Plot::StackedLine | Plot::ScatterLines => "none",
+                Plot::Line | Plot::StackedLine | Plot::PercentLine | Plot::ScatterLines => "none",
                 _ => "auto",
             };
             if ser.marker.as_deref() == Some(default) {
@@ -414,7 +418,7 @@ fn plain_lines_note(groups: &[Group<'_>], combination: bool) -> Option<String> {
     let (mut marked, mut misread) = (false, false);
     for group in groups {
         let lines = group.series.iter().filter_map(|(i, s, g)| match g {
-            G::Line { stacked: false, markers } => Some((i, s.marker.as_deref().filter(|m| MARKERS.contains(m)), *markers)),
+            G::Line { grouping: "standard", markers } => Some((i, s.marker.as_deref().filter(|m| MARKERS.contains(m)), *markers)),
             _ => None,
         });
         let reads_plain = lines.clone().any(|(_, marker, markers)| marker.map_or(!markers, |m| m == "none"));
@@ -463,10 +467,10 @@ fn axis_of(a: Option<&El>, id: u32, kind: AxisKind, position: AxisPos, cross_axi
 #[derive(Clone, Copy, PartialEq)]
 enum G {
     Bar { bar: bool, grouping: &'static str },
-    Line { stacked: bool, markers: bool },
+    Line { grouping: &'static str, markers: bool },
     Pie,
     Doughnut,
-    Area { stacked: bool },
+    Area { grouping: &'static str },
     Scatter { lines: bool },
     Bubble,
     Radar,
@@ -480,13 +484,15 @@ fn group_for(k: Plot) -> G {
         Plot::Bar => G::Bar { bar: true, grouping: "clustered" },
         Plot::StackedBar => G::Bar { bar: true, grouping: "stacked" },
         Plot::PercentBar => G::Bar { bar: true, grouping: "percentStacked" },
-        Plot::Line => G::Line { stacked: false, markers: false },
-        Plot::LineMarkers => G::Line { stacked: false, markers: true },
-        Plot::StackedLine => G::Line { stacked: true, markers: false },
+        Plot::Line => G::Line { grouping: "standard", markers: false },
+        Plot::LineMarkers => G::Line { grouping: "standard", markers: true },
+        Plot::StackedLine => G::Line { grouping: "stacked", markers: false },
+        Plot::PercentLine => G::Line { grouping: "percentStacked", markers: false },
         Plot::Pie => G::Pie,
         Plot::Doughnut => G::Doughnut,
-        Plot::Area => G::Area { stacked: false },
-        Plot::StackedArea => G::Area { stacked: true },
+        Plot::Area => G::Area { grouping: "standard" },
+        Plot::StackedArea => G::Area { grouping: "stacked" },
+        Plot::PercentArea => G::Area { grouping: "percentStacked" },
         Plot::Scatter => G::Scatter { lines: false },
         Plot::ScatterLines => G::Scatter { lines: true },
         Plot::Bubble => G::Bubble,
@@ -509,7 +515,7 @@ impl Group<'_> {
     fn g(&self) -> G {
         match group_for(self.plot) {
             // A stock chart has 3 or 4 series (high-low-close, open-high-low-close).
-            G::Stock if !(3..=4).contains(&self.series.len()) => G::Line { stacked: false, markers: false },
+            G::Stock if !(3..=4).contains(&self.series.len()) => G::Line { grouping: "standard", markers: false },
             g => g,
         }
     }
@@ -864,10 +870,9 @@ fn group_xml(group: &Group<'_>, ch: &Chart, wb: &Workbook, si: usize) -> String 
                 if bar { "bar" } else { "col" }
             )
         }
-        G::Line { stacked, .. } => format!(
-            "<c:lineChart><c:grouping val=\"{}\"/><c:varyColors val=\"0\"/>{sers}{dl}<c:marker val=\"1\"/>{ax}</c:lineChart>",
-            if stacked { "stacked" } else { "standard" }
-        ),
+        G::Line { grouping, .. } => {
+            format!("<c:lineChart><c:grouping val=\"{grouping}\"/><c:varyColors val=\"0\"/>{sers}{dl}<c:marker val=\"1\"/>{ax}</c:lineChart>")
+        }
         G::Pie => format!("<c:pieChart><c:varyColors val=\"1\"/>{sers}{dl}<c:firstSliceAng val=\"{first_slice}\"/></c:pieChart>"),
         G::Doughnut => {
             let hole = ch.hole_size.filter(|v| v.is_finite()).map_or(50, |v| pct(v).clamp(10, 90));
@@ -875,10 +880,7 @@ fn group_xml(group: &Group<'_>, ch: &Chart, wb: &Workbook, si: usize) -> String 
                 "<c:doughnutChart><c:varyColors val=\"1\"/>{sers}{dl}<c:firstSliceAng val=\"{first_slice}\"/><c:holeSize val=\"{hole}\"/></c:doughnutChart>"
             )
         }
-        G::Area { stacked } => format!(
-            "<c:areaChart><c:grouping val=\"{}\"/><c:varyColors val=\"0\"/>{sers}{dl}{ax}</c:areaChart>",
-            if stacked { "stacked" } else { "standard" }
-        ),
+        G::Area { grouping } => format!("<c:areaChart><c:grouping val=\"{grouping}\"/><c:varyColors val=\"0\"/>{sers}{dl}{ax}</c:areaChart>"),
         G::Scatter { .. } => format!("<c:scatterChart><c:scatterStyle val=\"lineMarker\"/><c:varyColors val=\"0\"/>{sers}{dl}{ax}</c:scatterChart>"),
         G::Bubble => {
             format!("<c:bubbleChart><c:varyColors val=\"0\"/>{sers}{dl}<c:bubbleScale val=\"100\"/><c:showNegBubbles val=\"0\"/>{ax}</c:bubbleChart>")

@@ -1,6 +1,6 @@
 //! Chart layout: title, legend, axes and every chart kind, drawn into [`Prim`]s.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::f32::consts::{PI, TAU};
 
 use kition_office_core::chart::LegendPos;
@@ -218,7 +218,7 @@ pub fn legend_entries(chart: &Chart, data: &ChartData) -> Vec<(String, Rgba, Swa
             .take(MAX_SERIES)
             .map(|s| {
                 let sw = match plot_kind(data, s) {
-                    Plot::Line | Plot::StackedLine | Plot::Radar | Plot::ScatterLines => Swatch::Line,
+                    Plot::Line | Plot::StackedLine | Plot::PercentLine | Plot::Radar | Plot::ScatterLines => Swatch::Line,
                     Plot::LineMarkers => Swatch::LineMarker,
                     Plot::Scatter | Plot::Bubble => Swatch::Marker,
                     _ => Swatch::Box,
@@ -806,15 +806,17 @@ fn value_range(it: impl Iterator<Item = f64>) -> Option<(f64, f64)> {
 
 // ---------------------------------------------------------------- cartesian (column/bar/line/area/combo)
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Fam {
     Col,
     ColStack,
     Col100,
     Line,
     LineStack,
+    Line100,
     Area,
     AreaStack,
+    Area100,
 }
 
 fn family(k: Plot) -> Fam {
@@ -824,8 +826,10 @@ fn family(k: Plot) -> Fam {
         PercentColumn | PercentBar => Fam::Col100,
         Line | LineMarkers | Scatter | ScatterLines | Radar | Stock => Fam::Line,
         StackedLine => Fam::LineStack,
+        PercentLine => Fam::Line100,
         Area => Fam::Area,
         StackedArea => Fam::AreaStack,
+        PercentArea => Fam::Area100,
         _ => Fam::Col,
     }
 }
@@ -834,7 +838,14 @@ fn is_col(f: Fam) -> bool {
     matches!(f, Fam::Col | Fam::ColStack | Fam::Col100)
 }
 fn is_line(f: Fam) -> bool {
-    matches!(f, Fam::Line | Fam::LineStack)
+    matches!(f, Fam::Line | Fam::LineStack | Fam::Line100)
+}
+fn is_area(f: Fam) -> bool {
+    matches!(f, Fam::Area | Fam::AreaStack | Fam::Area100)
+}
+/// Stacked to 100%: its values are parts of their category's total.
+fn is_percent(f: Fam) -> bool {
+    matches!(f, Fam::Col100 | Fam::Line100 | Fam::Area100)
 }
 
 fn cartesian(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx) {
@@ -860,16 +871,12 @@ fn cartesian(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx) {
     };
     let (x1, x2) = (x_axis_of(false), x_axis_of(true));
 
-    // Totals for 100% stacking, per axis.
-    let mut totals = [vec![0.0f64; ncat], vec![0.0f64; ncat]];
-    for (i, s) in data.series.iter().enumerate() {
-        if fams.get(i) == Some(&Fam::Col100) {
-            let a = sec.get(i).copied().unwrap_or(false) as usize;
-            for (j, v) in s.values.iter().take(ncat).enumerate() {
-                if let (Some(v), Some(t)) = (v, totals.get_mut(a).and_then(|t| t.get_mut(j))) {
-                    *t += v.abs();
-                }
-            }
+    // Totals for 100% stacking, per axis and family, as they stack.
+    let mut totals: HashMap<(bool, Fam), Vec<f64>> = HashMap::new();
+    for ((s, fam), axis) in data.series.iter().zip(&fams).zip(&sec).filter(|((_, fam), _)| is_percent(**fam)) {
+        let of = totals.entry((*axis, *fam)).or_insert_with(|| vec![0.0; ncat]);
+        for (t, v) in of.iter_mut().zip(&s.values) {
+            *t += v.unwrap_or(0.0).abs();
         }
     }
     // Stack accumulators keyed by (axis, family): positive and negative running sums.
@@ -878,8 +885,9 @@ fn cartesian(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx) {
     for (i, s) in data.series.iter().enumerate() {
         let fam = fams.get(i).copied().unwrap_or(Fam::Col);
         let a = sec.get(i).copied().unwrap_or(false);
-        let stacked = matches!(fam, Fam::ColStack | Fam::Col100 | Fam::LineStack | Fam::AreaStack);
+        let stacked = !matches!(fam, Fam::Col | Fam::Line | Fam::Area);
         let key = (a, fam);
+        let of = totals.get(&key);
         let si = if stacked {
             match stacks.iter().position(|(k, _, _)| *k == key) {
                 Some(p) => Some(p),
@@ -893,15 +901,12 @@ fn cartesian(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx) {
         };
         let mut row = Vec::with_capacity(ncat);
         for j in 0..ncat {
-            let v = s.values.get(j).copied().flatten();
+            let v = s.values.get(j).copied().flatten().map(|v| match of.and_then(|t| t.get(j)) {
+                Some(t) if *t > 0.0 => v / t,
+                _ => v,
+            });
             let span = match (si.and_then(|p| stacks.get_mut(p)), fam) {
                 (Some((_, pos, neg)), Fam::ColStack | Fam::Col100) => v.and_then(|v| {
-                    let v = if fam == Fam::Col100 {
-                        let t = totals.get(a as usize).and_then(|t| t.get(j)).copied().unwrap_or(0.0);
-                        if t > 0.0 { v / t } else { 0.0 }
-                    } else {
-                        v
-                    };
                     let acc = if v >= 0.0 { pos.get_mut(j) } else { neg.get_mut(j) }?;
                     let base = *acc;
                     *acc += v;
@@ -930,7 +935,7 @@ fn cartesian(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx) {
             continue;
         }
         let force_zero = members.iter().any(|i| fams.get(*i).is_some_and(|f| !is_line(*f)));
-        let all100 = members.iter().all(|i| fams.get(*i) == Some(&Fam::Col100));
+        let all100 = members.iter().all(|i| fams.get(*i).is_some_and(|f| is_percent(*f)));
         let range = value_range(members.iter().flat_map(|i| {
             let line = fams.get(*i).is_some_and(|f| is_line(*f));
             spans.get(*i).into_iter().flatten().flatten().flat_map(move |(b, t)| if line { vec![*t] } else { vec![*b, *t] })
@@ -1007,7 +1012,7 @@ fn cartesian(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx) {
         for (i, s) in data.series.iter().enumerate() {
             let fam = fams.get(i).copied().unwrap_or(Fam::Col);
             let want = match pass {
-                0 => matches!(fam, Fam::Area | Fam::AreaStack),
+                0 => is_area(fam),
                 1 => is_col(fam),
                 _ => is_line(fam),
             };

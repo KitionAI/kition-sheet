@@ -473,3 +473,151 @@ fn points_on_axes_of_their_own_stand_at_their_x_values() {
     change(&mut s, json!({ "seriesFormat": [{ "index": 1, "secondary": false }] })).unwrap();
     assert!(spaced(&at(&s, 1), 1.0), "{:?}", at(&s, 1));
 }
+
+/// The workbook with its chart's part changed by `write`, as another program's file has it, opened.
+fn from_file(s: &Session, write: impl Fn(&str) -> String) -> Session {
+    use std::io::Write;
+    let mut parts = zip::ZipArchive::new(std::io::Cursor::new(kition_sheet_xlsx::write_xlsx(&s.doc().unwrap().wb).unwrap())).unwrap();
+    let mut file = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for i in 0..parts.len() {
+        let mut part = parts.by_index(i).unwrap();
+        let (name, mut bytes) = (part.name().to_string(), Vec::new());
+        part.read_to_end(&mut bytes).unwrap();
+        if name == "xl/charts/chart1.xml" {
+            let was = String::from_utf8(bytes).unwrap();
+            let now = write(&was);
+            assert_ne!(now, was);
+            bytes = now.into_bytes();
+        }
+        file.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+        file.write_all(&bytes).unwrap();
+    }
+    let bytes = file.finish().unwrap().into_inner();
+    let (wb, _) = kition_sheet_engine::io::open_bytes("k.xlsx", &bytes).unwrap();
+    let mut out = Session::new();
+    out.add_document(DocState::new(wb, None, "k.xlsx".into()));
+    out
+}
+
+/// How high the series of the chart stand at each category, from the top of the plot down: of a line its
+/// points, of an area its upper edge; and the texts the chart shows.
+fn drawn(s: &Session) -> (Vec<Vec<f32>>, Vec<String>) {
+    let wb = &s.doc().unwrap().wb;
+    let chart = &wb.sheets[0].charts[0];
+    let data = resolve(wb, 0, chart);
+    let marks = render(chart, &data, 480.0, 300.0, &Approx);
+    let heights = |color: [u8; 4]| {
+        marks
+            .iter()
+            .find_map(|p| match p {
+                Prim::Line { pts, color: own, .. } if *own == color && pts.len() == 3 => Some(pts.iter().map(|p| p[1]).collect()),
+                Prim::Polygon { pts, fill, .. } if *fill == color && pts.len() == 6 => Some(pts.iter().take(3).map(|p| p[1]).collect()),
+                _ => None,
+            })
+            .unwrap_or_default()
+    };
+    let texts = marks.iter().filter_map(|p| if let Prim::Text { text, .. } = p { Some(text.clone()) } else { None }).collect();
+    (data.series.iter().map(|series| heights(series.color)).collect(), texts)
+}
+
+/// Lines and areas stacked to 100% (`regressions/issue-percent-stacked-lines`).
+#[test]
+fn lines_and_areas_stacked_to_100_percent_are_read_drawn_and_saved_so() {
+    for (kind, element) in [("line", "lineChart"), ("area", "areaChart")] {
+        let stacked = combination(kind, json!([]));
+        let percent = |xml: &str| xml.replace("<c:grouping val=\"standard\"/>", "<c:grouping val=\"percentStacked\"/>");
+        let mut s = from_file(&stacked, percent);
+        let now = described(&mut s);
+        assert_eq!((&now["kind"], &now["grouping"]), (&json!(kind), &json!("percentStacked")));
+        // North, South and Share are 1, 4, 0.1 on Monday, 2, 3, 0.2 on Tuesday, 3, 2, 0.3 on Wednesday: each
+        // stands on the one before, in parts of the day's total.
+        let (heights, texts) = drawn(&s);
+        let [north, south, share] = &heights[..] else { panic!("{heights:?}") };
+        let top = share[0];
+        assert!(share.iter().all(|y| (y - top).abs() < 0.01), "{kind}: all of it is 100%: {share:?}");
+        let parts = |sums: [f32; 3], ys: &[f32]| -> Vec<f32> { ys.iter().zip(sums).map(|(y, part)| (y - top) / (1.0 - part)).collect() };
+        let plot = parts([1.0 / 5.1, 2.0 / 5.2, 3.0 / 5.3], north);
+        let under = parts([5.0 / 5.1, 5.0 / 5.2, 5.0 / 5.3], south);
+        assert!(plot[0] > 100.0 && plot.iter().chain(&under).all(|height| (height - plot[0]).abs() < 0.5), "{kind}: {plot:?} {under:?}");
+        for label in ["0%", "20%", "100%"] {
+            assert!(texts.iter().any(|t| t == label), "{kind}: {label} on the axis: {texts:?}");
+        }
+        // Changed and saved it is what it was, and opened again too.
+        change(&mut s, json!({ "title": "Shares" })).unwrap();
+        let (xml, mut back) = saved(&mut s);
+        assert_eq!(groups(&xml), [format!("{element} percentStacked 1,2 0,1,2")]);
+        assert_eq!(described(&mut back), described(&mut s), "{kind}");
+        change(&mut back, json!({ "legend": "top" })).unwrap();
+        assert_eq!(groups(&saved(&mut back).0), [format!("{element} percentStacked 1,2 0,1,2")]);
+    }
+}
+
+#[test]
+fn a_combination_keeps_its_lines_and_areas_stacked_to_100_percent() {
+    for (kind, other, element) in [("line", "area", "lineChart"), ("area", "line", "areaChart")] {
+        for secondary in [false, true] {
+            let own = json!([{ "index": 1, "kind": kind, "secondary": secondary }, { "index": 2, "kind": kind, "secondary": secondary }]);
+            let mut s = from_file(&combination("column", own), |xml| {
+                let (before, group) = xml.split_once(&format!("<c:{element}><c:grouping val=\"standard\"/>")).unwrap();
+                format!("{before}<c:{element}><c:grouping val=\"percentStacked\"/>{group}")
+            });
+            let now = described(&mut s);
+            for series in [1, 2] {
+                let found = (&now["series"][series]["kind"], &now["series"][series]["grouping"]);
+                assert_eq!(found, (&json!(kind), &json!("percentStacked")), "{now}");
+            }
+            let (heights, _) = drawn(&s);
+            assert!(heights[2].len() == 3 && heights[2].iter().all(|y| (y - heights[2][0]).abs() < 0.01), "{kind}: {heights:?}");
+            let group = format!("{element} percentStacked {} 1,2", if secondary { "3,4" } else { "1,2" });
+            change(&mut s, json!({ "title": "Shares" })).unwrap();
+            let (xml, mut back) = saved(&mut s);
+            assert!(groups(&xml).contains(&group), "{:?}", groups(&xml));
+            assert_eq!(described(&mut back), described(&mut s), "{kind}");
+            // Another series may change its kind beside them.
+            change(&mut back, json!({ "seriesFormat": [{ "index": 0, "kind": other }] })).unwrap();
+            assert!(groups(&saved(&mut back).0).contains(&group), "{:?}", groups(&saved(&mut back).0));
+        }
+    }
+}
+
+#[test]
+fn a_chart_is_made_of_lines_or_areas_stacked_to_100_percent() {
+    let percent = |s: &mut Session, kind: &str, by: &str| {
+        let now = described(s);
+        assert_eq!((&now["kind"], &now["grouping"]), (&json!(kind), &json!("percentStacked")), "{by}");
+        let (xml, mut back) = saved(s);
+        assert_eq!(groups(&xml), [format!("{kind}Chart percentStacked 1,2 0,1,2")], "{by}");
+        assert_eq!(described(&mut back), now, "{by}");
+    };
+    for kind in ["line", "area"] {
+        let mut s = combination("column", json!([]));
+        change(&mut s, json!({ "kind": kind, "grouping": "percentStacked" })).unwrap();
+        percent(&mut s, kind, "drawing.chart");
+        let mut s = combination(kind, json!([]));
+        change(&mut s, json!({ "grouping": "percentStacked" })).unwrap();
+        percent(&mut s, kind, "drawing.chart of its grouping alone");
+        let mut s = combination("column", json!([]));
+        s.execute("chart.changeType", json!({ "kind": kind, "subtype": "stacked100" })).unwrap();
+        percent(&mut s, kind, "chart.changeType");
+        for (by, params) in [
+            ("drawing.insert", json!({ "kind": "chart", "range": "A1:D4", "chart": { "kind": kind, "grouping": "percentStacked" } })),
+            ("chart.insert", json!({ "range": "A1:D4", "kind": kind, "subtype": "stacked100" })),
+        ] {
+            let mut s = Session::new();
+            s.new_workbook();
+            let values = json!([["Day", "North", "South", "Share"], ["Mon", 1, 4, 0.1], ["Tue", 2, 3, 0.2], ["Wed", 3, 2, 0.3]]);
+            s.execute("range.setValues", json!({ "range": "A1", "values": values })).unwrap();
+            s.execute(by, params).unwrap();
+            percent(&mut s, kind, by);
+        }
+    }
+    // The lines that follow the chart go with it, beside columns of their own.
+    let mut s = combination("line", json!([{ "index": 0, "kind": "column", "secondary": true }]));
+    change(&mut s, json!({ "grouping": "percentStacked" })).unwrap();
+    assert!(groups(&saved(&mut s).0).contains(&"lineChart percentStacked 1,2 1,2".to_string()), "{:?}", groups(&saved(&mut s).0));
+    // Areas beside the chart's own type.
+    let mut s = combination("column", json!([]));
+    let areas: Vec<Json> = [1, 2].iter().map(|i| json!({ "index": i, "kind": "area", "grouping": "percentStacked" })).collect();
+    change(&mut s, json!({ "seriesFormat": areas })).unwrap();
+    assert!(groups(&saved(&mut s).0).contains(&"areaChart percentStacked 1,2 1,2".to_string()), "{:?}", groups(&saved(&mut s).0));
+}
