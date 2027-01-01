@@ -82,6 +82,8 @@ const HANDLED: &[&str] = &[
     // Derived (calculation), never written.
     "sheet.rs: spill: BTreeMap<CellRef, Value>",
     "sheet.rs: spill_ranges: BTreeMap<CellRef, RangeRef>",
+    // Filter membership follows row edits in memory and is recovered from the filter on load.
+    "sheet.rs: filtered_rows: BTreeSet<u32>",
     "sheet.rs: circular: BTreeSet<CellRef>",
     // The structural log's sheet index: not stored (read by the bridge after each command).
     "structure.rs: sheet: usize",

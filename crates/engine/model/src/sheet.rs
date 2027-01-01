@@ -49,6 +49,9 @@ pub struct Sheet {
     pub circular: BTreeSet<CellRef>,
     pub cols: BTreeMap<u32, LineInfo>,
     pub rows: BTreeMap<u32, LineInfo>,
+    /// Rows excluded when filters last ran, distinct from rows hidden by hand.
+    #[serde(skip)]
+    pub filtered_rows: BTreeSet<u32>,
     /// Default column width and row height in pixels at 96 dpi (written in points).
     #[serde(with = "crate::forms::px_pt")]
     pub default_col_width: f32,
@@ -126,6 +129,7 @@ impl Sheet {
             circular: BTreeSet::new(),
             cols: BTreeMap::new(),
             rows: BTreeMap::new(),
+            filtered_rows: BTreeSet::new(),
             default_col_width: DEFAULT_COL_WIDTH,
             default_row_height: DEFAULT_ROW_HEIGHT,
             merges: vec![],

@@ -4,7 +4,9 @@
 #![forbid(unsafe_code)]
 
 mod arity;
+pub mod display;
 pub mod eval;
+pub mod filter;
 pub mod manual;
 pub mod recalc;
 

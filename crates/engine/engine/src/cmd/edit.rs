@@ -1,5 +1,6 @@
 //! Cell entry, selection, undo/redo, clipboard, clear, fill, find & replace.
 
+pub(crate) use kition_sheet_calc::filter::wildcard;
 use kition_sheet_core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef, Value};
 use kition_sheet_model::{Cell, Comment, Formula, StyleId};
 use serde_json::{Value as Json, json};
@@ -2525,44 +2526,6 @@ impl FindQuery {
     fn order(&self, si: usize, c: CellRef) -> (usize, u32, u32) {
         if self.by_cols { (si, c.col, c.row) } else { (si, c.row, c.col) }
     }
-}
-
-/// `*`/`?` wildcard match with `~` escapes.
-pub(crate) fn wildcard(text: &str, pat: &str) -> bool {
-    let t: Vec<char> = text.chars().collect();
-    let mut p: Vec<(char, bool)> = Vec::new();
-    let mut it = pat.chars();
-    while let Some(c) = it.next() {
-        if c == '~' {
-            if let Some(n) = it.next() {
-                p.push((n, true));
-            }
-        } else {
-            p.push((c, false));
-        }
-    }
-    let (mut ti, mut pi) = (0usize, 0usize);
-    let (mut star, mut mark) = (None, 0usize);
-    while ti < t.len() {
-        if pi < p.len() && (p[pi] == ('?', false) || (p[pi].0 == t[ti] && p[pi] != ('*', false))) {
-            ti += 1;
-            pi += 1;
-        } else if pi < p.len() && p[pi] == ('*', false) {
-            star = Some(pi);
-            mark = ti;
-            pi += 1;
-        } else if let Some(sp) = star {
-            pi = sp + 1;
-            mark += 1;
-            ti = mark;
-        } else {
-            return false;
-        }
-    }
-    while pi < p.len() && p[pi] == ('*', false) {
-        pi += 1;
-    }
-    pi == p.len()
 }
 
 /// `edit.find`: the next cell that matches after the active cell, round to the first; `backward`

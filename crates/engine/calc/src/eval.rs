@@ -1832,6 +1832,12 @@ impl<'h> Evaluator<'h> {
                         self.reads(a.sheet, a.range);
                         let range = self.trim(a);
                         for c in range.iter() {
+                            if name == "SUBTOTAL"
+                                && !skip_hidden
+                                && self.host.workbook().sheet(a.sheet).is_some_and(|sh| sh.filtered_rows.contains(&c.row) && sh.is_row_hidden(c.row))
+                            {
+                                continue;
+                            }
                             let (hidden, nested) = {
                                 let wb = self.host.workbook();
                                 let s = wb.sheet(a.sheet);
