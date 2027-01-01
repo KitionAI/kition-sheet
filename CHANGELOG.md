@@ -47,7 +47,7 @@
   the cells of the sheet go as far as the drawings, the workbook has up to 100,000 cells, and the rows, columns and
   everything else that the call checks are no more than 100,000 together.
 - Page Layout's Themes, Colors and Fonts ask for a choice before applying anything. Cancelling
-  keeps the workbook's theme. Effects says that workbook theme effects cannot be changed yet.
+  keeps the workbook's theme. (#44)
 - Consolidate refuses a list containing a source that is not a range string, instead of silently
   omitting that source and writing a partial total. (#57)
 - On a protected sheet a locked cell that keeps its contents stays locked, and its formula hidden, when something is
