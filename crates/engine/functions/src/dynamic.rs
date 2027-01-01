@@ -1568,9 +1568,9 @@ mod tests {
         assert_eq!(
             rows_of(&r),
             vec![
-                vec![Value::Empty, tv("A"), tv("B"), tv("Total")],
+                vec![tv(""), tv("A"), tv("B"), tv("Total")],
                 vec![tv("East"), nv(10.0), nv(5.0), nv(15.0)],
-                vec![tv("North"), nv(1.0), Value::Empty, nv(1.0)],
+                vec![tv("North"), nv(1.0), tv(""), nv(1.0)],
                 vec![tv("West"), nv(20.0), nv(7.0), nv(27.0)],
                 vec![tv("Total"), nv(31.0), nv(12.0), nv(43.0)],
             ]
