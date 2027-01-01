@@ -197,6 +197,24 @@ fn rows_that_come_into_view_calculate_nothing_with_manual_calculation() {
     assert_eq!(read(&mut s), [5.0, 6.0, 5.0].map(|n| json!(n)));
 }
 
+/// A line of height or width 0 cannot come into view, so it stays hidden when its group is shown.
+#[test]
+fn a_line_of_no_size_stays_hidden_when_its_group_is_shown() {
+    let mut s = Session::new();
+    s.new_workbook();
+    s.execute("data.group", json!({"rows": "2:3"})).unwrap();
+    s.execute("data.group", json!({"cols": "C:D"})).unwrap();
+    s.execute("row.setHeight", json!({"rows": "2:2", "height": 0})).unwrap();
+    s.execute("column.setWidth", json!({"cols": "C:C", "width": 0})).unwrap();
+    for lines in [json!({"rows": "2:3"}), json!({"cols": "C:D"})] {
+        s.execute("data.hideDetail", lines.clone()).unwrap();
+        s.execute("data.showDetail", lines).unwrap();
+    }
+    let sheet = s.doc().unwrap().wb.active().unwrap();
+    assert_eq!([sheet.is_row_hidden(1), sheet.is_row_hidden(2)], [true, false]);
+    assert_eq!([sheet.is_col_hidden(2), sheet.is_col_hidden(3)], [true, false]);
+}
+
 /// A row of height 0 that is still marked as hidden when its group is taken away stays so, and is not counted.
 #[test]
 fn a_row_of_no_height_stays_hidden_when_its_group_goes() {
