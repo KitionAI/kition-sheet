@@ -25,6 +25,9 @@
   `view.freezePanes` says what `top` is and what the command does without `cell`, which answers `top` too.
 - Deleting rows, clearing cells, and formatting a range of cells or painting it with the Format Painter, leave the rows that a
   filter hid as they are, also when a value under the filter has changed since it was applied.
+- A table made of cells without a header moves all that is under them down with its cells, as `cell.insert` does: merged
+  areas, comments, links, rules, another table, and what formulas read. Where that would take a merged area or a table
+  apart, or push something off the sheet, no table is made and the answer says why.
 
 ## 0.2.2027010100
 

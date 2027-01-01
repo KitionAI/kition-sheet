@@ -189,3 +189,189 @@ fn nothing_is_pushed_off_the_sheet() {
         assert_eq!(s.doc().unwrap().wb.sheets[0].value(kition_sheet_core::CellRef::parse(cell).unwrap()).display(), "42");
     }
 }
+
+/// Numbers in B2:C3 without a header, over what `setup` puts under them.
+fn headerless(setup: &[(&str, Json)]) -> Session {
+    let mut s = Session::new();
+    s.new_workbook();
+    s.execute("range.setValues", json!({"range": "B2", "values": [[1, 2], [3, 4]]})).unwrap();
+    for (command, params) in setup {
+        s.execute(command, params.clone()).unwrap_or_else(|e| panic!("{command} {params}: {e}"));
+    }
+    s
+}
+
+/// The workbook without the ids its objects have in the KDM state, which an undo leaves to that.
+fn bare(s: &Session) -> kition_sheet_model::Workbook {
+    let mut wb = (*s.doc().unwrap().wb).clone();
+    wb.identities = Default::default();
+    for sheet in &mut wb.sheets {
+        std::sync::Arc::make_mut(sheet).identities = Default::default();
+    }
+    wb
+}
+
+/// Turns B2:C3 into a table with a header of its own: `is` holds what the workbook is then, also undone and
+/// done again, and undone it is the workbook that was.
+fn tabled(mut s: Session, is: impl Fn(&mut Session, bool)) {
+    let before = bare(&s);
+    is(&mut s, false);
+    let made = s.execute("table.insert", json!({"range": "B2:C3", "header": false, "name": "Sales", "columnPrefix": "Field"})).unwrap();
+    assert_eq!(made["range"], "B2:C4");
+    is(&mut s, true);
+    s.execute("edit.undo", json!({})).unwrap();
+    assert!(bare(&s) == before, "undone");
+    is(&mut s, false);
+    s.execute("edit.redo", json!({})).unwrap();
+    is(&mut s, true);
+}
+
+fn shown(s: &Session, cell: &str) -> String {
+    s.doc().unwrap().wb.sheets[0].value(kition_sheet_core::CellRef::parse(cell).unwrap()).display()
+}
+
+fn formula(s: &Session, sheet: usize, cell: &str) -> String {
+    let cell = kition_sheet_core::CellRef::parse(cell).unwrap();
+    s.doc().unwrap().wb.sheets[sheet].cell(cell).and_then(|cell| cell.formula.as_ref()).map(|formula| formula.text.clone()).unwrap()
+}
+
+// A table made of cells without a header gets a header row, which goes in as `cell.insert` puts cells in: all that
+// is under the cells moves down with its cells (`regressions/issue-table-without-header`).
+
+#[test]
+fn a_table_without_a_header_moves_the_merged_cells_under_it() {
+    let s = headerless(&[
+        ("cell.set", json!({"cell": "B6", "input": "Total"})),
+        ("cell.merge", json!({"range": "B6:C7"})),
+        ("cell.merge", json!({"range": "E6:F7"})),
+    ]);
+    tabled(s, |s, moved| {
+        assert_eq!(merges(s), [if moved { "B7:C8" } else { "B6:C7" }, "E6:F7"]);
+        assert_eq!(shown(s, if moved { "B7" } else { "B6" }), "Total");
+    });
+}
+
+#[test]
+fn a_table_without_a_header_moves_the_comments_of_its_cells_and_under_it() {
+    let s = headerless(&[
+        ("comment.addNote", json!({"cell": "C2", "body": "in the table"})),
+        ("comment.add", json!({"cell": "B6", "body": "under it", "author": "Ann"})),
+        ("comment.addNote", json!({"cell": "E6", "body": "beside"})),
+    ]);
+    tabled(s, |s, moved| {
+        let on: Vec<(String, String)> = s.doc().unwrap().wb.sheets[0].comments.iter().map(|(at, c)| (at.a1(), c.text.clone())).collect();
+        let at = if moved { ["C3", "B7"] } else { ["C2", "B6"] };
+        for (cell, body) in [(at[0], "in the table"), (at[1], "under it"), ("E6", "beside")] {
+            assert!(on.contains(&(cell.into(), body.into())), "{body} on {cell}: {on:?}");
+        }
+        assert_eq!(on.len(), 3, "{on:?}");
+    });
+}
+
+#[test]
+fn a_table_without_a_header_moves_the_links_under_it_and_those_that_go_there() {
+    let s = headerless(&[
+        ("link.insert", json!({"cell": "C6", "target": "https://example.org/guide", "text": "Guide"})),
+        ("link.insert", json!({"cell": "E1", "target": "Sheet1!C6", "text": "To the guide"})),
+    ]);
+    tabled(s, |s, moved| {
+        let links = &s.doc().unwrap().wb.sheets[0].hyperlinks;
+        let on: Vec<(String, String)> = links.iter().map(|(at, link)| (at.a1(), link.target.clone())).collect();
+        let at = if moved { "C7" } else { "C6" };
+        assert!(on.contains(&(at.into(), "https://example.org/guide".into())), "{on:?}");
+        assert!(on.contains(&("E1".into(), format!("Sheet1!{at}"))), "{on:?}");
+        assert_eq!(on.len(), 2, "{on:?}");
+    });
+}
+
+#[test]
+fn a_table_without_a_header_moves_the_table_under_it() {
+    let s = headerless(&[
+        ("range.setValues", json!({"range": "B6", "values": [["Item", "Cost"], ["Tea", 5], ["Jam", 6]]})),
+        ("table.insert", json!({"range": "B6:C8", "header": true, "name": "Costs"})),
+        ("cell.set", json!({"cell": "E1", "input": "=SUM(Costs[Cost])"})),
+    ]);
+    tabled(s, |s, moved| {
+        let costs = s.doc().unwrap().wb.sheets[0].tables.iter().find(|t| t.name == "Costs").unwrap().clone();
+        assert_eq!(costs.range.a1(), if moved { "B7:C9" } else { "B6:C8" });
+        assert_eq!(costs.columns.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Item", "Cost"]);
+        assert_eq!(shown(s, if moved { "C7" } else { "C6" }), "Cost", "the header stands over its column");
+        assert_eq!(shown(s, "E1"), "11");
+    });
+}
+
+#[test]
+fn a_table_without_a_header_keeps_what_formulas_read() {
+    let s = headerless(&[
+        ("range.setValues", json!({"range": "B6", "values": [[10, 20]]})),
+        ("cell.set", json!({"cell": "E1", "input": "=SUM(B2:C3)"})),
+        ("cell.set", json!({"cell": "E2", "input": "=B6+$C$6"})),
+        ("cell.set", json!({"cell": "C8", "input": "=C6*2"})),
+        ("name.define", json!({"name": "Costs", "refersTo": "=Sheet1!$B$6:$C$6"})),
+        ("cell.set", json!({"cell": "E3", "input": "=SUM(Costs)"})),
+        ("sheet.insert", json!({"name": "Summary"})),
+        ("cell.set", json!({"cell": "A1", "input": "=Sheet1!B6"})),
+        ("sheet.activate", json!({"sheet": "Sheet1"})),
+    ]);
+    tabled(s, |s, moved| {
+        let texts = [formula(s, 0, "E1"), formula(s, 0, "E2"), formula(s, 0, if moved { "C9" } else { "C8" }), formula(s, 1, "A1")];
+        assert_eq!(texts, if moved { ["SUM(B3:C4)", "B7+$C$7", "C7*2", "Sheet1!B7"] } else { ["SUM(B2:C3)", "B6+$C$6", "C6*2", "Sheet1!B6"] });
+        assert_eq!(["E1", "E2", "E3", if moved { "C9" } else { "C8" }].map(|cell| shown(s, cell)), ["10", "30", "30", "40"]);
+    });
+}
+
+#[test]
+fn a_table_without_a_header_moves_the_rules_under_it() {
+    let s = headerless(&[
+        ("data.validation", json!({"range": "B6:C7", "kind": "list", "value": "1,2,3"})),
+        ("conditionalFormat.apply", json!({"range": "B6:C7", "rule": {"kind": "dataBar", "color": {"rgb": "#638EC6"}}})),
+    ]);
+    tabled(s, |s, moved| {
+        let sheet = &s.doc().unwrap().wb.sheets[0];
+        let on = |ranges: &[kition_sheet_core::RangeRef]| ranges.iter().map(|r| r.a1()).collect::<Vec<_>>();
+        let cells = [if moved { "B7:C8" } else { "B6:C7" }];
+        assert_eq!(
+            (on(&sheet.validations[0].ranges), on(&sheet.cond_formats[0].ranges)),
+            (cells.map(str::to_owned).into(), cells.map(str::to_owned).into())
+        );
+    });
+}
+
+/// Where a part of something would move, or go off the sheet, no table is made.
+#[test]
+fn a_table_without_a_header_tears_nothing_apart() {
+    let costs = json!({"range": "C6", "values": [["Item", "Cost"], ["Tea", 5]]});
+    let wider: [(&[(&str, Json)], &str); 3] = [
+        (&[("cell.merge", json!({"range": "C6:D7"}))], "Only a part of the merged cells C6:D7 would move."),
+        (
+            &[("range.setValues", costs), ("table.insert", json!({"range": "C6:D7", "header": true, "name": "Costs"}))],
+            "Only a part of the header of the table Costs would move.",
+        ),
+        (&[("cell.set", json!({"cell": "C1048576", "input": "last"}))], "cannot shift nonblank cells off of the worksheet"),
+    ];
+    for (setup, why) in wider {
+        let mut s = headerless(setup);
+        let (before, steps) = (s.doc().unwrap().wb.clone(), s.doc().unwrap().undo.len());
+        let refused = s.execute("table.insert", json!({"range": "B2:C3", "header": false})).unwrap_err().to_string();
+        assert!(refused.contains(why), "{refused}");
+        assert!(s.doc().unwrap().wb == before && s.doc().unwrap().undo.len() == steps, "{why}");
+        // With a header of its own nothing moves.
+        s.execute("table.insert", json!({"range": "B2:C3", "header": true})).unwrap();
+    }
+    // The last rows of the sheet have no room for a header, filled or not.
+    for last in [json!([[1], [2]]), json!([[1], [null]])] {
+        let mut s = headerless(&[("range.setValues", json!({"range": "E1048575", "values": last}))]);
+        let before = s.doc().unwrap().wb.clone();
+        let refused = s.execute("table.insert", json!({"range": "E1048575:E1048576", "header": false})).unwrap_err().to_string();
+        assert!(refused.contains("cannot shift nonblank cells off of the worksheet"), "{refused}");
+        assert!(s.doc().unwrap().wb == before);
+    }
+}
+
+/// What was cut or copied is not where it was, as after `cell.insert`.
+#[test]
+fn a_table_without_a_header_ends_copying() {
+    let mut s = headerless(&[("cell.set", json!({"cell": "B6", "input": "x"})), ("edit.copy", json!({"range": "B6"}))]);
+    s.execute("table.insert", json!({"range": "B2:C3", "header": false})).unwrap();
+    assert!(s.clipboard.is_none());
+}

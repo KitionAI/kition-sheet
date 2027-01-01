@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-table-without-header
+feature: sheet.tables.design
+intent: >-
+  A table made of cells without a header gets a header row of its own. All that is under the cells moves down with
+  its cells: merged areas, comments, links, rules, another table, and what formulas read. Where only a part of a
+  merged area or of a table would move, or something would go off the sheet, no table is made and nothing changes.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/shifted_cells_and_merges.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: shifted_cells_and_merges
+      filter: a_table_without_a_header_
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2027-01-01"

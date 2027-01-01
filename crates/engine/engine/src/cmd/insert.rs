@@ -437,7 +437,7 @@ fn insert_table(s: &mut Session, p: &Json) -> Result<Json> {
     let prefix = str_param(p, "columnPrefix").filter(|x| !x.trim().is_empty()).map_or_else(|| s.prefs.column_prefix.clone(), str::to_string);
     let filter = bool_param(p, "filter").unwrap_or(true);
     let id = next_object_id(&d.wb)?;
-    edit(s, |cx| {
+    let made = edit(s, |cx| {
         // Merged cells in a table come apart (their text stays in the first cell).
         cx.sheet_mut(sheet)?.merges.retain(|m| !m.intersects(&r));
         for c in &header_pictures {
@@ -451,19 +451,15 @@ fn insert_table(s: &mut Session, p: &Json) -> Result<Json> {
         let r = if header {
             r
         } else {
+            if r.end.row + 1 >= kition_sheet_core::MAX_ROWS {
+                return Err(EngineError::Other(super::sheet::PUSHES_OFF.into()));
+            }
+            let first = RangeRef::new(r.start, CellRef::new(r.start.row, r.end.col));
+            super::sheet::put_cells_in(cx, sheet, kition_sheet_formula::adjust::Axis::Rows, first)?;
             let sh = cx.sheet_mut(sheet)?;
-            sh.cells.shift_rows_in_cols(r.start.col, r.end.col, r.start.row, 1);
-            sh.cell_pictures = std::mem::take(&mut sh.cell_pictures)
-                .into_iter()
-                .filter_map(|(c, v)| {
-                    let dest = if c.col >= r.start.col && c.col <= r.end.col && c.row >= r.start.row { c.offset(1, 0) } else { Some(c) };
-                    dest.map(|c| (c, v))
-                })
-                .collect();
             for (i, c) in (r.start.col..=r.end.col).enumerate() {
                 sh.set_value(CellRef::new(r.start.row, c), kition_sheet_core::Value::text(format!("{prefix}{}", i + 1)));
             }
-            cx.structural = true;
             RangeRef::new(r.start, CellRef::new(r.end.row + 1, r.end.col))
         };
         let sh = cx.sheet_mut(sheet)?;
@@ -508,7 +504,11 @@ fn insert_table(s: &mut Session, p: &Json) -> Result<Json> {
         });
         cx.structural = true;
         Ok(json!({"id": id, "table": name, "range": r.a1(), "style": style}))
-    })
+    })?;
+    if !header {
+        super::sheet::cancel_copy_mode(s);
+    }
+    Ok(made)
 }
 
 /// Only Format As Table: the style's look written into the cells as their own format, with

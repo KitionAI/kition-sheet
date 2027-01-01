@@ -241,7 +241,7 @@ fn shift_controls(sh: &mut Sheet, sizes: Vec<(AnchorMode, Option<f64>)>, axis: A
 const SPLITS_REPORT: &str = "This change would split a PivotTable report. Insert, delete or move cells outside the report, or take the whole report.";
 
 /// Refusal of a change that would push something past the last row or column.
-const PUSHES_OFF: &str = "To prevent possible loss of data, Excel cannot shift nonblank cells off of the worksheet.";
+pub(super) const PUSHES_OFF: &str = "To prevent possible loss of data, Excel cannot shift nonblank cells off of the worksheet.";
 
 /// Whether cells inserted by `e` would push something off the sheet: a value, a formula, a picture, a note, a
 /// link, a sparkline, merged cells or a table.
@@ -704,7 +704,7 @@ fn adjust_links(sh: &mut Sheet, map: impl Fn(kition_sheet_formula::Expr) -> kiti
 
 /// Inserting or deleting cells moves the copied block away from the stored source range, so it
 /// cancels copy/cut mode for this workbook (a later paste would take the wrong cells).
-fn cancel_copy_mode(s: &mut Session) {
+pub(super) fn cancel_copy_mode(s: &mut Session) {
     let uid = s.doc().map(|d| d.uid).ok();
     if s.clipboard.as_ref().is_some_and(|c| Some(c.doc_uid) == uid) {
         s.clipboard = None;
@@ -878,28 +878,32 @@ pub(super) fn insert_cells(s: &mut Session, p: &Json) -> Result<Json> {
         "column" => return insert_lines(s, &json!({"sheet":sheet,"cols": RangeRef::cols(r.start.col, r.end.col).a1()}), Axis::Cols),
         _ => {}
     }
-    let e = Edit::InsertCells { axis: if shift == "right" { Axis::Cols } else { Axis::Rows }, range: r };
-    let right = shift == "right";
-    let out = edit(s, |cx| {
+    edit(s, |cx| {
         cx.moves_only = true;
-        let sh = cx.sheet_mut(sheet)?;
-        if pushes_off(sh, &e) {
-            return Err(EngineError::Other(PUSHES_OFF.into()));
-        }
-        if right {
-            sh.cells.shift_cols_in_rows(r.start.row, r.end.row, r.start.col, r.width() as i64);
-        } else {
-            sh.cells.shift_rows_in_cols(r.start.col, r.end.col, r.start.row, r.height() as i64);
-        }
-        shift_cell_features(sh, &e)?;
-        let name = cx.wb.sheet(sheet).map(|s| s.name.clone()).unwrap_or_default();
-        rewrite(&mut cx.wb, &name, &e);
-        cx.log_structure(sheet, &e);
-        cx.structural = true;
-        Ok(Json::Null)
+        put_cells_in(cx, sheet, if shift == "right" { Axis::Cols } else { Axis::Rows }, r)
     })?;
     cancel_copy_mode(s);
-    Ok(out)
+    Ok(Json::Null)
+}
+
+/// Puts blank cells in at `r`: what is there and after it in its rows (`Axis::Cols`) or its columns (`Axis::Rows`)
+/// moves on, with all that is on the cells and all that names them.
+pub(super) fn put_cells_in(cx: &mut Ctx, sheet: usize, axis: Axis, r: RangeRef) -> Result<()> {
+    let e = Edit::InsertCells { axis, range: r };
+    let sh = cx.sheet_mut(sheet)?;
+    if pushes_off(sh, &e) {
+        return Err(EngineError::Other(PUSHES_OFF.into()));
+    }
+    match axis {
+        Axis::Cols => sh.cells.shift_cols_in_rows(r.start.row, r.end.row, r.start.col, r.width() as i64),
+        Axis::Rows => sh.cells.shift_rows_in_cols(r.start.col, r.end.col, r.start.row, r.height() as i64),
+    }
+    shift_cell_features(sh, &e)?;
+    let name = cx.wb.sheet(sheet).map(|s| s.name.clone()).unwrap_or_default();
+    rewrite(&mut cx.wb, &name, &e);
+    cx.log_structure(sheet, &e);
+    cx.structural = true;
+    Ok(())
 }
 
 pub(super) fn delete_cells(s: &mut Session, p: &Json) -> Result<Json> {
