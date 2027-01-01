@@ -99,11 +99,6 @@ fn fail(cmd: &str, e: DrawingError) -> EngineError {
     bad(cmd, format!("{}{property}: {}", e.code, e.message))
 }
 
-/// Shapes and text boxes, and ink strokes (`KitDrawing 1.2`); icons are not drawing objects.
-fn is_drawing(sh: &Shape) -> bool {
-    !matches!(sh.kind, ShapeKind::Icon)
-}
-
 fn object_ids(p: &Json) -> std::result::Result<Option<Vec<u32>>, DrawingError> {
     let list: Vec<&Json> = match (p.get("ids"), p.get("id")) {
         (Some(Json::Array(a)), _) => a.iter().collect(),
@@ -131,7 +126,7 @@ pub fn objects(wb: &Workbook) -> Vec<DrawingObject> {
     // A group stands where its first member is, in the members' place.
     let mut out = Vec::new();
     let mut groups_seen = Vec::new();
-    for sh in sheet.shapes.iter().filter(|sh| is_drawing(sh)) {
+    for sh in &sheet.shapes {
         match sh.groups.first() {
             None => out.push(to_drawing(sheet, sh)),
             Some(&key) if !groups_seen.contains(&key) => {
@@ -241,7 +236,7 @@ fn sheet_of_ids<T: AsRef<str>>(cmd: &str, wb: &Workbook, ids: &[T]) -> Result<us
 fn object_of(wb: &Workbook, id: u32) -> Option<DrawingObject> {
     let si = sheet_holding(wb, id)?;
     let sheet = wb.sheet(si)?;
-    if let Some(sh) = sheet.shapes.iter().find(|sh| sh.id == id && is_drawing(sh)) {
+    if let Some(sh) = sheet.shapes.iter().find(|sh| sh.id == id) {
         return Some(to_drawing(sheet, sh));
     }
     if is_group(sheet, id) {
@@ -569,9 +564,6 @@ fn apply(s: &mut Session, cmd: &str, p: &Json) -> Result<Json> {
             continue;
         }
         let sh = sheet.shapes.iter().find(|sh| sh.id == *id).ok_or_else(|| fail(cmd, DrawingError::not_found(&id.to_string())))?;
-        if !is_drawing(sh) {
-            return Err(fail(cmd, DrawingError::unsupported("kind", format!("object {id} is an icon or an ink stroke"))));
-        }
         let before = to_drawing(sheet, sh);
         let after = applied(&before)?;
         if after.frame != before.frame && !sh.groups.is_empty() {
@@ -579,6 +571,17 @@ fn apply(s: &mut Session, cmd: &str, p: &Json) -> Result<Json> {
         }
         let mut shape = sh.clone();
         write_back(sheet, &mut shape, &before, &after).map_err(|e| fail(cmd, e))?;
+        // An icon's text is its name and is not drawn: one given words, its name's too, is an
+        // ordinary shape, which shows them. A look or a layout alone would change nothing seen.
+        if sh.kind == ShapeKind::Icon && matches!(op, DrawingOp::Text { .. }) {
+            if !p.get("text").is_some_and(Json::is_string) && words(&after) == words(&before) {
+                let how = format!(
+                    "object {id} is an icon: its text is its name, which is not drawn. To write on it, give the words alone first, `text: \"...\"`"
+                );
+                return Err(fail(cmd, DrawingError::unsupported("text", how)));
+            }
+            shape.kind = ShapeKind::Shape;
+        }
         changes.push(shape);
     }
     let delete = matches!(op, DrawingOp::Delete(_));
@@ -621,6 +624,11 @@ fn apply(s: &mut Session, cmd: &str, p: &Json) -> Result<Json> {
     Ok(json!({ "frames": frames }))
 }
 
+/// The words of a described object's text, without their looks.
+fn words(o: &DrawingObject) -> String {
+    o.text.as_ref().map(dm::TextBody::text).unwrap_or_default()
+}
+
 /// Where a member at `was` goes with its group, whose frame `from` becomes `to`.
 pub fn carried(was: &Xfrm, from: &Xfrm, to: &Xfrm) -> Xfrm {
     let (sx, sy) = (to.width / from.width.max(1e-6), to.height / from.height.max(1e-6));
@@ -649,7 +657,7 @@ fn connect(s: &mut Session, p: &Json) -> Result<Json> {
     }
     let end_of = |text: &str| -> Result<(u32, DrawingObject)> {
         let id: u32 = text.parse().map_err(|_| fail(CMD, DrawingError::not_found(text)))?;
-        let sh = sheet.shapes.iter().find(|sh| sh.id == id && is_drawing(sh)).ok_or_else(|| {
+        let sh = sheet.shapes.iter().find(|sh| sh.id == id).ok_or_else(|| {
             let what = if sheet.charts.iter().any(|ch| ch.id == id) || is_group(sheet, id) {
                 DrawingError::unsupported("from", format!("object {id} is not a shape"))
             } else {
@@ -823,7 +831,7 @@ pub(crate) fn accent_pen() -> stored::Color {
 /// A Sheet shape, described (`KitDrawing` DR1): its frame from its anchor, in the engine's pixels
 /// (a command answers it in points, [`lengths::object_in_points`]), and its stored geometry, fill,
 /// pen and effects as the shared conversions describe them, so the description is a subset of what
-/// is stored, member for member.
+/// is stored, member for member. An icon is a shape whose text is its name, as its file has it.
 pub fn to_drawing(sheet: &Sheet, sh: &Shape) -> DrawingObject {
     let a = &sh.anchor;
     let (x, y, w, h) = (
@@ -996,7 +1004,7 @@ fn write_back(sheet: &Sheet, sh: &mut Shape, before: &DrawingObject, after: &Dra
     if sh.kind == ShapeKind::Ink {
         let (a, b) = (&after.frame, &before.frame);
         if (a.width, a.height, a.rotation, a.flip_h, a.flip_v) != (b.width, b.height, b.rotation, b.flip_h, b.flip_v) {
-            return Err(DrawingError::unsupported("frame", "ink moves; it does not resize or turn"));
+            return Err(DrawingError::unsupported("frame", "ink moves; it does not resize or turn: delete it and draw it again with drawing.ink"));
         }
         for (property, changed) in [
             ("fill", after.fill != before.fill),
@@ -1005,7 +1013,7 @@ fn write_back(sheet: &Sheet, sh: &mut Shape, before: &DrawingObject, after: &Dra
             ("text", after.text != before.text),
         ] {
             if changed {
-                return Err(DrawingError::unsupported(property, "ink keeps its pen's look"));
+                return Err(DrawingError::unsupported(property, "ink keeps its pen's look: delete it and draw it again with drawing.ink"));
             }
         }
     }

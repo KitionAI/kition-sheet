@@ -128,6 +128,9 @@
 - `drawing.chart {kind}` changes the series that follow the chart; a series given a kind of its own keeps it. When every
   series has one, the call says so and changes nothing. Bars lie across the chart, so a line beside them goes on the
   secondary axis, and a combination that cannot be one chart is refused with what to change.
+- An icon is described, moved, formatted and deleted by the id `icon.insert` answers, as a shape is. Words given with
+  `drawing.text`, or typed on it, are written on it. Bold, a font or a colour while a shape's text is typed keeps what was
+  typed.
 
 ## 0.2.2026123020
 

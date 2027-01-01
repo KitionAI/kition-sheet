@@ -1495,6 +1495,55 @@ fn font_commands_and_symbols_reach_a_selected_text_box() {
     assert!(text.to_string().contains("Box＋"), "{text}");
 }
 
+/// Bold while a text box is typed in is for what it says with the typing, which stays.
+#[test]
+fn a_font_command_keeps_what_is_being_typed_in_a_text_box() {
+    let mut doc = SheetDocument::create("Box.xlsx", 0, 0).unwrap();
+    let frame = json!({ "x": 225, "y": 45, "width": 90, "height": 30 });
+    doc.execute("drawing.insert", json!({ "kind": "textBox", "text": "Box", "frame": frame })).unwrap();
+    click(&mut doc, (HEADER_W + 360.0, HEADER_H + 80.0), false);
+    key(&mut doc, "F2", false);
+    KitTools::text(&mut doc, " two", 1.0).unwrap();
+    doc.execute("format.bold", json!({})).unwrap();
+    let text = doc.execute("drawing.describe", json!({})).unwrap()["objects"][0]["text"]["paragraphs"][0]["runs"][0].clone();
+    assert_eq!((&text["text"], &text["bold"]), (&json!("Box two"), &json!(true)));
+}
+
+/// An icon's text is its name, which is not on the sheet: Bold with an icon selected is for the
+/// cells, and what is typed on it is words of its own, the name's too.
+#[test]
+fn an_icon_takes_words_typed_on_it_and_no_font_command() {
+    let icon = || {
+        let mut doc = SheetDocument::create("Icon.xlsx", 0, 0).unwrap();
+        doc.execute("icon.insert", json!({ "name": "chart", "at": "C3" })).unwrap();
+        let f = doc.drawing_objects()[0].frame;
+        click(&mut doc, (HEADER_W + f.x + f.width / 2.0, HEADER_H + f.y + f.height / 2.0), false);
+        assert_ne!(get(&doc, "shape"), Json::Null);
+        doc
+    };
+    use kition_sheet_engine::model::ShapeKind;
+    let kind = |doc: &SheetDocument| doc.sheet().unwrap().1.shapes[0].kind;
+    let text =
+        |doc: &mut SheetDocument| doc.execute("drawing.describe", json!({})).unwrap()["objects"][0]["text"]["paragraphs"][0]["runs"][0].clone();
+    let mut doc = icon();
+    let name = text(&mut doc);
+    assert_ne!(doc.execute("format.bold", json!({})).unwrap(), json!({ "shapes": true }));
+    assert_eq!((kind(&doc), text(&mut doc)), (ShapeKind::Icon, name));
+    // Opened to type and left without a word, it is the icon it was.
+    key(&mut doc, "F2", false);
+    key(&mut doc, "Escape", false);
+    assert_eq!(kind(&doc), ShapeKind::Icon);
+    KitTools::text(&mut doc, "chart", 1.0).unwrap();
+    key(&mut doc, "Escape", false);
+    assert_eq!((kind(&doc), &text(&mut doc)["text"]), (ShapeKind::Shape, &json!("chart")));
+    // Bold while words are typed is for those words, which stay.
+    let mut doc = icon();
+    KitTools::text(&mut doc, "Up", 1.0).unwrap();
+    doc.execute("format.bold", json!({})).unwrap();
+    let run = text(&mut doc);
+    assert_eq!((kind(&doc), &run["text"], &run["bold"]), (ShapeKind::Shape, &json!("Up"), &json!(true)));
+}
+
 /// IMP-C39: a value typed into a cell its data validation refuses stays in the cell
 /// being typed, with the rule's message; a value it allows goes in.
 #[test]

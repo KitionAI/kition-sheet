@@ -13,6 +13,7 @@ use kition_office_core::model::{DrawingObject, ObjectKind};
 use kition_office_core::ops::{DrawingOp, FrameChange};
 use kition_office_core::{Point, Xfrm};
 use kition_sheet_engine::cmd::lengths;
+use kition_sheet_engine::model::{Shape, ShapeKind};
 use serde_json::json;
 
 use crate::{ACCENT, Drag, SheetDocument, engine_error, header_h, header_w, sheet_corner};
@@ -28,6 +29,18 @@ const ADJUST: [u8; 4] = [255, 214, 0, 255];
 pub(crate) struct ShapeEdit {
     pub id: u32,
     pub text: String,
+}
+
+impl ShapeEdit {
+    /// Shape `of` as it looks with the text typed so far; an icon shows words once it has some.
+    pub(crate) fn shown(&self, of: &Shape) -> Shape {
+        let mut shape = of.clone();
+        shape.set_text(&self.text);
+        if shape.kind == ShapeKind::Icon && !self.text.is_empty() {
+            shape.kind = ShapeKind::Shape;
+        }
+        shape
+    }
 }
 
 /// A gesture under way and its latest preview.
@@ -123,14 +136,25 @@ impl SheetDocument {
         handle.then_some(self.session.selected_shape).flatten()
     }
 
+    /// Whether object `id` is an icon, whose text is its name and is not drawn.
+    fn is_icon(&self, id: &str) -> bool {
+        self.sheet().is_some_and(|(_, sheet)| sheet.shapes.iter().any(|s| s.kind == ShapeKind::Icon && s.id.to_string() == id))
+    }
+
+    /// The words an object shows.
+    fn shown_text(&self, o: &DrawingObject) -> String {
+        o.text.as_ref().filter(|_| !self.is_icon(&o.id)).map(|t| t.text()).unwrap_or_default()
+    }
+
     /// Sets the shape being typed, entering what was typed into the shape before.
     pub(crate) fn finish_shape_text(&mut self) -> Result<(), String> {
         if let Some(edit) = self.shape_edit.take() {
             self.edits += 1;
-            let unchanged =
-                self.drawing_objects().iter().any(|o| o.id == edit.id.to_string() && o.text.as_ref().is_some_and(|t| t.text() == edit.text));
-            if !unchanged {
-                self.session.execute("drawing.text", json!({ "ids": [edit.id.to_string()], "text": edit.text })).map_err(engine_error)?;
+            // An icon given no words stays an icon; any words, its name's too, are written on it.
+            let id = edit.id.to_string();
+            let shown = self.drawing_objects().iter().find(|o| o.id == id).map(|o| self.shown_text(o));
+            if shown.as_ref() != Some(&edit.text) {
+                self.session.execute("drawing.text", json!({ "ids": [id], "text": edit.text })).map_err(engine_error)?;
             }
         }
         Ok(())
@@ -238,7 +262,7 @@ impl SheetDocument {
                 let id: u32 = hit.id.parse().map_err(|_| "a shape id is a number".to_string())?;
                 self.session.selected_shape = Some(id);
                 if self.shape_edit.is_none() {
-                    self.shape_edit = Some(ShapeEdit { id, text: hit.text.as_ref().map(|t| t.text()).unwrap_or_default() });
+                    self.shape_edit = Some(ShapeEdit { id, text: self.shown_text(&hit) });
                 }
                 self.edits += 1;
                 Ok(true)
@@ -461,7 +485,7 @@ impl SheetDocument {
             }
             "Escape" => self.session.selected_shape = None,
             "Enter" | "F2" if self.selected_object().is_some_and(|o| !matches!(o.kind, ObjectKind::Chart | ObjectKind::Ink)) => {
-                let text = self.selected_object().and_then(|o| o.text).map(|t| t.text()).unwrap_or_default();
+                let text = self.selected_object().map(|o| self.shown_text(&o)).unwrap_or_default();
                 self.shape_edit = Some(ShapeEdit { id, text });
             }
             _ => return Ok(false),
@@ -477,7 +501,7 @@ impl SheetDocument {
             && let Some(o) = self.selected_object().filter(|o| !matches!(o.kind, ObjectKind::Chart | ObjectKind::Ink))
             && let Some(id) = self.session.selected_shape
         {
-            self.shape_edit = Some(ShapeEdit { id, text: o.text.map(|t| t.text()).unwrap_or_default() });
+            self.shape_edit = Some(ShapeEdit { id, text: self.shown_text(&o) });
         }
         let Some(edit) = self.shape_edit.as_mut() else { return false };
         if edit.text.chars().count() + text.chars().count() <= 32_767 {
@@ -499,10 +523,16 @@ impl SheetDocument {
             ids.extend(self.session.selected_shape.filter(|_| self.selected_object().is_some()));
             ids.extend(self.also_selected.iter().copied());
         }
+        // What is being typed goes in first and takes the format too: an icon given words is a shape.
+        if let Err(e) = self.finish_shape_text() {
+            return Some(Err(e));
+        }
         let objects: Vec<DrawingObject> = self
             .drawing_objects()
             .into_iter()
-            .filter(|o| ids.iter().any(|id| o.id == id.to_string()) && matches!(o.kind, ObjectKind::Shape | ObjectKind::TextBox))
+            .filter(|o| {
+                ids.iter().any(|id| o.id == id.to_string()) && matches!(o.kind, ObjectKind::Shape | ObjectKind::TextBox) && !self.is_icon(&o.id)
+            })
             .collect();
         if objects.is_empty() {
             return None;
@@ -511,7 +541,6 @@ impl SheetDocument {
     }
 
     fn format_shapes(&mut self, command: &str, params: &serde_json::Value, objects: Vec<DrawingObject>) -> Result<serde_json::Value, String> {
-        self.finish_shape_text()?;
         // A toggle turns on unless every run already has it.
         let on = crate::edit::switch_name(command).and_then(|name| params.get(name)).and_then(serde_json::Value::as_bool);
         let all = |test: &dyn Fn(&kition_office_core::model::Run) -> bool| {
@@ -684,8 +713,7 @@ impl SheetDocument {
     fn shape_caret(&self) -> Option<[f64; 3]> {
         let edit = self.shape_edit.as_ref()?;
         let (_, sheet) = self.sheet()?;
-        let mut shape = sheet.shapes.iter().find(|s| s.id == edit.id)?.clone();
-        shape.set_text(&edit.text);
+        let shape = edit.shown(sheet.shapes.iter().find(|s| s.id == edit.id)?);
         let (w, h) = (shape.anchor.width.max(0.0), shape.anchor.height.max(0.0));
         let at = Self::canvas_place(sheet, shape.anchor.cell, shape.anchor.dx, shape.anchor.dy);
         let text = kition_sheet_engine::shape_text::shape_text(&shape);

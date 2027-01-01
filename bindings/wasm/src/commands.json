@@ -1805,7 +1805,7 @@
   "description": "Deletes drawing objects by their ids from drawing.describe."
  },
  "drawing.describe": {
-  "description": "Answers the sheet's drawing objects (shapes, text boxes, charts, ink, groups) with ids, geometry, fill, stroke, effects and text; default: the selected object or every shape. A shape's members are what the sheet stores for it, in the shared drawing types' JSON (colour transform amounts as fractions, lengths in points, angles in degrees).",
+  "description": "Answers the sheet's drawing objects (shapes, text boxes, pictures, charts, ink, groups; an icon is a shape whose text is its name) with ids, geometry, fill, stroke, effects and text; default: the selected object or every shape. A shape's members are what the sheet stores for it, in the shared drawing types' JSON (colour transform amounts as fractions, lengths in points, angles in degrees).",
   "output": {
    "additionalProperties": true,
    "properties": {
@@ -1873,7 +1873,7 @@
   "description": "Moves one end of a connector to another object's connection site or to a point."
  },
  "drawing.text": {
-  "description": "Replaces the text of the drawing objects in `ids`: `text` is the text object drawing.describe reads ({\"paragraphs\": [...]}, with its frame members), written back by the same names."
+  "description": "Replaces the text of the drawing objects in `ids`: `text` is the text object drawing.describe reads ({\"paragraphs\": [...]}, with its frame members), written back by the same names. An icon's text is its name, which is not drawn: words alone, `text` a string, are written on it."
  },
  "drawing.transform": {
   "description": "Sets the frame of the one object `ids` names ({ids: [one id], frame}), or moves (dx, dy), rotates or flips the objects `ids` names.",

@@ -1245,9 +1245,7 @@ impl SheetDocument {
             let typed;
             let shape = match self.shape_edit.as_ref().filter(|_| paint.editor) {
                 Some(edit) if edit.id == shape.id => {
-                    let mut t = shape.clone();
-                    t.set_text(&edit.text);
-                    typed = t;
+                    typed = edit.shown(shape);
                     &typed
                 }
                 _ => shape,

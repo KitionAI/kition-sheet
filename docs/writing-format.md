@@ -198,7 +198,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `sheet` json
   - `x` number, read by the command beside its listed parameters
   - `y` number
-- `drawing.describe` (reads): Answers the sheet's drawing objects (shapes, text boxes, charts, ink, groups) with ids, geometry, fill, stroke, effects and text; default: the selected object or every shape. A shape's members are what the sheet stores for it, in the shared drawing types' JSON (colour transform amounts as fractions, lengths in points, angles in degrees).
+- `drawing.describe` (reads): Answers the sheet's drawing objects (shapes, text boxes, pictures, charts, ink, groups; an icon is a shape whose text is its name) with ids, geometry, fill, stroke, effects and text; default: the selected object or every shape. A shape's members are what the sheet stores for it, in the shared drawing types' JSON (colour transform amounts as fractions, lengths in points, angles in degrees).
   - `ids` array
 - `drawing.insert` (writes): Inserts a drawing object (shape, text box, chart or picture) with geometry, a frame in sheet points, placement, fill, stroke and text; answers its id. An agent gives no `table`: table.insert {range}, once range.setValues {range, values} has written its cells: a table on a sheet is made of cells.
   - `chart` object, kind chart: the chart as drawing.describe writes one, {kind, grouping?, title?, legend?, labels?, axes?}; its categories and series are the cells of `range`, so any given must be what those cells hold
@@ -230,7 +230,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `geometry` json
   - `ids` array, required
   - `stroke` json
-- `drawing.text` (writes): Replaces the text of the drawing objects in `ids`: `text` is the text object drawing.describe reads ({"paragraphs": [...]}, with its frame members), written back by the same names.
+- `drawing.text` (writes): Replaces the text of the drawing objects in `ids`: `text` is the text object drawing.describe reads ({"paragraphs": [...]}, with its frame members), written back by the same names. An icon's text is its name, which is not drawn: words alone, `text` a string, are written on it.
   - `ids` array, required
   - `text` object, {paragraphs, verticalAlign?, insets?, wrap?, autofit?, warp?, textDirection?, columns?, columnSpacing?} (the text object drawing.describe reads); the text object drawing.describe reads
   - `warp` json
