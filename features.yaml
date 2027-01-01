@@ -1353,7 +1353,7 @@ features:
       - crates/formats/xlsx/src/plain.rs
     target: "WPS Office"
     gap: Results that depend on the locale (currency signs, d/m order, weekday and month names) follow Chinese and en-US conventions; the rows that depend on them carry documented zh-CN results.
-    cases: [regressions/issue-subtotal-nested, sheet.formulas.results/formula-table, regressions/issue-formula-precision, regressions/issue-today-fixed-date, regressions/issue-manual-results-kept, regressions/issue-formula-result-length, sheet.formulas.results/function-tables, sheet.formulas.results/language-tables, sheet.formulas.results/common-formulas, sheet.formulas.results/through-files, regressions/issue-ordinary-formulas-of-files, regressions/issue-function-results-by-argument, regressions/issue-names-of-newer-functions-in-files, regressions/issue-47]
+    cases: [regressions/issue-subtotal-nested, sheet.formulas.results/formula-table, regressions/issue-formula-precision, regressions/issue-today-fixed-date, regressions/issue-manual-results-kept, regressions/issue-formula-result-length, sheet.formulas.results/function-tables, sheet.formulas.results/language-tables, sheet.formulas.results/common-formulas, sheet.formulas.results/through-files, regressions/issue-ordinary-formulas-of-files, regressions/issue-function-results-by-argument, regressions/issue-names-of-newer-functions-in-files, regressions/issue-47, regressions/issue-49]
     since: "2026-11-17"
   - id: sheet.formulas.references
     title: "References kept right through inserting, deleting, copying, cutting, sorting and sheet changes; recalculation, circular references and iterative calculation"
