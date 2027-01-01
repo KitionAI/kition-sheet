@@ -3,6 +3,7 @@
 ## Unreleased
 
 - SUBTOTAL excludes filtered rows with every function number. Codes 1 to 11 still count rows hidden by hand.
+- Showing the lines of a group leaves those of height or width 0 hidden, and SUBTOTAL 101 to 111 leaves such rows out.
 - A filter by how a text begins, ends or what it contains is the same filter in a saved `.xlsx`.
 - A filter for blanks shows the rows of formulas that give an empty text, and its list counts them as blanks.
 - An ordinary formula of an Excel workbook that reads a range where one value is wanted, such as `=$A$1:$A$3*2` or

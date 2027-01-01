@@ -1841,6 +1841,10 @@ fn detail(s: &mut Session, p: &Json, hide: bool) -> Result<Json> {
         // Lines beside the group that were named with it stay as they are.
         for i in lo..=hi {
             if let Some(e) = map.get_mut(&i).filter(|e| e.outline > 0) {
+                // As when ungrouping, one whose own height (or width) is 0 cannot come into view.
+                if !hide && e.hidden && e.size == Some(0.0) {
+                    continue;
+                }
                 e.hidden = hide;
             }
         }
