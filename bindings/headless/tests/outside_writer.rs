@@ -769,7 +769,7 @@ async fn narrowed_families_allow_unrelated_changes_and_refuse_their_dependencies
                 match family {
                     "paste" => ("range.setValues", json!({"range":"Data!B2","values":[["99"]]})),
                     "sort" => ("range.setValues", json!({"range":"Data!B7","values":[["99"]]})),
-                    "name" => ("name.define", json!({"name":"Rate","refersTo":"=Data!B8"})),
+                    "name" => ("name.define", json!({"name":"Rate","refersTo":"=Data!B10"})),
                     "validation" => ("data.validation", json!({"range":"Data!B7","kind":"whole","value":"2","secondValue":"9"})),
                     _ => ("range.setValues", json!({"range":"Data!B1","values":[["Changed header"]]})),
                 }
