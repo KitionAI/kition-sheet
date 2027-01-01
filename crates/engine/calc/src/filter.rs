@@ -1,9 +1,11 @@
 //! Filter membership shared by the editor and SUBTOTAL.
 
 use std::cmp::Ordering;
+use std::collections::BTreeSet;
+use std::sync::Arc;
 
-use kition_sheet_core::{CellRef, RangeRef, Value, date::DateTime};
-use kition_sheet_model::{FilterCriterion, Sheet, Table, Workbook};
+use kition_sheet_core::{CellError, CellRef, RangeRef, Value, date::DateTime};
+use kition_sheet_model::{FilterCriterion, LineInfo, Sheet, Table, Workbook};
 
 /// A filter on the sheet: its own AutoFilter, or a table's header buttons. `range` runs from the
 /// header row down to the last row filtered (a table's totals row excluded).
@@ -134,12 +136,17 @@ pub fn told_apart(wb: &Workbook, sh: &Sheet, r: RangeRef, col: u32, criterion: &
     apart
 }
 
+/// Whether a filter takes a cell with the value `v` for a blank one: a formula may answer an empty text.
+pub fn is_blank(v: &Value) -> bool {
+    v.is_empty() || matches!(v, Value::Text(text) if text.is_empty())
+}
+
 /// Whether the cell `c` meets a criterion told by its date: a cell of another kind has none. `apart`:
 /// the texts that name no date ([`told_apart`]).
 pub fn date_ok(wb: &Workbook, sh: &Sheet, c: CellRef, criterion: &FilterCriterion, apart: &std::collections::HashSet<String>, today: f64) -> bool {
     let v = sh.value(c);
     match criterion {
-        FilterCriterion::Dates { blanks, .. } if v.is_empty() => *blanks,
+        FilterCriterion::Dates { blanks, .. } if is_blank(&v) => *blanks,
         FilterCriterion::Dates { dates, values, .. } => {
             let at = date_at(wb, sh, c);
             let text = crate::display::cell_text(wb, sh, c);
@@ -184,8 +191,8 @@ pub fn filtered_rows(wb: &Workbook, sh: &Sheet, r: RangeRef, criteria: &[(u32, F
             let text = crate::display::cell_text(wb, sh, c);
             let ok = match crit {
                 FilterCriterion::Values { values, blanks } => {
-                    if v.is_empty() {
-                        *blanks
+                    if is_blank(&v) {
+                        *blanks || values.iter().any(String::is_empty)
                     } else {
                         values.iter().any(|x| x.eq_ignore_ascii_case(&text) || x.eq_ignore_ascii_case(&v.display()))
                     }
@@ -220,4 +227,133 @@ pub fn filtered_rows(wb: &Workbook, sh: &Sheet, r: RangeRef, criteria: &[(u32, F
         hide.push((row, !visible));
     }
     hide
+}
+
+/// The sheet's filters that have criteria, each with its range.
+fn filters_on(sh: &Sheet) -> impl Iterator<Item = (RangeRef, &Vec<(u32, FilterCriterion)>)> {
+    let own = sh.autofilter.iter().map(|af| (af.range, &af.criteria));
+    own.chain(sh.tables.iter().filter_map(|t| Some((table_filter_range(t)?, &t.criteria)))).filter(|(_, criteria)| !criteria.is_empty())
+}
+
+/// Takes the mark of a filtered row ([`LineInfo::filtered`]) from the rows of `sh` in view, which it says
+/// nothing of. Returns whether there were any.
+///
+/// [`LineInfo::filtered`]: kition_sheet_model::LineInfo::filtered
+pub fn unmark_shown(sh: &mut Arc<Sheet>) -> bool {
+    let left = |line: &LineInfo| line.filtered && !line.hidden;
+    let any = sh.rows.values().any(left);
+    if any {
+        Arc::make_mut(sh).rows.values_mut().filter(|line| left(line)).for_each(|line| line.filtered = false);
+    }
+    any
+}
+
+/// Marks the rows that the filters of a workbook hide ([`LineInfo::filtered`]), for one just read from a
+/// file that holds the criteria and the hidden rows and not what hid them: a hidden row that fails was
+/// filtered. It fails by all that its cells can be taken for: what the file holds, what is calculated where
+/// the file lacks a result, and, in a sheet that shows its formulas, their texts and their results. A row
+/// that passes by one of them, or that cannot be told, is left as one hidden by hand. `spilled`: the results
+/// in the cells that formulas fill, by the names of their sheets, which the workbook has not.
+///
+/// [`LineInfo::filtered`]: kition_sheet_model::LineInfo::filtered
+pub fn mark_filtered(wb: &mut Workbook, spilled: Vec<(String, CellRef, Value)>) {
+    let hides = |sh: &Sheet| sh.rows.values().any(|line| line.hidden) && filters_on(sh).next().is_some();
+    if !wb.sheets.iter().any(|sh| hides(sh)) {
+        return;
+    }
+    let mut held = wb.clone();
+    for (name, at, value) in spilled {
+        if let Some(sheet) = held.sheet_index(&name).and_then(|i| held.sheet_mut(i)) {
+            sheet.spill.insert(at, value);
+        }
+    }
+    let calculate = held.sheets.iter().any(|sh| hides(sh) && lacks_results(sh));
+    let formulas: usize = wb.sheets.iter().map(|sh| sh.cells.iter().filter(|(_, cell)| cell.formula.is_some()).count()).sum();
+    let mut marked: BTreeSet<(usize, u32)> = BTreeSet::new();
+    let mut agreed = false;
+    // A result may be a SUBTOTAL of rows a filter hid: calculated again with the marks found, until they are
+    // the same ones. Those of a formula that turns its own row over never are: such a book gets none.
+    for _ in 0..(2_000_000 / formulas.max(1)).clamp(5, 2_000) {
+        let calculated = calculate.then(|| calculated(wb, &held));
+        let books = calculated.as_ref().map_or(std::slice::from_ref(&held), |books| &books[..]);
+        let mut found = BTreeSet::new();
+        for (i, sh) in wb.sheets.iter().enumerate().filter(|(_, sh)| hides(sh)) {
+            let mut left: BTreeSet<u32> = sh.rows.iter().filter(|(_, line)| line.hidden).map(|(row, _)| *row).collect();
+            for book in books {
+                let Some(read) = book.sheet(i) else { continue };
+                let plain = read.show_formulas.then(|| Sheet { show_formulas: false, ..read.clone() });
+                for read in std::iter::once(read).chain(&plain) {
+                    let fails = filters_on(sh).flat_map(|(range, criteria)| filtered_rows(book, read, range, criteria));
+                    let fails: BTreeSet<u32> = fails.filter(|(_, fails)| *fails).map(|(row, _)| row).collect();
+                    left.retain(|row| fails.contains(row));
+                }
+            }
+            // The colour a rule gives a cell is not known here.
+            for (range, criteria) in filters_on(sh) {
+                let colours = criteria.iter().filter(|(_, c)| matches!(c, FilterCriterion::FillColor(_) | FilterCriterion::FontColor(_)));
+                let columns: Vec<u32> = colours.map(|(off, _)| range.start.col + off).collect();
+                let ruled = |at: CellRef| sh.cond_formats.iter().any(|rules| rules.ranges.iter().any(|r| r.contains(at)));
+                left.retain(|row| !(range.start.row < *row && *row <= range.end.row && columns.iter().any(|col| ruled(CellRef::new(*row, *col)))));
+            }
+            found.extend(left.into_iter().map(|row| (i, row)));
+        }
+        set_marks(wb, &marked, &found);
+        agreed = !calculate || found == marked;
+        marked = found;
+        if agreed {
+            break;
+        }
+    }
+    if !agreed {
+        set_marks(wb, &marked, &BTreeSet::new());
+    }
+}
+
+/// Puts the marks `now` in the place of those that were there `before`.
+fn set_marks(wb: &mut Workbook, before: &BTreeSet<(usize, u32)>, now: &BTreeSet<(usize, u32)>) {
+    for (i, row) in now.symmetric_difference(before) {
+        if let Some(line) = wb.sheet_mut(*i).and_then(|sheet| sheet.rows.get_mut(row)) {
+            line.filtered = now.contains(&(*i, *row));
+        }
+    }
+}
+
+/// What the cells that the filters of `wb` read can be taken for where the file lacks results: those it
+/// holds, as in `held`, with the others calculated, and all of them calculated.
+fn calculated(wb: &Workbook, held: &Workbook) -> [Workbook; 2] {
+    let mut calculated = wb.clone();
+    crate::Calc::new().recalc_all(&mut calculated);
+    let mut mixed = held.clone();
+    for (i, (sh, now)) in held.sheets.iter().zip(&calculated.sheets).enumerate() {
+        let lacks = |at: CellRef| sh.cell(at).is_some_and(|cell| cell.formula.is_some() && cell.value.is_empty());
+        // A formula without a result may fill cells beside its own.
+        let filled: Vec<RangeRef> = now.spill_ranges.iter().filter(|(at, _)| lacks(**at)).map(|(_, range)| *range).collect();
+        for at in criteria_cells(sh) {
+            let Some(there) = mixed.sheet_mut(i) else { continue };
+            if lacks(at) {
+                if let Some(cell) = there.cells.get_mut(at) {
+                    cell.value = now.value(at);
+                }
+            } else if let Some(value) = now.spill.get(&at).filter(|_| !sh.spill.contains_key(&at) && filled.iter().any(|range| range.contains(at))) {
+                there.spill.insert(at, value.clone());
+            }
+        }
+    }
+    [mixed, calculated]
+}
+
+/// The cells that the filters of `sh` read.
+fn criteria_cells(sh: &Sheet) -> impl Iterator<Item = CellRef> + '_ {
+    filters_on(sh).flat_map(|(range, criteria)| {
+        let columns = criteria.iter().map(move |(off, _)| range.start.col + off);
+        columns.flat_map(move |col| (range.start.row + 1..=range.end.row).map(move |row| CellRef::new(row, col)))
+    })
+}
+
+/// Whether a filter of `sh` may read a result that the file does not say: a formula of the sheet has none
+/// (it may fill other cells too), or a cell the filter reads holds `#VALUE!`, which also stands for an error
+/// that the file has no word for.
+fn lacks_results(sh: &Sheet) -> bool {
+    sh.cells.iter().any(|(_, cell)| cell.formula.is_some() && cell.value.is_empty())
+        || criteria_cells(sh).any(|at| sh.value(at) == Value::Error(CellError::Value))
 }

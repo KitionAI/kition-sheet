@@ -474,7 +474,15 @@ fn read_cell(cx: &mut Ctx<'_>, sheet: &mut Sheet, st: &mut RowState, c: &El, pos
         cx.dynamic.insert(pos);
     }
     let formula = c.child("f").and_then(|f| read_formula(cx, st, f, pos, dynamic));
-    let value = if formula.is_none() && st.dynamic.iter().any(|r| r.contains(pos) && r.start != pos) { Value::Empty } else { value };
+    let filled = formula.is_none() && st.dynamic.iter().any(|r| r.contains(pos) && r.start != pos);
+    let value = if filled {
+        if !value.is_empty() {
+            cx.report.spilled.push((sheet.name.clone(), pos, value));
+        }
+        Value::Empty
+    } else {
+        value
+    };
     let rich = if formula.is_none() && matches!(value, Value::Text(_)) { rich } else { None };
     sheet.cells.set(pos, Cell { value, formula: formula.map(Arc::new), style, rich });
 }

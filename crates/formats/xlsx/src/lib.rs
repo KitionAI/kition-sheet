@@ -52,7 +52,7 @@ mod tests;
 
 use std::collections::{BTreeMap, HashMap};
 
-use kition_sheet_core::DateSystem;
+use kition_sheet_core::{CellRef, DateSystem, Value};
 use kition_sheet_model::Workbook;
 
 pub use controls::{control_mode, map_control_formulas, place_control};
@@ -91,6 +91,9 @@ pub struct ReadReport {
     /// Those of `warnings` nobody needs to act on: the file keeps what they tell of, or loses
     /// something that changes no cell and no page (custom views, phonetic guides, the last sort).
     pub notes: Vec<String>,
+    /// The results that the file holds in the cells a formula fills beside its own, each with the name of its
+    /// sheet: the workbook has them when it is calculated.
+    pub spilled: Vec<(String, CellRef, Value)>,
     /// Each thing they tell of that the file may still have after a save ([`ReadReport::outcomes_in`]),
     /// with how often it was met.
     met: HashMap<Met, usize>,

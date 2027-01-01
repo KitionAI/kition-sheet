@@ -443,8 +443,10 @@ fn sheet_protection_and_line_info() {
             "insertRows":false,"deleteColumns":false,"deleteRows":false,"sort":false,"autoFilter":false}"#,
     );
     // A size kept in pixels (24 px) is written in points.
-    let info = LineInfo { size: Some(24.0), hidden: true, outline: 2, collapsed: true, style: Some(StyleId(3)), custom: true };
+    let info = LineInfo { size: Some(24.0), hidden: true, filtered: false, outline: 2, collapsed: true, style: Some(StyleId(3)), custom: true };
     pins(&info, r#"{"size":18.0,"hidden":true,"outlineLevel":2,"collapsed":true,"style":3,"sizeSet":true}"#);
+    let filtered = LineInfo { hidden: true, filtered: true, ..LineInfo::default() };
+    pins(&filtered, r#"{"hidden":true,"filtered":true,"outlineLevel":0,"collapsed":false,"sizeSet":false}"#);
     pins(&LineInfo::default(), r#"{"hidden":false,"outlineLevel":0,"collapsed":false,"sizeSet":false}"#);
     pins(&Visibility::VeryHidden, r#""veryHidden""#);
 }

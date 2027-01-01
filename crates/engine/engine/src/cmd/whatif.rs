@@ -917,13 +917,14 @@ fn advanced_filter(s: &mut Session, p: &Json) -> Result<Json> {
         for (row, k) in &keep {
             if *k {
                 if let Some(e) = shm.rows.get_mut(row) {
-                    e.hidden = false;
+                    (e.hidden, e.filtered) = (false, false);
                     if *e == kition_sheet_model::LineInfo::default() {
                         shm.rows.remove(row);
                     }
                 }
             } else {
-                shm.rows.entry(*row).or_default().hidden = true;
+                let line = shm.rows.entry(*row).or_default();
+                (line.hidden, line.filtered) = (true, true);
             }
         }
         cx.structural = true;

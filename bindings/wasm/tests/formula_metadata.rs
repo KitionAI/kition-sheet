@@ -29,6 +29,18 @@ fn visibility_sensitive_aggregates_hold_source_row_visibility() {
 }
 
 #[test]
+fn a_subtotal_holds_which_rows_a_filter_hid() {
+    let row = |id: &Value| id.as_str().is_some_and(|id| id.starts_with("row:"));
+    for formula in ["=SUBTOTAL(9,B2:B9)", "=SUBTOTAL(A1,B2:B9)"] {
+        let under = sources(formula);
+        assert!(has(&under, row, "info.filtered"), "{formula}: {under:?}");
+    }
+    for formula in ["=SUBTOTAL(109,B2:B9)", "=AGGREGATE(9,0,B2:B9)", "=SUM(B2:B9)"] {
+        assert!(!has(&sources(formula), row, "info.filtered"), "{formula}");
+    }
+}
+
+#[test]
 fn cell_and_sheet_information_functions_hold_the_metadata_they_read() {
     let under = sources("=CELL(\"width\",B7)");
     assert!(has(&under, |id| id == "sheet:1", "props.defaultColumnWidth"), "{under:?}");
