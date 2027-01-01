@@ -296,7 +296,7 @@
               "items": {
                 "members": {
                   "index": { "kind": "integer", "minimum": 0, "description": "The line's index." },
-                  "info": { "type": "LineInfo", "members": { "height": { "kind": "number", "unit": "pt", "minimum": 0, "maximum": 409.5, "description": "The row's height; left out: the sheet's default.", "optional": true }, "filtered": { "kind": "boolean", "optional": true, "description": "A filter hid the row, not a person: SUBTOTAL leaves it out with every function number." } } }
+                  "info": { "type": "LineInfo", "members": { "height": { "kind": "number", "unit": "pt", "minimum": 0, "maximum": 409.5, "description": "The row's height; left out: the sheet's default.", "optional": true }, "filtered": { "kind": "boolean", "optional": true, "description": "A filter hid the row, not a person: SUBTOTAL leaves it out with every function number. Only with `hidden`." } } }
                 }
               },
               "optional": true,
@@ -568,7 +568,7 @@
           "kind": "json",
           "optional": true,
           "label": "row settings",
-          "members": { "height": { "kind": "number", "unit": "pt", "minimum": 0, "maximum": 409.5, "description": "The row's height; left out: the sheet's default.", "optional": true }, "filtered": { "kind": "boolean", "optional": true, "description": "A filter hid the row, not a person: SUBTOTAL leaves it out with every function number." } },
+          "members": { "height": { "kind": "number", "unit": "pt", "minimum": 0, "maximum": 409.5, "description": "The row's height; left out: the sheet's default.", "optional": true }, "filtered": { "kind": "boolean", "optional": true, "description": "A filter hid the row, not a person: SUBTOTAL leaves it out with every function number. Only with `hidden`." } },
           "type": "LineInfo"
         },
         "gone": { "kind": "boolean", "optional": true, "position": true }

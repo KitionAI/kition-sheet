@@ -1255,14 +1255,18 @@ fn file_matches(kdm: &SheetSession, name: &str, file: &Workbook) -> Result<bool>
     let Ok(saved) = crate::io::save_bytes(kdm.workbook(), name) else { return Ok(false) };
     let (mut again, _) = crate::io::open_bytes(name, &saved)?;
     keep_lost_threads(kdm.workbook(), None, &mut again);
-    // Such a file, but the engine's JSON, does not say what hid a row: its reader tells that by the criteria.
+    // The engine's JSON says what hid a row.
     let told = crate::io::FileKind::from_path(name) == Some(crate::io::FileKind::Json);
-    let content = |wb: &Workbook| {
-        let mut wb = kdm_model::normalize(wb);
-        for sheet in wb.sheets.iter_mut().filter(|sheet| !told && sheet.rows.values().any(|line| line.filtered)) {
-            Arc::make_mut(sheet).rows.values_mut().for_each(|line| line.filtered = false);
-        }
-        wb
-    };
+    let content = if told { kdm_model::normalize } else { file_content };
     Ok(content(&again) == content(file))
+}
+
+/// The content of `wb` ([`kdm_model::normalize`]) that an Excel file tells. Whether a filter or a person hid a
+/// row it does not say: its reader goes by the criteria, so that is no difference between two workbooks.
+pub(crate) fn file_content(wb: &Workbook) -> Workbook {
+    let mut wb = kdm_model::normalize(wb);
+    for sheet in wb.sheets.iter_mut().filter(|sheet| sheet.rows.values().any(|line| line.filtered)) {
+        Arc::make_mut(sheet).rows.values_mut().for_each(|line| line.filtered = false);
+    }
+    wb
 }

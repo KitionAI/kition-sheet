@@ -10,9 +10,10 @@ use kdm_model::kition_kit::kdm::Version;
 use kdm_model::{LineIds, SheetSession};
 use kition_office_core::original::Source;
 use kition_sheet_formula::adjust::Edit;
-use kition_sheet_model::{Sheet, SheetIdentities, Workbook};
+use kition_sheet_model::{LineInfo, Sheet, SheetIdentities, Workbook};
 use kition_sheet_xlsx::Names;
 
+use crate::kdm_bridge::file_content;
 use crate::{DocState, EngineError, Result};
 
 /// Gives a workbook with the ids its objects have in the KDM state that holds it.
@@ -93,11 +94,7 @@ impl Opened {
     fn settle(&self) {
         let Some(stored) = self.stored.take() else { return };
         let Some(read) = self.source.borrow().file().map(|file| file.known.wb.clone()) else { return };
-        let is = if kdm_model::normalize(&read) == kdm_model::normalize(&stored) {
-            Some(stored.clone())
-        } else {
-            through_a_kdm_state(&read).map(Arc::new)
-        };
+        let is = if file_content(&read) == file_content(&stored) { Some(stored.clone()) } else { through_a_kdm_state(&read).map(Arc::new) };
         let settled = is.map(|is| self.numbered_as(&is)).unwrap_or_default();
         let mut source = settled.source.into_inner();
         if let Some(file) = source.file() {
@@ -190,7 +187,10 @@ fn lines_of(kdm: Option<&SheetSession>) -> OnceCell<Lines> {
 
 /// The rows and columns `lines` of the sheets of `wb`, of those that are the same in `file`.
 fn in_place(lines: OnceCell<Lines>, wb: &Workbook, file: &Workbook) -> Lines {
-    let same = |a: &Sheet, b: &Sheet| a.sheet_id == b.sheet_id && a.cells == b.cells && a.rows == b.rows && a.cols == b.cols && a.merges == b.merges;
+    // The file does not say what hid a row ([`file_content`]).
+    let line = |(at, line): (&u32, &LineInfo)| (*at, LineInfo { filtered: false, ..*line });
+    let rows = |a: &Sheet, b: &Sheet| a.rows.iter().map(line).eq(b.rows.iter().map(line));
+    let same = |a: &Sheet, b: &Sheet| a.sheet_id == b.sheet_id && a.cells == b.cells && rows(a, b) && a.cols == b.cols && a.merges == b.merges;
     let stays = |at: usize| wb.sheets.get(at).zip(file.sheets.get(at)).is_some_and(|(a, b)| Arc::ptr_eq(a, b) || same(a, b));
     lines.into_inner().unwrap_or_default().into_iter().enumerate().map(|(at, lines)| lines.filter(|_| stays(at))).collect()
 }

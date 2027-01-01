@@ -3,6 +3,8 @@ id: regressions/issue-subtotal-filtered
 feature: sheet.data.sort-filter
 intent: >-
   SUBTOTAL excludes filtered rows for both sets of function numbers, while 1 through 11 still include manually hidden rows.
+  A saved file with filtered rows keeps what Sheet does not show of it, and with manual calculation a filtered row
+  that comes into view calculates nothing.
 layer: gate
 dimension: fidelity
 source:
@@ -14,6 +16,14 @@ steps:
   - cargo-test:
       package: kition-sheet-engine
       test: subtotal_filtered
+  - cargo-test:
+      package: kition-sheet-kit
+      test: unchanged_parts
+      filter: a_file_with_filtered_rows_
+  - cargo-test:
+      package: kition-sheet-engine
+      test: outline_answers
+      filter: rows_that_come_into_view_
 expected:
   - actual: out:cargo-test
     compare: exit

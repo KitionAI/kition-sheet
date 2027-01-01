@@ -581,7 +581,7 @@ fn sorted_anchor(a: Anchor, by_cols: bool, b0: u32, dst_of: &[u32]) -> Anchor {
 pub(crate) fn settle_filtered(cx: &mut Ctx, before: &Workbook) {
     for (i, sheet) in cx.wb.sheets.iter_mut().enumerate() {
         if !before.sheets.get(i).is_some_and(|old| Arc::ptr_eq(old, sheet)) {
-            cx.structural |= unmark_shown(sheet);
+            cx.rows_turned |= unmark_shown(sheet);
         }
     }
 }
@@ -1041,7 +1041,8 @@ pub fn column_values(wb: &Workbook, sh: &Sheet, scope: &FilterScope, col: u32) -
     let values = listed(seen.into_values().collect());
     let blanks = (blanks > 0).then(|| {
         let checked = match selected {
-            Some(FilterCriterion::Values { blanks, .. } | FilterCriterion::Dates { blanks, .. }) => *blanks,
+            Some(FilterCriterion::Values { values, blanks }) => *blanks || values.iter().any(String::is_empty),
+            Some(FilterCriterion::Dates { blanks, .. }) => *blanks,
             Some(FilterCriterion::TimePeriod(_)) => false,
             _ => true,
         };

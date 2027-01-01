@@ -960,10 +960,29 @@ fn a_filter_for_blanks_shows_the_rows_of_formulas_that_answer_an_empty_text() {
     let list = s.execute("data.filterValues", json!({"cell":"A1"})).unwrap();
     assert_eq!(list["values"].as_array().unwrap().len(), 1, "{list}");
     assert_eq!(list["blanks"]["count"], 2, "{list}");
-    s.execute("data.filterBy", json!({"column":"A","values":[],"blanks":true})).unwrap();
-    assert_eq!([1, 2, 3].map(|row| s.doc().unwrap().wb.sheets[0].is_row_hidden(row)), [true, false, false]);
+    for (by, shown) in [(json!({"values":["Void"]}), false), (json!({"values":[""]}), true), (json!({"values":[],"blanks":true}), true)] {
+        s.execute("data.filterBy", json!({"column":"A","values":by["values"],"blanks":by["blanks"]})).unwrap();
+        let list = s.execute("data.filterValues", json!({"cell":"A1"})).unwrap();
+        assert_eq!(list["blanks"]["checked"], shown, "{list}");
+        assert_eq!([1, 2, 3].map(|row| s.doc().unwrap().wb.sheets[0].is_row_hidden(row)), [shown, !shown, !shown], "{by}");
+    }
     s.execute("row.hide", json!({"rows":"3"})).unwrap();
     for bytes in [save_bytes(&s.doc().unwrap().wb, "book.xlsx").unwrap(), without_results(&s)] {
         assert_eq!(at(&mut opened(&bytes), "D1"), 30.0);
     }
+}
+
+/// The copy lies where no filter is, so its hidden row is one like those hidden by hand.
+#[test]
+fn a_filtered_row_copied_beside_the_filter_is_hidden_and_counted() {
+    let mut s = sheet_of(json!([["State", "Amount"], ["Paid", 100], ["Void", 200], ["Paid", 50]]), "G1", "=SUBTOTAL(9,B10:B12)");
+    s.execute("data.filter", json!({"range":"A1:B4"})).unwrap();
+    s.execute("data.filterBy", json!({"column":"A","values":["Paid"]})).unwrap();
+    s.execute("edit.moveCells", json!({"from":"2:4","to":"A10","copy":true})).unwrap();
+    let marks = |s: &Session, row| {
+        let sheet = s.doc().unwrap().wb.active().unwrap();
+        (sheet.is_row_hidden(row), sheet.is_row_filtered(row))
+    };
+    assert_eq!([marks(&s, 2), marks(&s, 10)], [(true, true), (true, false)]);
+    assert_eq!([at(&mut s, "G1"), at(&mut reopened(&mut s), "G1")], [350.0; 2]);
 }

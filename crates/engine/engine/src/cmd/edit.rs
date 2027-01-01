@@ -3067,6 +3067,7 @@ fn move_block(s: &mut Session, sheet: usize, from: RangeRef, to: CellRef, copy: 
     if rows || cols {
         edit(s, |cx| {
             let sh = cx.sheet_mut(sheet)?;
+            let filters = super::data::filter_scopes(sh);
             let map = if rows { &mut sh.rows } else { &mut sh.cols };
             let shift = if rows { delta.0 } else { delta.1 };
             if !copy {
@@ -3078,7 +3079,10 @@ fn move_block(s: &mut Session, sheet: usize, from: RangeRef, to: CellRef, copy: 
                 let Some(dest) = u32::try_from(i64::from(*line) + shift).ok() else { continue };
                 match info {
                     Some(info) => {
-                        map.insert(dest, *info);
+                        // A copy beside every filter was hidden by none.
+                        let in_filter = filters.iter().any(|filter| filter.range.start.row < dest && dest <= filter.range.end.row);
+                        let filtered = info.filtered && (!copy || in_filter);
+                        map.insert(dest, kition_sheet_model::LineInfo { filtered, ..*info });
                     }
                     None => {
                         map.remove(&dest);

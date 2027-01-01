@@ -593,7 +593,7 @@ tool id `row:` + `key`.
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `height` | number (≥ 0, ≤ 409.5) | points |  | The row's height; left out: the sheet's default. |
-| `filtered` | boolean |  |  | A filter hid the row, not a person: SUBTOTAL leaves it out with every function number. |
+| `filtered` | boolean |  |  | A filter hid the row, not a person: SUBTOTAL leaves it out with every function number. Only with `hidden`. |
 
 ### `Shape`
 

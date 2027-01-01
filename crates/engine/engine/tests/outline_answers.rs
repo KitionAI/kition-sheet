@@ -179,6 +179,20 @@ fn rows_that_come_into_view_calculate_nothing_with_manual_calculation() {
         s.execute(command, params).unwrap();
         assert_eq!((hidden(&s), read(&mut s)), (out_of_view, [1.0, 2.0, 1.0].map(|n| json!(n))), "{command}");
     }
+    // Nor does one that a filter hid.
+    for (command, params) in [("row.setHeight", json!({"rows": "9:9", "height": 20})), ("row.autofitHeight", json!({"rows": "9:9"}))] {
+        s.execute("range.setValues", json!({"range": "E8:E9", "values": [["State"], ["Void"]]})).unwrap();
+        s.execute("data.filter", json!({"range": "E8:E9"})).unwrap();
+        s.execute("data.filterBy", json!({"column": "E", "values": ["Paid"]})).unwrap();
+        assert!(s.doc().unwrap().wb.active().unwrap().is_row_filtered(8));
+        let before = read(&mut s);
+        s.execute("cell.set", json!({"cell": "A1", "input": "7"})).unwrap();
+        s.execute(command, params).unwrap();
+        assert_eq!((hidden(&s), read(&mut s)), (false, before), "{command}");
+        for _ in 0..5 {
+            s.execute("edit.undo", json!({})).unwrap();
+        }
+    }
     s.execute("formula.calculateNow", json!({})).unwrap();
     assert_eq!(read(&mut s), [5.0, 6.0, 5.0].map(|n| json!(n)));
 }

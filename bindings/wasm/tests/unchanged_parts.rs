@@ -618,6 +618,44 @@ fn a_file_opened_with_its_kdm_state_is_saved_over_it() {
     assert_eq!(cells(&saved, &["Bold!B1", "Words!C4"]), [json!(5.0), json!(7.0)]);
 }
 
+/// The file does not say that a filter hid its rows, and the KDM state does: what Sheet does not show of the
+/// file stays all the same.
+#[test]
+fn a_file_with_filtered_rows_keeps_what_sheet_does_not_show_beside_its_kdm_state() {
+    const TAB: &str = "xl/worksheets/sheet1.xml";
+    const VIEWS: &str = "<customSheetViews><customSheetView guid=\"{5E8C1A2B-0000-4000-8000-000000000001}\"/></customSheetViews>";
+    let mut doc = SheetDocument::create(NAME, 0, 0).unwrap();
+    run(&mut doc, "range.setValues", json!({"range": "A1", "values": [["State", "Cost"], ["Paid", 10], ["Void", 20]]}));
+    run(&mut doc, "range.setValues", json!({"range": "D1", "values": [["State"], ["Paid"]]}));
+    let mut with_views = parts(&save(&doc));
+    let sheet = text(&with_views, TAB).replace("<pageMargins", &format!("{VIEWS}<pageMargins"));
+    with_views.insert(TAB.to_owned(), sheet.into_bytes());
+    let filters: [(&str, Value); 2] =
+        [("data.advancedFilter", json!({"range": "A1:B3", "criteria": "D1:D2"})), ("data.filterBy", json!({"column": "A", "values": ["Paid"]}))];
+    for (command, params) in filters {
+        let mut first = open(&package(&with_views));
+        if command == "data.filterBy" {
+            run(&mut first, "data.filter", json!({"range": "A1:B3"}));
+        }
+        run(&mut first, command, params);
+        let file = save(&first);
+        assert!(text(&parts(&file), TAB).contains(VIEWS), "{command}");
+        // The KDM state holds what the file does, then a comment more.
+        for more in [false, true] {
+            if more {
+                run(&mut first, "comment.add", json!({"cell": "A2", "body": "Which one?", "author": "user:ann", "name": "Ann"}));
+            }
+            let (snapshot, blobs) = (first.snapshot().unwrap(), first.blobs().unwrap());
+            for unchanged in [true, false] {
+                let mut doc = SheetDocument::open_with_kdm_state_keeping(NAME, &file, &snapshot, &blobs, unchanged).unwrap();
+                assert!(more || save(&doc) == file, "{command}: nothing changed ({unchanged})");
+                set(&mut doc, "B2", "12");
+                assert!(text(&parts(&save(&doc)), TAB).contains(VIEWS), "{command}: a comment more: {more}, file unchanged: {unchanged}");
+            }
+        }
+    }
+}
+
 /// The comments of someone who may only comment are in the KDM state and not in the file: whoever
 /// saves the workbook next writes them into it.
 #[test]
