@@ -222,3 +222,92 @@ fn the_sheet_s_own_filter_keeps_what_it_hid_when_a_value_changed_since() {
     run(&mut s, "row.delete", json!({"rows": "2:2"}));
     assert_eq!(column_a(&s, 4), ["n", "2", "1", "3"]);
 }
+
+/// The orders A 100, B 20, C 50 and D 10 in a table that shows the two largest amounts: A and C.
+fn two_largest() -> Session {
+    let mut s = Session::new();
+    s.new_workbook();
+    run(&mut s, "range.setValues", json!({"range": "A1", "values": [["Order", "Amount"], ["A", 100], ["B", 20], ["C", 50], ["D", 10]]}));
+    run(&mut s, "table.insert", json!({"range": "A1:B5", "header": true}));
+    run(&mut s, "data.filterBy", json!({"cell": "B1", "top": {"count": 2}}));
+    assert_eq!(hidden(&s), [3, 5]);
+    s
+}
+
+#[test]
+fn a_row_the_table_filter_hid_stays_when_an_amount_changed_since() {
+    // B would be among the two largest now; the filter has not run again, and B is not in view.
+    let changed = || {
+        let mut s = two_largest();
+        run(&mut s, "cell.set", json!({"cell": "B2", "input": "15"}));
+        assert_eq!(hidden(&s), [3, 5], "a filter does not run again by itself");
+        s
+    };
+    for (command, params) in [("row.delete", json!({"rows": "2:4"})), ("cell.delete", json!({"range": "A2:B4", "shift": "row"}))] {
+        let mut s = changed();
+        run(&mut s, command, params);
+        assert_eq!(column_a(&s, 4), ["Order", "B", "D", ""], "{command}");
+        assert_eq!(hidden(&s), [2, 3], "{command}");
+        run(&mut s, "data.clearFilter", json!({"cell": "B1"}));
+        assert!(hidden(&s).is_empty(), "{command}");
+        run(&mut s, "edit.undo", json!({}));
+        run(&mut s, "edit.undo", json!({}));
+        assert_eq!(column_a(&s, 5), ["Order", "A", "B", "C", "D"], "{command}");
+    }
+    // Named alone it is no step, and a format goes to the rows in view.
+    let mut s = changed();
+    let steps = s.doc().unwrap().undo.len();
+    run(&mut s, "row.delete", json!({"rows": "3:3"}));
+    assert_eq!(s.doc().unwrap().undo.len(), steps);
+    run(&mut s, "format.bold", json!({"range": "A2:B5", "bold": true}));
+    assert_eq!(bold(&s), [2, 4]);
+}
+
+#[test]
+fn a_row_hidden_by_hand_goes_with_those_in_view_after_an_amount_changed() {
+    let mut s = two_largest();
+    run(&mut s, "row.hide", json!({"rows": "2:2"}));
+    run(&mut s, "cell.set", json!({"cell": "B3", "input": "70"}));
+    run(&mut s, "row.delete", json!({"rows": "2:4"}));
+    assert_eq!(column_a(&s, 4), ["Order", "B", "D", ""], "A was hidden by hand, B by the filter");
+}
+
+#[test]
+fn the_rows_an_advanced_filter_hides_are_kept_too() {
+    let mut s = Session::new();
+    s.new_workbook();
+    let rows = json!([["Order", "Amount", null, "Amount"], ["A", 100, null, ">=50"], ["B", 20], ["C", 50], ["D", 10]]);
+    run(&mut s, "range.setValues", json!({"range": "A1", "values": rows}));
+    run(&mut s, "data.advancedFilter", json!({"range": "A1:B5", "criteria": "D1:D2"}));
+    assert_eq!(hidden(&s), [3, 5]);
+    run(&mut s, "row.delete", json!({"rows": "2:5"}));
+    assert_eq!(column_a(&s, 4), ["Order", "B", "D", ""]);
+}
+
+#[test]
+fn a_filter_that_goes_with_its_column_shows_every_row_it_hid() {
+    let mut s = two_largest();
+    run(&mut s, "cell.set", json!({"cell": "B2", "input": "15"}));
+    run(&mut s, "column.delete", json!({"cols": "B:B"}));
+    assert!(hidden(&s).is_empty(), "{:?}", hidden(&s));
+    // The sheet's own filter goes whole, and no button is left to show a row with.
+    let amounts = || {
+        let mut s = Session::new();
+        s.new_workbook();
+        run(&mut s, "range.setValues", json!({"range": "A1", "values": [["Amount"], [100], [20], [50], [10]]}));
+        run(&mut s, "data.filter", json!({"range": "A1:A5"}));
+        run(&mut s, "data.filterBy", json!({"cell": "A1", "top": {"count": 2}}));
+        run(&mut s, "cell.set", json!({"cell": "A2", "input": "15"}));
+        assert_eq!(hidden(&s), [3, 5]);
+        s
+    };
+    let mut s = amounts();
+    run(&mut s, "column.delete", json!({"cols": "A:A"}));
+    assert!(s.doc().unwrap().wb.active().unwrap().autofilter.is_none());
+    assert!(hidden(&s).is_empty(), "{:?}", hidden(&s));
+    // A row hidden by hand stays hidden.
+    let mut s = amounts();
+    run(&mut s, "row.hide", json!({"rows": "4:4"}));
+    run(&mut s, "column.delete", json!({"cols": "A:A"}));
+    assert_eq!(hidden(&s), [4]);
+}

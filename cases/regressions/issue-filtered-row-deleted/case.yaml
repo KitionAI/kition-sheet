@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-filtered-row-deleted
+feature: sheet.data.sort-filter
+intent: >-
+  Deleting or formatting a selection across filtered rows leaves the rows that a filter hid, also when a value under the
+  filter has changed since it ran, for a table's filter, the sheet's own and an advanced filter. Under a table's filter a row
+  hidden by hand goes with those in view. A filter that is deleted with its column shows every row it hid.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/table_filter.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: table_filter
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2027-01-01"

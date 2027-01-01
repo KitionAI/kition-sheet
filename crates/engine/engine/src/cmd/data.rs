@@ -780,15 +780,20 @@ pub fn tells_text_from_dates(wb: &Workbook, sheet: usize, at: CellRef) -> bool {
 }
 
 /// The rows a filter leaves out among those of `named`, which formatting, pasting formats and deleting
-/// rows leave alone: the hidden ones that fail its criteria. One that meets them was hidden by hand and
-/// is the command's as any other; under the sheet's own filter, where its value may have changed since
-/// the filter ran, only when every row named is hidden.
+/// rows leave alone: the hidden ones marked as filtered, whatever their cells say since the filter ran.
+/// A file may not hold the mark, so of the other hidden rows those that fail the criteria are left out
+/// too. One that meets them was hidden by hand and is the command's as any other; under the sheet's own
+/// filter only when every row named is hidden.
 pub(crate) fn left_out(wb: &Workbook, sheet: usize, named: &[RangeRef]) -> std::collections::HashSet<u32> {
     let mut out = std::collections::HashSet::new();
     let Some(sh) = wb.sheet(sheet) else { return out };
     let is_named = |row: u32| named.iter().any(|r| r.start.row <= row && row <= r.end.row);
     let hidden: std::collections::HashSet<u32> = sh.rows.iter().filter(|(row, info)| info.hidden && is_named(**row)).map(|(row, _)| *row).collect();
     if hidden.is_empty() {
+        return out;
+    }
+    out.extend(hidden.iter().filter(|row| sh.is_row_filtered(**row)));
+    if out.len() == hidden.len() {
         return out;
     }
     let in_view = named.iter().any(|r| (r.start.row..=r.end.row).any(|row| !hidden.contains(&row)));
@@ -850,8 +855,11 @@ pub(crate) fn show_unfiltered(wb: &mut Workbook, sheet: usize, before: &Workbook
             }
             continue;
         }
+        // A row it hid may meet its criteria by now; where another filter is over the row too, either
+        // may have hidden it, and only the criteria tell.
+        let shared = |row: u32| now.iter().any(|f| !f.criteria.is_empty() && f.range.start.row < row && row <= f.range.end.row);
         for (row, fails) in filtered_rows(before, old, was.range, &was.criteria) {
-            if fails && old.is_row_hidden(row) {
+            if fails && old.is_row_hidden(row) || old.is_row_filtered(row) && !shared(row) {
                 show.insert(row);
             }
         }

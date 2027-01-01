@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Deleting rows, and formatting a range of cells or painting it with the Format Painter, leave the rows that a filter hid as
+  they are, also when a value under the filter has changed since it was applied.
+
 ## 0.2.2027010100
 
 - SUBTOTAL excludes filtered rows with every function number. Codes 1 to 11 still count rows hidden by hand.
