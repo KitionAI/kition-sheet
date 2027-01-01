@@ -1,0 +1,27 @@
+format: 1
+id: regressions/issue-several-functions-in-groupby
+feature: sheet.formulas.results
+intent: >-
+  GROUPBY and PIVOTBY take several functions side by side or below one another, as in
+  GROUPBY(A2:A9,B2:B9,HSTACK(SUM,AVERAGE)), and show the names of the functions. A function named
+  without its brackets is a value LET, IF and CHOOSE can hand on, and is kept in a saved .xlsx file.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: crates/engine/calc/tests/data/functions/lookup.tsv
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-calc
+      test: function_tables
+      filter: every_formula_of_the_tables_gives_its_result
+  - cargo-test:
+      package: kition-sheet-xlsx
+      filter: fmla::tests
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-31"

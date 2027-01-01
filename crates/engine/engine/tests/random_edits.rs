@@ -11,7 +11,7 @@ use std::fmt::Write as _;
 use std::sync::Arc;
 
 use kition_sheet_calc::{Calc, evaluate};
-use kition_sheet_core::{CellRef, Value};
+use kition_sheet_core::{CellRef, RangeRef, Value};
 use kition_sheet_engine::Session;
 use kition_sheet_model::Workbook;
 use serde_json::{Value as Json, json};
@@ -209,6 +209,9 @@ fn state(wb: &Workbook) -> Vec<String> {
             lines.push(line);
         }
         lines.extend(sheet.spill.iter().map(|(at, v)| format!("{}!{at} {} (spilled)", sheet.name, shown(v))));
+        let mut merged: Vec<String> = sheet.merges.iter().map(|m| format!("{}!{} is merged", sheet.name, m.a1())).collect();
+        merged.sort();
+        lines.extend(merged);
     }
     lines.extend(wb.names.iter().map(|n| format!("{} is {}", n.name, n.formula)));
     lines
@@ -255,6 +258,15 @@ fn edits_of(number: u64) -> Vec<Change> {
     (0..EDITS).map(|_| random.edit()).collect()
 }
 
+/// Two merged areas of a sheet that share cells.
+fn overlapping(wb: &Workbook) -> Option<String> {
+    wb.sheets.iter().find_map(|sheet| {
+        let over = |(i, m): (usize, &RangeRef)| sheet.merges[i + 1..].iter().find(|n| n.intersects(m)).map(|n| (*m, *n));
+        let (one, other) = sheet.merges.iter().enumerate().find_map(over)?;
+        Some(format!("\n    {}: merged {} over {}", sheet.name, one.a1(), other.a1()))
+    })
+}
+
 /// Makes the edits, and says which commands were taken, or what went wrong first.
 fn made(edits: &[Change]) -> Result<BTreeSet<&'static str>, String> {
     let mut s = Session::new();
@@ -269,12 +281,6 @@ fn made(edits: &[Change]) -> Result<BTreeSet<&'static str>, String> {
     let mut states = vec![state(&s.doc().unwrap().wb)];
     let mut taken = BTreeSet::new();
     for (i, (command, params)) in edits.iter().enumerate() {
-        // Cells shifted past merged ones can leave merged cells over one another, which no calculation is to
-        // answer for.
-        let merged = s.doc().unwrap().wb.sheets.iter().any(|sheet| !sheet.merges.is_empty());
-        if merged && matches!(*command, "cell.insert" | "cell.delete") {
-            continue;
-        }
         let steps = last_step(&s);
         // An edit that is refused changes nothing.
         let refused = s.execute(command, params.clone()).is_err();
@@ -287,7 +293,7 @@ fn made(edits: &[Change]) -> Result<BTreeSet<&'static str>, String> {
         Calc::new().recalc_all(&mut full);
         let wrong = difference(&now, &state(&full), ("the edits left", "a full calculation gives"));
         let unsettled = Some(unsettled(wb)).filter(|u| !u.is_empty());
-        if let Some(d) = wrong.or(unsettled) {
+        if let Some(d) = wrong.or(unsettled).or_else(|| overlapping(wb)) {
             return Err(format!("  after {}{d}", i + 1));
         }
         if last_step(&s) != steps {

@@ -1,10 +1,11 @@
 //! Information, logical, web and cube functions.
 
 use std::cmp::Ordering;
+use std::sync::Arc;
 
 use kition_sheet_core::{Array, CellError, Value, compare_text};
 
-use crate::util::{A, MAX_CELLS, R, S, has, scalar, text};
+use crate::util::{A, MAX_CELLS, R, S, ended, has, scalar, text};
 use crate::{Arg, Ctx, FnSpec, VAR};
 
 // ---------------------------------------------------------------------------------------------
@@ -71,7 +72,7 @@ fn type_fn(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let Some(arg) = a.first() else { return Err(CellError::Value) };
     let t = match &arg.value {
         // A single-cell reference reports the type of its content.
-        Value::Array(arr) if arg.from_ref && arr.rows == 1 && arr.cols == 1 => arr.data.first().map_or(1.0, type_of),
+        Value::Array(arr) if arg.from_ref && arr.rows == 1 && arr.cols == 1 && arr.further.is_none() => arr.data.first().map_or(1.0, type_of),
         v => type_of(v),
     };
     Ok(Value::Number(t))
@@ -122,7 +123,10 @@ fn logicals(a: &[Arg]) -> R<Vec<bool>> {
     for arg in a {
         match &arg.value {
             Value::Array(arr) => {
-                for v in arr.iter() {
+                let arr = if arr.known_further().is_some_and(|f| f.by_one) { Arc::new(ended(Array::clone(arr))?) } else { Arc::clone(arr) };
+                // Of the rows an array goes on with, one says it for all, or two or one of them by their number.
+                let further = arr.further.iter().flat_map(|f| f.line.iter().cycle().take(f.line.len() * (2 - f.count % 2)));
+                for v in arr.iter().chain(further) {
                     match v {
                         Value::Number(n) => out.push(*n != 0.0),
                         Value::Bool(b) => out.push(*b),

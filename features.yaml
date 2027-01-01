@@ -1096,7 +1096,7 @@ features:
     paths: [web/src/ribbon/HomeTab.tsx, crates/engine/engine/src/cmd/format.rs, crates/engine/engine/src/cmd/sheet.rs, crates/engine/engine/src/cmd/print.rs, bindings/wasm/src/resize.rs]
     target: "Excel"
     gap: Save and reopen as .xlsx is proven by command for column width, row height, inserting rows and columns, and hiding columns; the feature's other commands are covered by engine tests only.
-    cases: [sheet.cells.rows-columns/save-reopen, regressions/issue-row-height-precision, regressions/issue-whole-row-height, regressions/issue-heading-resize, regressions/issue-size-command-sheet, regressions/issue-default-width-points, regressions/issue-row-heights-after-reopen]
+    cases: [sheet.cells.rows-columns/save-reopen, regressions/issue-row-height-precision, regressions/issue-whole-row-height, regressions/issue-heading-resize, regressions/issue-size-command-sheet, regressions/issue-default-width-points, regressions/issue-row-heights-after-reopen, regressions/issue-cells-pushed-through-merges-and-tables]
     since: "2026-11-17"
   - id: sheet.sheets.manage
     title: "Insert, delete, rename, move, colour, hide and switch sheets"
@@ -1353,7 +1353,7 @@ features:
       - crates/formats/xlsx/src/plain.rs
     target: "WPS Office"
     gap: Results that depend on the locale (currency signs, d/m order, weekday and month names) follow Chinese and en-US conventions; the rows that depend on them carry documented zh-CN results.
-    cases: [regressions/issue-subtotal-nested, sheet.formulas.results/formula-table, regressions/issue-formula-precision, regressions/issue-today-fixed-date, regressions/issue-manual-results-kept, regressions/issue-formula-result-length, sheet.formulas.results/function-tables, sheet.formulas.results/language-tables, sheet.formulas.results/common-formulas, sheet.formulas.results/through-files, regressions/issue-ordinary-formulas-of-files, regressions/issue-function-results-by-argument, regressions/issue-names-of-newer-functions-in-files, regressions/issue-47, regressions/issue-49]
+    cases: [regressions/issue-subtotal-nested, sheet.formulas.results/formula-table, regressions/issue-formula-precision, regressions/issue-today-fixed-date, regressions/issue-manual-results-kept, regressions/issue-formula-result-length, sheet.formulas.results/function-tables, sheet.formulas.results/language-tables, sheet.formulas.results/common-formulas, sheet.formulas.results/through-files, regressions/issue-ordinary-formulas-of-files, regressions/issue-function-results-by-argument, regressions/issue-names-of-newer-functions-in-files, regressions/issue-whole-columns-in-arrays, regressions/issue-lambda-parameters-that-may-be-left-out, regressions/issue-several-functions-in-groupby, regressions/issue-blank-cells-found-by-a-lookup, regressions/issue-functions-of-whole-columns, regressions/issue-47, regressions/issue-49]
     since: "2026-11-17"
   - id: sheet.formulas.references
     title: "References kept right through inserting, deleting, copying, cutting, sorting and sheet changes; recalculation, circular references and iterative calculation"
@@ -1376,7 +1376,7 @@ features:
       - bindings/wasm/src/check.rs
     target: "WPS Office"
     gap: A new circular reference brings no warning dialog; Kition Sheet shows 0 and lists the cells in Error Checking and the workbook check. INDIRECT text naming a renamed sheet is not rewritten.
-    cases: [regressions/issue-sort-arrays, sheet.formulas.references/structural-edits, sheet.formulas.references/recalculation, regressions/issue-sheet-delete-feature-references, regressions/issue-circular-reference-shows-zero, regressions/issue-long-chains, regressions/issue-sort-links-sheet-refs, sheet.formulas.references/random-edits, sheet.formulas.references/follow-cells, regressions/issue-readers-of-a-circle, regressions/issue-arrays-that-grow-and-meet, regressions/issue-blanks-of-whole-columns, regressions/issue-redo-after-deleted-lines, regressions/issue-range-between-cells-of-a-sheet, regressions/issue-arrays-over-merged-cells, regressions/issue-long-chains-of-conditions, regressions/issue-conditions-written-as-formulas]
+    cases: [regressions/issue-sort-arrays, sheet.formulas.references/structural-edits, sheet.formulas.references/recalculation, regressions/issue-sheet-delete-feature-references, regressions/issue-circular-reference-shows-zero, regressions/issue-long-chains, regressions/issue-sort-links-sheet-refs, sheet.formulas.references/random-edits, sheet.formulas.references/follow-cells, regressions/issue-readers-of-a-circle, regressions/issue-arrays-that-grow-and-meet, regressions/issue-blanks-of-whole-columns, regressions/issue-redo-after-deleted-lines, regressions/issue-range-between-cells-of-a-sheet, regressions/issue-arrays-over-merged-cells, regressions/issue-long-chains-of-conditions, regressions/issue-conditions-written-as-formulas, regressions/issue-circles-of-arrays]
     since: "2026-11-17"
   - id: sheet.formulas.names
     title: "Defined names"

@@ -18,6 +18,32 @@ pub fn unknown(name: &str) -> Option<Kind> {
     (!is_function(name)).then_some(Kind::Unknown)
 }
 
+/// What files write before the name of a parameter that a call may leave out, where the LAMBDA gives
+/// it. It is used as `_xlpm.n`.
+const OPTIONAL: &str = "_xlop.";
+
+/// Whether `written` has one of the prefixes of files.
+pub(crate) fn is_written(written: &str) -> bool {
+    name(written).is_some() || optional_name(written).is_some()
+}
+
+/// The name of the parameter that a file writes as `_xlop.n`, as the formula uses it: `_xlpm.n`.
+pub(crate) fn optional_name(written: &str) -> Option<String> {
+    let (prefix, name) = written.split_at_checked(OPTIONAL.len())?;
+    (prefix.eq_ignore_ascii_case(OPTIONAL) && !name.is_empty()).then(|| format!("{PREFIX}{name}"))
+}
+
+/// The parameter `own` that a call may leave out, as a formula has it: `[n]`, and `_xlop.n` with the
+/// prefix of files.
+pub(crate) fn optional_as_written(own: &str) -> String {
+    name(own).map_or_else(|| format!("[{own}]"), |name| format!("{OPTIONAL}{name}"))
+}
+
+/// Whether `written` is how a file writes a name that a formula gives to a value of its own.
+pub fn is_own(written: &str) -> bool {
+    name(written).is_some()
+}
+
 /// The name that a file writes as `written`.
 pub(crate) fn name(written: &str) -> Option<&str> {
     let (prefix, name) = written.split_at_checked(PREFIX.len())?;
@@ -284,12 +310,15 @@ pub fn kind(e: &Expr, own: Names, names: Names) -> Kind {
     let of = |e: &Expr| kind(e, own, names);
     let all = |list: &[Expr]| list.iter().map(of).collect::<Vec<_>>();
     match e {
-        Expr::Name(name) => own(name).or_else(|| names(name)).unwrap_or(Kind::Unknown),
+        // The bare name of a function is none that a call can name.
+        Expr::Name(name) => own(name).or_else(|| names(name)).unwrap_or(if is_function(name) { Kind::Plain } else { Kind::Unknown }),
         Expr::Paren(e) | Expr::Unary(UnOp::At, e) => of(e),
         Expr::Invoke(called, args) => of(called).called(&all(args), Kind::Plain),
         Expr::Call(function, args) => match (function.as_str(), args.split_last()) {
             ("LAMBDA", Some((body, params))) => {
-                let place = |name: &str| params.iter().rposition(|param| matches!(param, Expr::Name(given) if given.eq_ignore_ascii_case(name)));
+                let place = |name: &str| {
+                    params.iter().rposition(|param| matches!(param, Expr::Name(given) | Expr::Optional(given) if given.eq_ignore_ascii_case(name)))
+                };
                 let here = |name: &str| place(name).map(|place| Kind::Given(0, place)).or_else(|| own(name).map(|kind| kind.within(1, 0)));
                 Kind::Lambda(Box::new(kind(body, &here, names)))
             }
@@ -334,18 +363,27 @@ fn gives_one_back(function: &str) -> bool {
     matches!(function, "IF" | "CHOOSE" | "IFERROR" | "IFNA" | "IFS" | "SWITCH")
 }
 
-/// The kind of what such a function answers, `args` being that of each value it is given: of any that it
-/// may answer. No LAMBDA for another function.
-fn given_back(function: &str, args: &[Kind]) -> Kind {
-    let may = |place: usize| match function {
+/// Whether the program's function `function` may answer the value at `place` of the `count` it is given.
+pub fn may_give_back(function: &str, place: usize, count: usize) -> bool {
+    match function {
         "IF" | "CHOOSE" => place > 0,
         "IFERROR" | "IFNA" => true,
         "IFS" => place % 2 == 1,
         // A result after each value, and what stands for all others.
-        "SWITCH" => place > 1 && (place.is_multiple_of(2) || place + 1 == args.len()),
+        "SWITCH" => place > 1 && (place.is_multiple_of(2) || place + 1 == count),
         _ => false,
-    };
-    args.iter().enumerate().filter(|(place, _)| may(*place)).map(|(_, kind)| kind.clone()).reduce(Kind::or).unwrap_or(Kind::Plain)
+    }
+}
+
+/// The kind of what such a function answers, `args` being that of each value it is given: of any that it
+/// may answer. No LAMBDA for another function.
+fn given_back(function: &str, args: &[Kind]) -> Kind {
+    args.iter()
+        .enumerate()
+        .filter(|(place, _)| may_give_back(function, *place, args.len()))
+        .map(|(_, kind)| kind.clone())
+        .reduce(Kind::or)
+        .unwrap_or(Kind::Plain)
 }
 
 /// What the LAMBDA that `function` is given last gets for each of its parameters: values of cells, and
@@ -381,10 +419,14 @@ impl Walk<'_> {
         kind(e, &|name| self.own(name).map(|(.., kind)| kind.clone()), self.names)
     }
 
-    /// `called` with the prefix is no function's name, whatever the value is.
+    /// Whether a call of `called` is one of a value of the formula's own that is of this kind. With the prefix it
+    /// is no function's name, and neither is one that no function has.
+    fn calls_own(called: &str, kind: &Kind) -> bool {
+        kind.may_be_lambda() || name(called).is_some() || !is_function(called)
+    }
+
     fn used(&mut self, used: String, called: Option<usize>) -> String {
-        let own = |kind: &Kind| called.is_none() || kind.may_be_lambda() || name(&used).is_some();
-        let given = self.own(&used).filter(|(.., kind)| own(kind));
+        let given = self.own(&used).filter(|(.., kind)| called.is_none() || Self::calls_own(&used, kind));
         let unsure = called.is_some() && given.is_some_and(|(.., kind)| !matches!(kind, Kind::Lambda(_)));
         let of = given.map(|(_, number, _)| *number);
         if unsure {
@@ -397,6 +439,11 @@ impl Walk<'_> {
         list.into_iter().map(|e| self.expr(e)).collect()
     }
 
+    fn new_name(&mut self) -> usize {
+        self.count += 1;
+        self.count - 1
+    }
+
     /// LET or LAMBDA, whose parameters are given `handed`, as far as that is known.
     fn gives(&mut self, function: String, args: Vec<Expr>, handed: Vec<Kind>) -> Expr {
         let (before, last) = (self.given.len(), args.len().saturating_sub(1));
@@ -405,14 +452,18 @@ impl Walk<'_> {
         for (i, e) in args.into_iter().enumerate() {
             match e {
                 Expr::Name(name) if i < last && (function == "LAMBDA" || i % 2 == 0) => {
-                    let number = self.count;
-                    self.count += 1;
+                    let number = self.new_name();
                     out.push(Expr::Name((self.say)(name.clone(), Some(number), None)));
                     if function == "LET" {
                         waits = Some((name, number));
                     } else {
                         self.given.push((name, number, handed.next().unwrap_or(Kind::Unknown)));
                     }
+                }
+                Expr::Optional(name) => {
+                    let number = self.new_name();
+                    out.push(Expr::Optional((self.say)(name.clone(), Some(number), None)));
+                    self.given.push((name, number, handed.next().unwrap_or(Kind::Unknown)));
                 }
                 e => {
                     let given = waits.take().map(|(name, number)| (name, number, self.kind(&e)));
@@ -438,7 +489,9 @@ impl Walk<'_> {
             Expr::Invoke(called, args) => {
                 let called = match *called {
                     Expr::Call(function, of) if function == "LAMBDA" => {
-                        let handed = args.iter().map(|e| self.kind(e)).collect();
+                        // A parameter that the call leaves out is no LAMBDA.
+                        let left_out = std::iter::repeat_n(Kind::Plain, of.len());
+                        let handed = args.iter().map(|e| self.kind(e)).chain(left_out).collect();
                         self.gives(function, of, handed)
                     }
                     called => self.expr(called),
@@ -448,7 +501,7 @@ impl Walk<'_> {
             Expr::Call(function, args) if function == "LET" || function == "LAMBDA" => self.gives(function, args, Vec::new()),
             Expr::Call(function, mut args) => {
                 let count = args.len();
-                let own = self.own(&function).is_some_and(|(.., kind)| kind.may_be_lambda() || name(&function).is_some());
+                let own = self.own(&function).is_some_and(|(.., kind)| Self::calls_own(&function, kind));
                 let handed = if own { None } else { handed(&function, &args, &|e| self.kind(e)) };
                 let lambda = if handed.is_some() { args.pop() } else { None };
                 // A LAMBDA is called by the name LET gives it.

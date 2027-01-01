@@ -76,7 +76,7 @@ pub(crate) mod text;
 pub(crate) mod util;
 
 pub use database::{column_labelled, is_database};
-pub use dynamic::{groupby_with, pivotby_with};
+pub use dynamic::{Several, groupby_with, pivotby_with};
 pub use math::power_of;
 pub use stat::{aggregate_values, aggregate_values_k};
 
@@ -109,6 +109,10 @@ pub trait Ctx {
     fn now_serial(&self) -> f64;
     /// Uniform in [0, 1).
     fn random(&mut self) -> f64;
+    /// Whether the result is what the cells show, which is of whole columns as much as has something in it.
+    fn shown(&self) -> bool {
+        false
+    }
 }
 
 pub type FnImpl = fn(&[Arg], &mut dyn Ctx) -> Value;
@@ -235,12 +239,77 @@ pub fn all() -> &'static [FnSpec] {
     &registry().0
 }
 
+/// Whether a function of arrays gives all rows of whole columns, or says with what its result goes on.
+pub fn knows_its_end(name: &str) -> bool {
+    matches!(
+        name,
+        "FILTER"
+            | "SORT"
+            | "SORTBY"
+            | "UNIQUE"
+            | "VSTACK"
+            | "HSTACK"
+            | "TOROW"
+            | "TOCOL"
+            | "WRAPROWS"
+            | "WRAPCOLS"
+            | "TAKE"
+            | "DROP"
+            | "CHOOSEROWS"
+            | "CHOOSECOLS"
+            | "EXPAND"
+    )
+}
+
 /// Calls a function with array lifting applied. Wrong arity gives `#VALUE!`.
 pub fn call(spec: &FnSpec, args: &[Arg], ctx: &mut dyn Ctx) -> Value {
     if args.len() < spec.min_args || args.len() > spec.max_args || args.len() > 255 {
         return Value::Error(CellError::Value);
     }
-    lift::call_lifted(spec, args, ctx)
+    match written_out(spec, args) {
+        Ok(Some(args)) => lift::call_lifted(spec, &args, ctx),
+        Ok(None) => lift::call_lifted(spec, args, ctx),
+        Err(e) => Value::Error(e),
+    }
+}
+
+/// The arguments of a function that takes arrays only with all of their rows, where one goes on with more
+/// ([`kition_sheet_core::Further`]). The other functions count with those themselves.
+fn written_out(spec: &FnSpec, args: &[Arg]) -> Result<Option<Vec<Arg>>, CellError> {
+    // Whether blank cells make a difference; the functions where they do not pass over those of references.
+    let blanks = match spec.name {
+        "ARRAYTOTEXT" | "CHISQ.TEST" | "CHITEST" | "GROWTH" | "LINEST" | "LOGEST" | "MDETERM" | "MINVERSE" | "SERIESSUM" | "TEXTAFTER"
+        | "TEXTBEFORE" | "TEXTSPLIT" | "TREND" | "XIRR" | "XNPV" => true,
+        // The array they are of they take as it is.
+        "CHOOSECOLS" | "CHOOSEROWS" | "SORT" | "WRAPCOLS" | "WRAPROWS" => true,
+        // A formula evaluates these itself, and their arrays do not come here.
+        "CHOOSE" | "COLUMNS" | "GROUPBY" | "IF" | "IFERROR" | "IFNA" | "IFS" | "INDEX" | "PIVOTBY" | "ROWS" | "SWITCH" => true,
+        "AVERAGEIF" | "AVERAGEIFS" | "COUNTIF" | "COUNTIFS" | "FVSCHEDULE" | "IMPRODUCT" | "IMSUM" | "IRR" | "MAXIFS" | "MINIFS" | "MIRR"
+        | "NETWORKDAYS" | "NETWORKDAYS.INTL" | "NPV" | "SUMIF" | "SUMIFS" | "WORKDAY" | "WORKDAY.INTL" => false,
+        name if database::is_database(name) => false,
+        _ => return Ok(None),
+    };
+    let first = usize::from(knows_its_end(spec.name));
+    let further = |i: usize, arg: &Arg| match &arg.value {
+        Value::Array(a) if i >= first && !spec.is_scalar_arg(i) => a.known_further().cloned(),
+        _ => None,
+    };
+    // Of a database they count the records further down themselves; its columns have numbers.
+    let of_database = database::is_database(spec.name);
+    let counts = |(i, arg): (usize, &Arg)| {
+        further(i, arg).is_some_and(|f| match of_database {
+            true => f.by_one || !f.down,
+            false => blanks || f.by_one || !arg.from_ref || f.line.iter().any(|v| !v.is_empty()),
+        })
+    };
+    if !args.iter().enumerate().any(counts) {
+        return Ok(None);
+    }
+    let whole = args.iter().enumerate().map(|(i, arg)| match &arg.value {
+        Value::Array(a) if further(i, arg).is_some() => Ok(Arg { value: util::ended(kition_sheet_core::Array::clone(a))?.into(), ..arg.clone() }),
+        _ => Ok(arg.clone()),
+    });
+    whole.collect::<Result<_, _>>().map(Some)
 }
 
 #[cfg(test)]

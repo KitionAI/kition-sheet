@@ -1,12 +1,14 @@
 //! Text functions.
 
+use std::borrow::Cow;
+
 use kition_sheet_core::parse::parse_number_text;
 use kition_sheet_core::{CellError, Value, number_to_text};
 
 use crate::criteria::wildcard_find;
 use crate::util::{
-    A, MAX_TEXT, R, S, arg, array_val, as_array, boolean, has, left_out, num, num_val, opt_bool, opt_int, opt_num, round_half_away, scalar, text,
-    text_val,
+    A, MAX_TEXT, R, S, arg, array_val, as_array, boolean, ended, has, left_out, num, num_val, opt_bool, opt_int, opt_num, round_half_away, scalar,
+    text, text_val,
 };
 use crate::{Arg, Ctx, FnSpec, VAR};
 
@@ -44,31 +46,39 @@ fn concatenate(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
 }
 
 fn concat(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    let mut out = String::new();
-    for x in a {
-        for v in as_array(&x.value).iter() {
-            push_capped(&mut out, &v.to_text()?)?;
-        }
-    }
-    check_len(out)
+    joined(&[], false, a)
 }
 
 fn textjoin(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    let delims: Vec<String> = as_array(&arg(a, 0)?.value).iter().map(|v| v.to_text()).collect::<R<_>>()?;
+    let delims: Vec<String> = as_array(&arg(a, 0)?.value).to_its_end().iter().map(|v| v.to_text()).collect::<R<_>>()?;
     // Left out, blanks are passed over.
     let ignore = !has(a, 1) || boolean(a, 1)?;
-    let mut items = Vec::new();
-    for x in a.iter().skip(2) {
-        for v in as_array(&x.value).iter() {
-            let s = v.to_text()?;
-            if ignore && s.is_empty() {
-                continue;
-            }
-            items.push(s);
+    joined(&delims, ignore, a.get(2..).unwrap_or_default())
+}
+
+/// The texts of all arguments, row by row, with the delimiters in turn between them. `ignore` leaves the empty
+/// ones out.
+fn joined(delims: &[String], ignore: bool, a: &[Arg]) -> R<Value> {
+    // The texts, and how many times one after another.
+    let mut runs: Vec<(Vec<String>, usize)> = Vec::new();
+    for x in a {
+        let given = as_array(&x.value);
+        let given = if given.known_further().is_some_and(|f| !f.down || f.by_one) { Cow::Owned(ended(given.into_owned())?) } else { given };
+        let texts = |values: &[Value]| -> R<Vec<String>> {
+            let texts = values.iter().map(|v| v.to_text()).collect::<R<Vec<_>>>()?;
+            Ok(texts.into_iter().filter(|s| !ignore || !s.is_empty()).collect())
+        };
+        runs.push((texts(&given.data)?, 1));
+        if let Some(f) = given.known_further() {
+            runs.push((texts(&f.line)?, f.count));
         }
     }
     let mut out = String::new();
-    for (i, s) in items.iter().enumerate() {
+    let undivided = delims.iter().all(String::is_empty);
+    // Of texts that add nothing one time is enough.
+    let times = |texts: &[String], times: usize| if texts.is_empty() || undivided && texts.iter().all(String::is_empty) { 0 } else { times };
+    let items = runs.iter().flat_map(|(texts, n)| std::iter::repeat_n(texts, times(texts, *n)).flatten());
+    for (i, s) in items.enumerate() {
         if i > 0 && !delims.is_empty() {
             push_capped(&mut out, &delims[(i - 1) % delims.len()])?;
         }
@@ -562,6 +572,54 @@ fn fixed(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     text_val(if r < 0.0 { format!("-{body}") } else { body })
 }
 
+/// A whole number in Thai words, `digits` from the highest. Every six digits are counted in millions of
+/// what is before them.
+fn thai_number(digits: &[u8]) -> String {
+    const DIGITS: [&str; 10] = ["ศูนย์", "หนึ่ง", "สอง", "สาม", "สี่", "ห้า", "หก", "เจ็ด", "แปด", "เก้า"];
+    const PLACES: [&str; 6] = ["", "สิบ", "ร้อย", "พัน", "หมื่น", "แสน"];
+    let mut out = String::new();
+    for (i, d) in digits.iter().enumerate() {
+        let after = digits.len() - 1 - i;
+        let (place, digit) = (after % 6, DIGITS.get(usize::from(*d)).copied().unwrap_or_default());
+        match (d, place) {
+            (0, _) => {}
+            (1, 0) if !out.is_empty() => out.push_str("เอ็ด"),
+            (1, 1) => out.push_str("สิบ"),
+            (2, 1) => out.push_str("ยี่สิบ"),
+            _ => out.extend([digit, PLACES.get(place).copied().unwrap_or_default()]),
+        }
+        if place == 0 && after > 0 && !out.is_empty() {
+            out.push_str("ล้าน");
+        }
+    }
+    if out.is_empty() { "ศูนย์".into() } else { out }
+}
+
+fn bahttext(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
+    let x = round_half_away(num(a, 0)?, 2);
+    let digits = |text: &str| text.bytes().filter(u8::is_ascii_digit).map(|b| b - b'0').collect::<Vec<_>>();
+    let (baht, satang) = if x.abs() < 1e13 {
+        let written = format!("{:.2}", x.abs());
+        written.split_once('.').map(|(baht, satang)| (digits(baht), digits(satang))).unwrap_or_default()
+    } else {
+        // Fifteen digits, and zeros after them.
+        let written = format!("{:.14e}", x.abs());
+        let (figures, power) = written.split_once('e').unwrap_or((&written, "0"));
+        let (mut figures, whole) = (digits(figures), power.parse::<usize>().unwrap_or(0) + 1);
+        let mut satang = figures.split_off(whole.min(figures.len()));
+        satang.resize(2, 0);
+        figures.resize(whole, 0);
+        (figures, satang)
+    };
+    let none = |digits: &[u8]| digits.iter().all(|d| *d == 0);
+    let mut out = String::from(if x < 0.0 { "ลบ" } else { "" });
+    if !none(&baht) || none(&satang) {
+        out.extend([thai_number(&baht).as_str(), "บาท"]);
+    }
+    out.push_str(&if none(&satang) { "ถ้วน".into() } else { format!("{}สตางค์", thai_number(&satang)) });
+    text_val(out)
+}
+
 fn dollar(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let (r, d) = rounded(a, 2.0)?;
     let body = format_fixed(r, d, true);
@@ -955,6 +1013,7 @@ pub(crate) fn specs() -> Vec<FnSpec> {
             fixed
         ),
         f!("DOLLAR", 1, 2, Text, S, "DOLLAR(number, [decimals])", "Formats a number as currency text.", dollar),
+        f!("BAHTTEXT", 1, 1, Text, S, "BAHTTEXT(number)", "Writes an amount of baht in Thai words.", bahttext),
         f!("T", 1, 1, Text, S, "T(value)", "Returns the value if it is text, otherwise empty text.", t_fn),
         f!(
             "TEXTBEFORE",

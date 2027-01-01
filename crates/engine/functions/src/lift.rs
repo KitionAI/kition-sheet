@@ -1,54 +1,39 @@
 //! Automatic array lifting: a function given an array where it expects a scalar is applied to
 //! each element, broadcasting single rows/columns like dynamic arrays.
 
-use kition_sheet_core::{Array, CellError, Value};
+use kition_sheet_core::{Together, Value};
 
 use crate::util::MAX_CELLS;
 use crate::{Arg, Ctx, FnSpec};
 
 pub(crate) fn call_lifted(spec: &FnSpec, args: &[Arg], ctx: &mut dyn Ctx) -> Value {
-    let mut rows = 0usize;
-    let mut cols = 0usize;
-    let mut any = false;
-    for (i, a) in args.iter().enumerate() {
-        if spec.is_scalar_arg(i)
-            && let Value::Array(arr) = &a.value
-        {
-            any = true;
-            rows = rows.max(arr.rows);
-            cols = cols.max(arr.cols);
-        }
-    }
-    if !any {
+    let scalars = || args.iter().enumerate().filter(|(i, _)| spec.is_scalar_arg(*i)).map(|(_, a)| &a.value);
+    if !scalars().any(|v| matches!(v, Value::Array(_))) {
         return (spec.imp)(args, ctx);
     }
-    if rows.saturating_mul(cols) > MAX_CELLS {
-        return Value::Error(CellError::Num);
-    }
+    let size = Together::of(scalars());
+    // Each of its numbers is another.
+    let size = if spec.name == "RANDBETWEEN" { size.to_its_end() } else { size };
     let mut cell_args: Vec<Arg> = args.to_vec();
-    let mut data = Vec::with_capacity(rows * cols);
-    for r in 0..rows {
-        for c in 0..cols {
-            for (i, a) in args.iter().enumerate() {
-                if spec.is_scalar_arg(i)
-                    && let Value::Array(arr) = &a.value
-                    && let Some(slot) = cell_args.get_mut(i)
-                {
-                    let v = arr.get_broadcast(r, c);
-                    slot.value = if let Value::Array(inner) = &v { inner.data.first().cloned().unwrap_or(Value::Empty) } else { v };
-                }
+    let all = size.array(MAX_CELLS as u64, |r, c| {
+        for (i, a) in args.iter().enumerate() {
+            if spec.is_scalar_arg(i)
+                && let Value::Array(arr) = &a.value
+                && let Some(slot) = cell_args.get_mut(i)
+            {
+                let v = arr.get_broadcast(r, c);
+                slot.value = if let Value::Array(inner) = &v { inner.data.first().cloned().unwrap_or(Value::Empty) } else { v };
             }
-            let out = (spec.imp)(&cell_args, ctx);
-            data.push(match out {
-                Value::Array(a) => a.data.first().cloned().unwrap_or(Value::Empty),
-                v => v,
-            });
         }
+        match (spec.imp)(&cell_args, ctx) {
+            Value::Array(a) => a.data.first().cloned().unwrap_or(Value::Empty),
+            v => v,
+        }
+    });
+    match all {
+        Value::Array(a) if a.rows == 1 && a.cols == 1 && a.further.is_none() => a.data.first().cloned().unwrap_or(Value::Empty),
+        all => all,
     }
-    if rows == 1 && cols == 1 {
-        return data.pop().unwrap_or(Value::Empty);
-    }
-    Array::new(rows, cols, data).map(Value::from).unwrap_or(Value::Error(CellError::Calc))
 }
 
 #[cfg(test)]

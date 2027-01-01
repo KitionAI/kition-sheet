@@ -72,6 +72,40 @@ fn the_names_let_and_lambda_give_are_read_without_the_files_prefix() {
     assert_eq!(rt("LET(_xlpm.a,A1,_xlpm.b,B2,_xlpm.a:_xlpm.b)"), "LET(_xlpm.a,A1,_xlpm.b,B2,_xlpm.a:_xlpm.b)");
 }
 
+/// A parameter in square brackets may be left out. Files write it as `_xlop.y` where the LAMBDA has it
+/// and as `_xlpm.y` where it is used.
+#[test]
+fn parameters_that_may_be_left_out() {
+    for f in ["LAMBDA(x,[y],IF(ISOMITTED(y),x,x+y))(3)", "LAMBDA([a],[b],a&b)()", "LET(f,LAMBDA([n],n),F())", "LAMBDA([y],Sales[y]+[@y]+y)(1)"] {
+        assert_eq!(rt(f), f);
+    }
+    assert!(matches!(parse("LAMBDA(x,[y],y)"), Ok(Expr::Call(_, args)) if args[1] == Expr::Optional("y".into())));
+    assert_eq!(
+        rt("_xlfn.LAMBDA(_xlpm.x,_xlop.y,IF(_xlfn.ISOMITTED(_xlpm.y),_xlpm.x,_xlpm.x+_xlpm.y))(3)"),
+        "LAMBDA(x,[y],IF(ISOMITTED(y),x,x+y))(3)"
+    );
+    assert_eq!(rt("_xlfn.LAMBDA(_xlop.x,5)()"), "LAMBDA([x],5)()");
+    // One that would be a cell keeps the prefix.
+    assert_eq!(rt("LAMBDA(_xlop.a1,_xlpm.a1*2)(3)"), "LAMBDA(_xlop.a1,_xlpm.a1*2)(3)");
+    let written = |f: &str| print(&crate::given::as_written(parse(f).unwrap(), &crate::given::unknown));
+    assert_eq!(written("LAMBDA(x,[y],x+y)(1)"), "LAMBDA(_xlpm.x,_xlop.y,_xlpm.x+_xlpm.y)(1)");
+    assert_eq!(written("LAMBDA([sum],SUM(1,sum))()"), "LAMBDA(_xlop.sum,SUM(1,_xlpm.sum))()");
+    // They come last.
+    for f in ["LAMBDA([x],y,x+y)(1,2)", "LAMBDA(a,[b],c,a)", "_xlfn.LAMBDA(_xlop.x,_xlpm.y,_xlpm.x)"] {
+        assert!(parse(f).is_err(), "{f}");
+    }
+    // What is no name is none of them, and elsewhere the brackets have the column of a table.
+    assert!(matches!(parse("LAMBDA([a b],1)"), Ok(Expr::Call(_, args)) if matches!(args[0], Expr::Struct(_))));
+    assert!(matches!(parse("SUM([y],1)"), Ok(Expr::Call(_, args)) if matches!(args[0], Expr::Struct(_))));
+    assert!(matches!(parse("LAMBDA(x,[y])"), Ok(Expr::Call(_, args)) if matches!(args[1], Expr::Struct(_))));
+    // However deep brackets stand in brackets, they are no name, and it is soon said.
+    let deep = format!("LAMBDA({}x{},1)", "[LAMBDA(".repeat(2000), ",1)]".repeat(2000));
+    assert!(!matches!(parse(&deep), Ok(Expr::Call(_, args)) if matches!(args[0], Expr::Optional(_))));
+    // A name of the workbook's is not one that a formula gives.
+    let renamed = |f: &str| crate::given::rename(&parse(f).unwrap(), "Data", "Total").map(|e| print(&e));
+    assert_eq!(renamed("LAMBDA([data],data)(Data)").unwrap(), "LAMBDA([data],data)(Total)");
+}
+
 /// Whether a call beside a value is of that value goes by what a LAMBDA answers with what it is given:
 /// `Same(1)` is no LAMBDA, and `Same(LAMBDA(…))` is one.
 #[test]

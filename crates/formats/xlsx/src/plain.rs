@@ -48,15 +48,15 @@ pub(crate) fn takes(name: &str, i: usize) -> Takes {
         "SERIESSUM" => array(i == 3),
         "AGGREGATE" if i == 2 => Takes::Array,
         "AGGREGATE" => range(i > 2),
-        "SUM" | "AVERAGE" | "AVERAGEA" | "MIN" | "MINA" | "MAX" | "MAXA" | "COUNT" | "COUNTA" | "COUNTBLANK" | "PRODUCT" | "SUMSQ" | "MEDIAN"
-        | "STDEV" | "STDEV.S" | "STDEV.P" | "STDEVA" | "STDEVP" | "STDEVPA" | "VAR" | "VAR.S" | "VAR.P" | "VARA" | "VARP" | "VARPA" | "AVEDEV"
-        | "DEVSQ" | "GEOMEAN" | "HARMEAN" | "KURT" | "SKEW" | "SKEW.P" | "AND" | "OR" | "XOR" | "GCD" | "LCM" | "MULTINOMIAL" | "IMSUM"
-        | "IMPRODUCT" | "CONCAT" | "ISREF" | "AREAS" | "ROW" | "COLUMN" | "N" | "T" | "FORMULATEXT" | "ISFORMULA" | "SHEET" | "SHEETS"
+        "SUM" | "AVERAGE" | "AVERAGEA" | "MIN" | "MINA" | "MAX" | "MAXA" | "COUNT" | "COUNTA" | "COUNTBLANK" | "PRODUCT" | "SUMSQ" | "PERCENTOF"
+        | "MEDIAN" | "STDEV" | "STDEV.S" | "STDEV.P" | "STDEVA" | "STDEVP" | "STDEVPA" | "VAR" | "VAR.S" | "VAR.P" | "VARA" | "VARP" | "VARPA"
+        | "AVEDEV" | "DEVSQ" | "GEOMEAN" | "HARMEAN" | "KURT" | "SKEW" | "SKEW.P" | "AND" | "OR" | "XOR" | "GCD" | "LCM" | "MULTINOMIAL"
+        | "IMSUM" | "IMPRODUCT" | "CONCAT" | "ISREF" | "AREAS" | "ROW" | "COLUMN" | "N" | "T" | "FORMULATEXT" | "ISFORMULA" | "SHEET" | "SHEETS"
         | "PHONETIC" => Takes::Range,
         "DSUM" | "DAVERAGE" | "DCOUNT" | "DCOUNTA" | "DGET" | "DMAX" | "DMIN" | "DPRODUCT" | "DSTDEV" | "DSTDEVP" | "DVAR" | "DVARP" | "SUMIF"
         | "AVERAGEIF" => range(i != 1),
         "COUNTIF" | "LARGE" | "SMALL" | "PERCENTILE" | "PERCENTILE.INC" | "PERCENTILE.EXC" | "QUARTILE" | "QUARTILE.INC" | "QUARTILE.EXC"
-        | "PERCENTRANK" | "PERCENTRANK.INC" | "PERCENTRANK.EXC" | "TRIMMEAN" | "ZTEST" | "Z.TEST" | "OFFSET" => range(i == 0),
+        | "PERCENTRANK" | "PERCENTRANK.INC" | "PERCENTRANK.EXC" | "TRIMMEAN" | "ZTEST" | "Z.TEST" | "OFFSET" | "TRIMRANGE" => range(i == 0),
         "COUNTIFS" => range(i.is_multiple_of(2)),
         "SUMIFS" | "AVERAGEIFS" | "MINIFS" | "MAXIFS" => range(i == 0 || !i.is_multiple_of(2)),
         "RANK" | "RANK.EQ" | "RANK.AVG" | "MATCH" | "VLOOKUP" | "HLOOKUP" | "TEXTBEFORE" | "TEXTAFTER" | "FVSCHEDULE" | "CELL" | "GETPIVOTDATA" => {
@@ -114,6 +114,7 @@ fn spilling(name: &str) -> bool {
             | "WRAPROWS"
             | "WRAPCOLS"
             | "TAKE"
+            | "TRIMRANGE"
             | "DROP"
             | "CHOOSEROWS"
             | "CHOOSECOLS"

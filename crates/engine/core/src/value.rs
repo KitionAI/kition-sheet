@@ -85,6 +85,147 @@ pub struct Array {
     pub rows: usize,
     pub cols: usize,
     pub data: Vec<Value>,
+    /// What the array goes on with past `data`, while a formula is worked out. What does not ask for it
+    /// has the array as it is in `data`.
+    #[serde(skip)]
+    pub further: Option<Box<Further>>,
+}
+
+/// The rows (columns) past those an array holds, all alike. Of a whole column a formula reads what has
+/// something in it; this is what it makes of the blank cells below.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Further {
+    /// Rows further down, or else columns further to the right.
+    pub down: bool,
+    /// How many there are; 0 where that is not known.
+    pub count: usize,
+    /// The values of each of them. None where they are not known, or not alike.
+    pub line: Vec<Value>,
+    /// They are numbers that go on by one from the last: `ROW(A:A)`.
+    pub by_one: bool,
+}
+
+impl Further {
+    /// That it goes on, with what and how far is not known.
+    pub fn unknown(down: bool) -> Box<Further> {
+        Box::new(Further { down, count: 0, line: Vec::new(), by_one: false })
+    }
+
+    /// Whether the values are known.
+    pub fn is_known(&self) -> bool {
+        self.count > 0 && (self.by_one || !self.line.is_empty())
+    }
+}
+
+/// The size of what arrays give that are taken together, place by place, and how much of it is worked out
+/// by itself: past that, all rows (columns) are alike.
+#[derive(Clone, Copy, Debug)]
+pub struct Together {
+    pub rows: usize,
+    pub cols: usize,
+    /// Whether it goes on downwards, or else to the right, and with how many more; 0 where what comes is not
+    /// known.
+    pub on: Option<(bool, usize)>,
+}
+
+/// [`Together`] in one direction.
+struct Along {
+    held: usize,
+    all: usize,
+    known: bool,
+}
+
+impl Along {
+    fn of(arrays: &[&Array], down: bool) -> Along {
+        let (mut held, mut all, mut known) = (1, 1, true);
+        let sizes: Vec<(usize, usize)> = arrays
+            .iter()
+            .filter_map(|a| {
+                let own = if down { a.rows } else { a.cols };
+                match a.further.as_ref().filter(|f| f.down == down) {
+                    // It is the same everywhere.
+                    None if own == 1 => None,
+                    None => Some((own, own)),
+                    Some(f) => {
+                        known &= !f.line.is_empty();
+                        Some((own, own.saturating_add(if f.line.is_empty() { 0 } else { f.count })))
+                    }
+                }
+            })
+            .collect();
+        for (own, whole) in &sizes {
+            (held, all) = (held.max(*own), all.max(*whole));
+        }
+        if known {
+            // One that ends before the others has #N/A from there on.
+            held = sizes.iter().map(|(_, whole)| *whole).filter(|whole| *whole < all).fold(held, usize::max);
+        }
+        Along { held, all, known }
+    }
+
+    fn goes_on(&self) -> bool {
+        !self.known || self.all > self.held
+    }
+
+    /// How many come after those that are worked out.
+    fn more(&self) -> usize {
+        if self.known { self.all - self.held } else { 0 }
+    }
+}
+
+impl Together {
+    pub fn of<'v>(values: impl IntoIterator<Item = &'v Value>) -> Together {
+        let arrays: Vec<&Array> = values.into_iter().filter_map(|v| if let Value::Array(a) = v { Some(a.as_ref()) } else { None }).collect();
+        let (down, right) = (Along::of(&arrays, true), Along::of(&arrays, false));
+        // An array goes on in one direction. Where these do in both, one is worked out to its end.
+        let below = Together { rows: down.held, cols: if right.known { right.all } else { right.held }, on: Some((true, down.more())) };
+        let beside = Together { rows: if down.known { down.all } else { down.held }, cols: right.held, on: Some((false, right.more())) };
+        match (down.goes_on(), right.goes_on()) {
+            (false, false) => Together { rows: down.held, cols: right.held, on: None },
+            (true, false) => below,
+            (false, true) => beside,
+            _ if !down.known => below,
+            _ if !right.known || beside.cells() < below.cells() => beside,
+            _ => below,
+        }
+    }
+
+    /// How arrays that lie one below the other go to the right: how many columns are worked out, and with how many
+    /// more they go on.
+    pub fn across<'a>(arrays: impl Iterator<Item = &'a Array>) -> Together {
+        let arrays: Vec<&Array> = arrays.collect();
+        let along = Along::of(&arrays, false);
+        Together { rows: 1, cols: along.held, on: along.goes_on().then(|| (false, along.more())) }
+    }
+
+    /// All of it, with nothing after.
+    #[must_use]
+    pub fn to_its_end(self) -> Together {
+        let (down, right) = self.on.map_or((0, 0), |(down, more)| if down { (more, 0) } else { (0, more) });
+        Together { rows: self.rows + down, cols: self.cols + right, on: None }
+    }
+
+    pub fn cells(&self) -> u64 {
+        self.rows as u64 * self.cols as u64
+    }
+
+    /// The array with what `at` gives for each place; #NUM! where more than `most` are worked out.
+    pub fn array(self, most: u64, mut at: impl FnMut(usize, usize) -> Value) -> Value {
+        let (rows, cols) = (self.rows.max(1), self.cols.max(1));
+        if self.cells() > most {
+            return Value::Error(CellError::Num);
+        }
+        let data = (0..rows * cols).map(|i| at(i / cols, i % cols)).collect();
+        let further = self.on.map(|(down, count)| {
+            let line = match (count, down) {
+                (0, _) => Vec::new(),
+                (_, true) => (0..cols).map(|c| at(rows, c)).collect(),
+                (_, false) => (0..rows).map(|r| at(r, cols)).collect(),
+            };
+            Box::new(Further { down, count, line, by_one: false })
+        });
+        Value::from(Array { rows, cols, data, further })
+    }
 }
 
 impl Array {
@@ -92,26 +233,26 @@ impl Array {
         if rows == 0 || cols == 0 || rows.checked_mul(cols)? != data.len() {
             return None;
         }
-        Some(Array { rows, cols, data })
+        Some(Array { rows, cols, data, further: None })
     }
     pub fn filled(rows: usize, cols: usize, v: Value) -> Array {
         let (rows, cols) = (rows.max(1), cols.max(1));
-        Array { rows, cols, data: vec![v; rows.saturating_mul(cols)] }
+        Array { rows, cols, data: vec![v; rows.saturating_mul(cols)], further: None }
     }
     pub fn scalar(v: Value) -> Array {
-        Array { rows: 1, cols: 1, data: vec![v] }
+        Array { rows: 1, cols: 1, data: vec![v], further: None }
     }
     pub fn column(v: Vec<Value>) -> Array {
         if v.is_empty() {
             return Array::scalar(Value::Error(CellError::Calc));
         }
-        Array { rows: v.len(), cols: 1, data: v }
+        Array { rows: v.len(), cols: 1, data: v, further: None }
     }
     pub fn row(v: Vec<Value>) -> Array {
         if v.is_empty() {
             return Array::scalar(Value::Error(CellError::Calc));
         }
-        Array { rows: 1, cols: v.len(), data: v }
+        Array { rows: 1, cols: v.len(), data: v, further: None }
     }
     pub fn get(&self, r: usize, c: usize) -> Option<&Value> {
         if r >= self.rows || c >= self.cols {
@@ -122,9 +263,108 @@ impl Array {
     /// The broadcasting read: a 1-row or 1-column array repeats along that axis; outside the
     /// array is `#N/A`.
     pub fn get_broadcast(&self, r: usize, c: usize) -> Value {
-        let rr = if self.rows == 1 { 0 } else { r };
-        let cc = if self.cols == 1 { 0 } else { c };
-        self.get(rr, cc).cloned().unwrap_or(Value::Error(CellError::NA))
+        let rr = if self.all_rows() == 1 { 0 } else { r };
+        let cc = if self.all_cols() == 1 { 0 } else { c };
+        self.value_at(rr, cc).unwrap_or(Value::Error(CellError::NA))
+    }
+    /// The value at a place past those in `data`.
+    pub fn get_further(&self, r: usize, c: usize) -> Option<&Value> {
+        let f = self.further.as_ref()?;
+        let (along, across, held, size) = if f.down { (r, c, self.rows, self.cols) } else { (c, r, self.cols, self.rows) };
+        if across >= size || along < held || along - held >= f.count { None } else { f.line.get(across) }
+    }
+    /// The value at a place, also past those in `data`; none where it is not known.
+    pub fn value_at(&self, r: usize, c: usize) -> Option<Value> {
+        if let Some(v) = self.get(r, c).or_else(|| self.get_further(r, c)) {
+            return Some(v.clone());
+        }
+        let f = self.further.as_ref().filter(|f| f.by_one)?;
+        let (past, last) =
+            if f.down { (r.checked_sub(self.rows)?, self.get(self.rows - 1, c)?) } else { (c.checked_sub(self.cols)?, self.get(r, self.cols - 1)?) };
+        match last {
+            Value::Number(last) if past < f.count => Some(Value::Number(last + past as f64 + 1.0)),
+            _ => None,
+        }
+    }
+    /// The first row (column) past those in `data`; empty where there is none or it is not known.
+    pub fn next_line(&self) -> Vec<Value> {
+        match self.known_further() {
+            Some(f) if f.down => (0..self.cols).filter_map(|c| self.value_at(self.rows, c)).collect(),
+            Some(_) => (0..self.rows).filter_map(|r| self.value_at(r, self.cols)).collect(),
+            None => Vec::new(),
+        }
+    }
+    /// What it goes on with, where that is known.
+    pub fn known_further(&self) -> Option<&Further> {
+        self.further.as_deref().filter(|f| f.is_known())
+    }
+    /// The array, going on with more rows (columns) that are all alike.
+    #[must_use]
+    pub fn and_on(self, down: bool, count: usize, line: Vec<Value>) -> Array {
+        let further = (count > 0).then(|| Box::new(Further { down, count, line, by_one: false }));
+        Array { further, ..self }
+    }
+    /// The array with all of its rows and columns, as far as they are known.
+    #[must_use]
+    pub fn to_its_end(&self) -> Array {
+        self.holding(usize::MAX)
+    }
+    /// The array with so many of its rows (columns) in `data`, those that it goes on with among them.
+    #[must_use]
+    pub fn holding(&self, lines: usize) -> Array {
+        let Some(f) = self.known_further() else { return self.clone() };
+        let held = if f.down { self.rows } else { self.cols };
+        let more = lines.saturating_sub(held).min(f.count);
+        let (rows, cols) = if f.down { (self.rows + more, self.cols) } else { (self.rows, self.cols + more) };
+        let data = (0..rows * cols).map(|i| self.value_at(i / cols, i % cols).unwrap_or_default()).collect();
+        let further = (more < f.count).then(|| Box::new(Further { count: f.count - more, ..f.clone() }));
+        Array { rows, cols, data, further }
+    }
+    /// One of its columns.
+    pub fn column_at(&self, c: usize) -> Option<Array> {
+        if c < self.cols {
+            let data = (0..self.rows).map(|r| self.get(r, c).cloned().unwrap_or_default()).collect();
+            let mut one = Array::new(self.rows, 1, data)?;
+            one.further = self.further.as_ref().filter(|f| f.down).map(|f| {
+                let line = f.line.get(c).cloned().into_iter().collect();
+                Box::new(Further { down: true, count: f.count, line, by_one: f.by_one })
+            });
+            return Some(one);
+        }
+        self.get_further(0, c)?;
+        self.further.as_ref().and_then(|f| Array::new(self.rows, 1, f.line.clone()))
+    }
+    /// One of its rows.
+    pub fn row_at(&self, r: usize) -> Option<Array> {
+        if r < self.rows {
+            let data = (0..self.cols).map(|c| self.get(r, c).cloned().unwrap_or_default()).collect();
+            let mut one = Array::new(1, self.cols, data)?;
+            one.further = self.further.as_ref().filter(|f| !f.down).map(|f| {
+                let line = f.line.get(r).cloned().into_iter().collect();
+                Box::new(Further { down: false, count: f.count, line, by_one: f.by_one })
+            });
+            return Some(one);
+        }
+        self.get_further(r, 0)?;
+        self.further.as_ref().and_then(|f| Array::new(1, self.cols, f.line.clone()))
+    }
+    /// How many rows there are with those past `data`.
+    pub fn all_rows(&self) -> usize {
+        self.rows + self.further.as_ref().filter(|f| f.down).map_or(0, |f| f.count)
+    }
+    /// How many columns there are with those past `data`.
+    pub fn all_cols(&self) -> usize {
+        self.cols + self.further.as_ref().filter(|f| !f.down).map_or(0, |f| f.count)
+    }
+    /// Notes that it may go on as `source` does, which it was made of row by row (column by column), with what
+    /// is not known.
+    pub fn goes_on_like(&mut self, source: &Array) {
+        if let (None, Some(f)) = (&self.further, &source.further) {
+            let (own, held) = if f.down { (self.rows, source.rows) } else { (self.cols, source.cols) };
+            if own == held && own > 1 {
+                self.further = Some(Further::unknown(f.down));
+            }
+        }
     }
     pub fn transpose(&self) -> Array {
         let mut data = Vec::with_capacity(self.data.len());
@@ -133,7 +373,8 @@ impl Array {
                 data.push(self.get(r, c).cloned().unwrap_or(Value::Empty));
             }
         }
-        Array { rows: self.cols, cols: self.rows, data }
+        let further = self.further.as_ref().map(|f| Box::new(Further { down: !f.down, ..(**f).clone() }));
+        Array { rows: self.cols, cols: self.rows, data, further }
     }
     pub fn iter(&self) -> impl Iterator<Item = &Value> {
         self.data.iter()

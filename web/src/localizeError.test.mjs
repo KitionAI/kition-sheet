@@ -85,3 +85,25 @@ test('a refused paste that brings merged cells asks for another destination alon
   assert.equal(localizeError(en.phrase, en.t, message), message)
   assert.equal(localizeError(zh.phrase, zh.t, 'step 0 (`edit.pasteSpecial`) failed: ' + message), '合并区域 C1:D1 会遮住 D1 的内容。请换一个位置。')
 })
+
+test('cells that would move a part of merged cells or of a header are refused in both languages', () => {
+  const [en, zh] = [strings('en-US'), strings('zh-CN')]
+  for (const [message, chinese] of [
+    [
+      'Only a part of the merged cells D7:F10 would move. Unmerge them first, or insert or delete whole rows or columns.',
+      '合并区域 D7:F10 只有一部分会移动。请先取消合并，或插入、删除整行或整列。',
+    ],
+    [
+      'Only a part of the header of the table Sales 2026 would move. Insert or delete whole rows or columns instead.',
+      '表格 Sales 2026 的标题行只有一部分会移动。请改为插入或删除整行或整列。',
+    ],
+    [
+      'The merged cells E4:F4 would move into the table 销售. Unmerge them first, or insert or delete whole rows or columns.',
+      '合并区域 E4:F4 会移到表格 销售 里。请先取消合并，或插入、删除整行或整列。',
+    ],
+    ['The table Costs would move into the table Sales 2026. Insert or delete whole rows or columns instead.', '表格 Costs 会移到表格 Sales 2026 里。请改为插入或删除整行或整列。'],
+  ]) {
+    assert.equal(localizeError(en.phrase, en.t, message), message)
+    assert.equal(localizeError(zh.phrase, zh.t, message), chinese)
+  }
+})

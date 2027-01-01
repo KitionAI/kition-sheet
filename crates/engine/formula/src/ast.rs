@@ -161,6 +161,8 @@ pub enum Expr {
     Ref(Reference),
     /// Defined name, table name or LET/LAMBDA parameter.
     Name(String),
+    /// A parameter of a LAMBDA that a call may leave out: `[y]`.
+    Optional(String),
     Struct(StructRef),
     Unary(UnOp, Box<Expr>),
     Binary(BinOp, Box<Expr>, Box<Expr>),

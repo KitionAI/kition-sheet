@@ -10,7 +10,7 @@ Excel's worksheet functions, category by category, against Kition Sheet's functi
   them), plus 14 text functions the page lists under combined entries (FIND/FINDB, LEFT/LEFTB,
   LEN/LENB, MID/MIDB, REPLACE/REPLACEB, RIGHT/RIGHTB, SEARCH/SEARCHB), BETA.INV, and COPILOT and
   PY (Microsoft 365 functions not on that page when fetched).
-- **Ours (501):** every function spec in `crates/engine/functions/src/*.rs` (`f!("NAME", …)`) plus the
+- **Ours (504):** every function spec in `crates/engine/functions/src/*.rs` (`f!("NAME", …)`) plus the
   evaluator's special forms in `crates/engine/calc/src/eval.rs` (`SPECIAL_FUNCTIONS`: IF, IFS, CHOOSE,
   OFFSET, INDIRECT, INDEX, SUBTOTAL, AGGREGATE, TEXT, LET, LAMBDA, MAP, REDUCE, SCAN, BYROW, BYCOL,
   MAKEARRAY…), excluding the test-only `ADD2`. Every one is an Excel name.
@@ -21,16 +21,16 @@ Excel's worksheet functions, category by category, against Kition Sheet's functi
 
 ## Coverage
 
-**Measured: 501 / 523 by name (95.8%); 492 / 523 working (94.1%).**
+**Measured: 504 / 523 by name (96.4%); 495 / 523 working (94.6%).**
 
 | Category | Excel | Ours | Working | % working | Missing |
 |---|---|---|---|---|---|
 | Statistical | 111 | 107 | 107 | 96% | FORECAST.ETS, FORECAST.ETS.CONFINT, FORECAST.ETS.SEASONALITY, FORECAST.ETS.STAT |
-| Math and trigonometry | 80 | 79 | 79 | 99% | PERCENTOF |
+| Math and trigonometry | 80 | 80 | 80 | 100% | — |
 | Financial | 55 | 51 | 51 | 93% | ODDFPRICE, ODDFYIELD, ODDLPRICE, ODDLYIELD |
 | Engineering | 54 | 54 | 54 | 100% | — |
-| Text | 50 | 47 | 47 | 94% | BAHTTEXT, DETECTLANGUAGE, TRANSLATE |
-| Lookup and reference | 40 | 36 | 36 | 90% | GETPIVOTDATA, IMAGE, RTD, TRIMRANGE |
+| Text | 50 | 48 | 48 | 96% | DETECTLANGUAGE, TRANSLATE |
+| Lookup and reference | 40 | 37 | 37 | 93% | GETPIVOTDATA, IMAGE, RTD |
 | Compatibility | 40 | 40 | 40 | 100% | — |
 | Date and time | 25 | 25 | 25 | 100% | — |
 | Information | 22 | 21 | 21 | 95% | STOCKHISTORY |
@@ -40,10 +40,10 @@ Excel's worksheet functions, category by category, against Kition Sheet's functi
 | Web | 3 | 3 | 1 | 33% | (WEBSERVICE, FILTERXML are stubs; ENCODEURL works) |
 | Add-in and Automation | 3 | 0 | 0 | 0% | CALL, EUROCONVERT, REGISTER.ID |
 | AI and Python | 2 | 0 | 0 | 0% | COPILOT, PY |
-| **Total** | **523** | **501** | **492** | **94.1%** | 22 missing, 9 stubs |
+| **Total** | **523** | **504** | **495** | **94.6%** | 19 missing, 9 stubs |
 
-By the Excel version that introduced them (working / total): before 2010 342 / 360, 2010
-56 / 56, 2013 49 / 51, 2016 1 / 5, 2019 6 / 6, 2021 11 / 11, 2024 22 / 23, Microsoft 365 5 / 11.
+By the Excel version that introduced them (working / total): before 2010 343 / 360, 2010
+56 / 56, 2013 49 / 51, 2016 1 / 5, 2019 6 / 6, 2021 11 / 11, 2024 22 / 23, Microsoft 365 7 / 11.
 Dynamic-array and LAMBDA-era functions (FILTER, SORT, UNIQUE, XLOOKUP, VSTACK, TAKE, GROUPBY,
 PIVOTBY, REGEXTEST…) are all present.
 
@@ -54,7 +54,7 @@ PIVOTBY, REGEXTEST…) are all present.
 | FORECAST.ETS family (4) | yes | AAA exponential smoothing with seasonality detection; needed for Forecast Sheet too |
 | ODDFPRICE, ODDFYIELD, ODDLPRICE, ODDLYIELD | yes | Odd first/last period bond maths |
 | GETPIVOTDATA | yes | Needs the pivot engine's result cache; also the "Generate GetPivotData" option |
-| TRIMRANGE, PERCENTOF, BAHTTEXT | yes | TRIMRANGE also implies the `.:` trim-ref operators |
+| The `.:` `:.` `.:.` operators | yes | TRIMRANGE written as an operator; TRIMRANGE itself is there |
 | IMAGE | yes | Pictures in cells (see [cell-pictures.md](../features/cell-pictures.md)); fetching URLs needs a privacy decision |
 | EUROCONVERT | yes | Fixed conversion table |
 | CUBE* (7), WEBSERVICE, FILTERXML | partly | FILTERXML can work offline; CUBE needs an OLAP/data-model source |
@@ -71,7 +71,8 @@ PIVOTBY, REGEXTEST…) are all present.
 | Defined names (workbook and sheet scope), Create from Selection | done |
 | Dynamic arrays, spill, `#SPILL!`, spill operator `A1#` | done |
 | Implicit intersection `@`, legacy CSE array formulas | done; a legacy array formula fills its range on recalculation, and an ordinary formula of an `.xlsx` or `.xls` file is read with `@` where it takes one cell of a range, and saved as an ordinary formula again |
-| LET, LAMBDA, named LAMBDAs, ISOMITTED, MAP/REDUCE/SCAN/BYROW/BYCOL/MAKEARRAY | done |
+| LET, LAMBDA with optional parameters (`[y]`), named LAMBDAs, ISOMITTED, MAP/REDUCE/SCAN/BYROW/BYCOL/MAKEARRAY | done |
+| Functions named without brackets (`BYROW(A1:C3,SUM)`), several of them in GROUPBY and PIVOTBY (`HSTACK(SUM,AVERAGE)`) | done |
 | Iterative calculation for circular references | done: with the setting on, a circular reference is evaluated again from the previous round's values up to the maximum iterations or until no value moves more than the maximum change (saved in `calcPr`); with it off, the cells show 0 as in WPS and Excel and Error Checking lists them; a formula that only reads them is calculated with 0 |
 | 15-significant-digit semantics | done: comparisons at 15 digits; `+`/`-`, SUM and AVERAGE give exactly 0 for binary noise (`0.1+0.2-0.3`); INT, MOD, TRUNC, ROUNDUP… round their argument to 15 digits first (`INT(4.35*100)` is 435); typed numbers keep 15 digits; `&` writes numbers as WPS does |
 | External workbook references (`[Book.xlsx]Sheet1!A1`) | parsed; links dropped on open, no update |
@@ -96,13 +97,13 @@ start after the end counts backwards (Excel `#NUM!`); an odd root of a negative 
 Beyond those rows:
 
 - **Every function, argument by argument.** `crates/engine/calc/tests/function_tables.rs` checks
-  15,346 formulas over all 501 functions (`tests/data/functions/`, one file per category): ordinary
+  15,853 formulas over all 504 functions (`tests/data/functions/`, one file per category): ordinary
   use, each optional argument left out, a blank cell, text, TRUE, an error and a number out of bounds in
   the place of an argument, and ranges with blanks and text among the numbers. A function that has no
   formula that answers and one that gives an error, or an argument that is the same in every formula
   (the first two, where it takes any number of them), fails the test, so a new function brings its rows
   with it.
-- **The language around them.** 4,190 formulas (`tests/data/language/`): operators, text read as
+- **The language around them.** 4,763 formulas (`tests/data/language/`): operators, text read as
   numbers, dates and times, the order of values, precision, errors, references, arrays, blanks.
 - **Ordinary formulas of files.** 1,286 formulas (`crates/engine/engine/tests/ordinary_formulas.rs`):
   the cell each takes, and the same ordinary formula in the saved file.

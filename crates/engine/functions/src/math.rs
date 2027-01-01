@@ -1,14 +1,15 @@
 //! Math & trigonometry functions, plus the criteria aggregates (SUMIF(S), COUNTIF(S),
 //! AVERAGEIF(S), MAXIFS, MINIFS).
 
+use std::borrow::Cow;
 use std::f64::consts::PI;
 
 use kition_sheet_core::{Array, CellError, Value, round15, sum_numbers};
 
 use crate::criteria::Criterion;
 use crate::util::{
-    A, MAX_CELLS, R, S, array_val, as_array, check_size, has, left_out, num, num_val, numbers, opt_num, round_half_away, text, text_val,
-    to_sig_digits,
+    A, MAX_CELLS, R, S, array_val, as_array, check_size, count_of, ended, has, in_pairs, left_out, level, num, num_val, numbers, numbers_and_further,
+    opt_num, pair, repeat, round_half_away, summands, text, text_val, to_sig_digits,
 };
 use crate::{Arg, Ctx, FnSpec, VAR};
 
@@ -84,18 +85,28 @@ fn round_dir(x: f64, digits: i32, up: bool) -> f64 {
 // Sums and products
 
 fn sum(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    num_val(sum_numbers(&numbers(a)?))
+    num_val(sum_numbers(&summands(a, numbers_and_further)?.0))
+}
+
+fn percentof(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
+    let part = sum(a.get(..1).unwrap_or_default(), c)?.to_number()?;
+    let all = sum(a.get(1..).unwrap_or_default(), c)?.to_number()?;
+    if all == 0.0 { Err(CellError::Div0) } else { num_val(part / all) }
 }
 
 fn sumsq(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    num_val(numbers(a)?.iter().map(|x| x * x).sum())
+    let (v, further) = numbers_and_further(a)?;
+    num_val(v.iter().map(|x| x * x).chain(further.iter().map(|(x, times)| x * x * *times as f64)).sum())
 }
 
 fn product(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     // An argument left out multiplies nothing.
     let mut v = Vec::new();
     for one in a.iter().filter(|one| !left_out(one)) {
-        v.extend(numbers(std::slice::from_ref(one))?);
+        let (given, further) = numbers_and_further(std::slice::from_ref(one))?;
+        v.extend(given);
+        // The rows that come are alike, so what each gives is multiplied as often as there are.
+        v.extend(further.first().map(|(_, times)| further.iter().map(|(x, _)| x).product::<f64>().powf(*times as f64)));
     }
     if v.is_empty() {
         return Ok(Value::Number(0.0));
@@ -103,40 +114,46 @@ fn product(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     num_val(v.iter().product())
 }
 
+/// The product of values of SUMPRODUCT, where anything but a number is 0.
+fn multiplied<'v>(values: impl Iterator<Item = Option<&'v Value>>) -> R<f64> {
+    let mut p = 1.0;
+    for v in values {
+        match v {
+            Some(Value::Number(n)) => p *= n,
+            Some(Value::Error(e)) => return Err(*e),
+            _ => p = 0.0,
+        }
+    }
+    Ok(p)
+}
+
 fn sumproduct(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     if let Some(Value::Error(e)) = a.iter().map(|x| &x.value).find(|v| v.is_error()) {
         return Err(*e);
     }
-    let arrays: Vec<_> = a.iter().map(|x| as_array(&x.value)).collect();
+    let arrays = level(a.iter().map(|x| as_array(&x.value)).collect(), |n| n != 0.0)?.ok_or(CellError::Value)?;
     let Some(first) = arrays.first() else { return Err(CellError::Value) };
-    let (rows, cols) = (first.rows, first.cols);
-    if arrays.iter().any(|x| x.rows != rows || x.cols != cols) {
-        return Err(CellError::Value);
-    }
     let mut total = 0.0;
-    for i in 0..rows.saturating_mul(cols) {
-        let mut p = 1.0;
-        for arr in &arrays {
-            match arr.data.get(i) {
-                Some(Value::Number(n)) => p *= n,
-                Some(Value::Error(e)) => return Err(*e),
-                _ => p = 0.0,
-            }
+    for i in 0..first.data.len() {
+        total += multiplied(arrays.iter().map(|arr| arr.data.get(i)))?;
+    }
+    // The rows that all of them go on with.
+    if let Some(further) = arrays.iter().map(|arr| arr.further.as_ref()).collect::<Option<Vec<_>>>()
+        && let Some(one) = further.first()
+        && further.iter().all(|f| f.line.len() == one.line.len())
+    {
+        for i in 0..one.line.len() {
+            total += multiplied(further.iter().map(|f| f.line.get(i)))? * one.count as f64;
         }
-        total += p;
     }
     num_val(total)
 }
 
 fn pair_sum(a: &[Arg], f: fn(f64, f64) -> f64) -> R<Value> {
-    let x = as_array(&crate::util::arg(a, 0)?.value);
-    let y = as_array(&crate::util::arg(a, 1)?.value);
-    if x.data.len() != y.data.len() {
-        return Err(CellError::NA);
-    }
+    let [x, y] = pair(&crate::util::arg(a, 0)?.value, &crate::util::arg(a, 1)?.value)?;
     let mut total = 0.0;
     let mut any = false;
-    for (u, v) in x.data.iter().zip(y.data.iter()) {
+    for (u, v, times) in in_pairs(&x, &y) {
         if let Value::Error(e) = u {
             return Err(*e);
         }
@@ -144,7 +161,7 @@ fn pair_sum(a: &[Arg], f: fn(f64, f64) -> f64) -> R<Value> {
             return Err(*e);
         }
         if let (Value::Number(p), Value::Number(q)) = (u, v) {
-            total += f(*p, *q);
+            total += f(*p, *q) * times as f64;
             any = true;
         }
     }
@@ -757,8 +774,10 @@ fn decimal(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
 // Matrices
 
 /// A numeric matrix (every element must be a number, else `#VALUE!`).
-fn matrix(v: &Value) -> R<(usize, usize, Vec<f64>)> {
-    let arr = as_array(v);
+/// How many rows and columns, and the numbers row by row.
+type Matrix = (usize, usize, Vec<f64>);
+
+fn matrix(arr: &Array) -> R<Matrix> {
     let mut out = Vec::with_capacity(arr.data.len());
     for x in arr.iter() {
         match x {
@@ -776,8 +795,18 @@ fn to_value_array(rows: usize, cols: usize, data: Vec<f64>) -> R<Value> {
 }
 
 fn mmult(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    let (ar, ac, ad) = matrix(&crate::util::arg(a, 0)?.value)?;
-    let (br, bc, bd) = matrix(&crate::util::arg(a, 1)?.value)?;
+    let (left, right) = (as_array(&crate::util::arg(a, 0)?.value), as_array(&crate::util::arg(a, 1)?.value));
+    let Some(f) = left.known_further().filter(|f| f.down && !f.by_one) else {
+        return matrix_product(&matrix(&ended(left.into_owned())?)?, &matrix(&ended(right.into_owned())?)?).map(Value::from);
+    };
+    // Rows that are alike give rows that are alike.
+    let (held, line) = (matrix(&left)?, matrix(&Array::row(f.line.clone()))?);
+    let right = matrix(&ended(right.into_owned())?)?;
+    Ok(matrix_product(&held, &right)?.and_on(true, f.count, matrix_product(&line, &right)?.data).into())
+}
+
+fn matrix_product((ar, ac, ad): &Matrix, (br, bc, bd): &Matrix) -> R<Array> {
+    let (ar, ac, br, bc) = (*ar, *ac, *br, *bc);
     if ac != br {
         return Err(CellError::Value);
     }
@@ -798,12 +827,13 @@ fn mmult(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
             }
         }
     }
-    to_value_array(ar, bc, out)
+    let values = out.into_iter().map(|x| if x.is_finite() { Value::Number(x) } else { Value::Error(CellError::Num) }).collect();
+    Array::new(ar, bc, values).ok_or(CellError::Calc)
 }
 
 /// LU decomposition with partial pivoting; returns (lu, perm, sign) or None when singular.
 fn square(a: &[Arg]) -> R<(usize, Vec<f64>)> {
-    let (r, c, d) = matrix(&crate::util::arg(a, 0)?.value)?;
+    let (r, c, d) = matrix(&as_array(&crate::util::arg(a, 0)?.value))?;
     if r != c {
         return Err(CellError::Value);
     }
@@ -939,6 +969,7 @@ fn seriessum(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     for (i, c) in coeffs.iter().enumerate() {
         let c = match c {
             Value::Number(v) => *v,
+            Value::Empty => continue,
             Value::Error(e) => return Err(*e),
             _ => return Err(CellError::Value),
         };
@@ -950,31 +981,34 @@ fn seriessum(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
 // ---------------------------------------------------------------------------------------------
 // Criteria aggregates
 
-/// Values at the matched positions of `target` for every (range, criteria) pair.
-fn criteria_mask(a: &[Arg], first_pair: usize, rows: usize, cols: usize) -> R<Vec<bool>> {
+/// The first array of a `*IFS` function, and where every criterion is met: of the values that the arrays
+/// hold, and of the row (column) that they go on with. The pairs of a range and its criterion start at
+/// argument `first_pair`, after the array whose numbers are wanted. `#VALUE!` where the arrays are not of one size.
+fn criteria_mask(a: &[Arg], first_pair: usize) -> R<(Cow<'_, Array>, Vec<bool>, Vec<bool>)> {
     let rest = a.get(first_pair..).unwrap_or(&[]);
     if rest.is_empty() || rest.len() % 2 != 0 {
         return Err(CellError::Value);
     }
-    let mut mask = vec![true; rows.saturating_mul(cols)];
-    for pair in rest.chunks(2) {
-        let (Some(range), Some(crit)) = (pair.first(), pair.get(1)) else { return Err(CellError::Value) };
-        let r = as_array(&range.value);
-        if r.rows != rows || r.cols != cols {
-            return Err(CellError::Value);
-        }
+    let ranges = a.iter().take(first_pair).chain(rest.iter().step_by(2));
+    let mut arrays = level(ranges.map(|range| as_array(&range.value)).collect(), |_| true)?.ok_or(CellError::Value)?;
+    let first = arrays.first().ok_or(CellError::Value)?;
+    let mut held = vec![true; first.data.len()];
+    let mut further = vec![true; first.further.as_ref().map_or(0, |f| f.line.len())];
+    for (range, crit) in arrays.iter().skip(first_pair).zip(rest.iter().skip(1).step_by(2)) {
         let c = Criterion::parse(&crit.value.scalar());
-        for (m, v) in mask.iter_mut().zip(r.iter()) {
-            if *m && !c.matches(v) {
-                *m = false;
+        let meet = |mask: &mut [bool], values: &[Value]| {
+            for (m, v) in mask.iter_mut().zip(values) {
+                *m = *m && c.matches(v);
             }
-        }
+        };
+        meet(&mut held, &range.data);
+        meet(&mut further, range.further.as_ref().map_or(&[], |f| &f.line));
     }
-    Ok(mask)
+    Ok((arrays.swap_remove(0), held, further))
 }
 
-/// Numbers in `target` where `mask` is set (errors at matched positions propagate).
-fn masked_numbers(target: &Array, mask: &[bool]) -> R<Vec<f64>> {
+/// The numbers of `target` where `mask` is set (errors at matched positions propagate).
+fn masked_numbers(target: &[Value], mask: &[bool]) -> R<Vec<f64>> {
     let mut out = Vec::new();
     for (v, m) in target.iter().zip(mask.iter()) {
         if !*m {
@@ -990,16 +1024,20 @@ fn masked_numbers(target: &Array, mask: &[bool]) -> R<Vec<f64>> {
 }
 
 fn countifs(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    let first = as_array(&crate::util::arg(a, 0)?.value);
-    let mask = criteria_mask(a, 0, first.rows, first.cols)?;
-    num_val(mask.iter().filter(|m| **m).count() as f64)
+    let (first, held, further) = criteria_mask(a, 0)?;
+    let count = |mask: &[bool]| mask.iter().filter(|m| **m).count();
+    num_val((count(&held) + count(&further) * first.further.as_ref().map_or(0, |f| f.count)) as f64)
 }
 
 /// The values of the `*IFS` target range with the mask from its pairs.
 fn ifs_numbers(a: &[Arg]) -> R<Vec<f64>> {
-    let target = as_array(&crate::util::arg(a, 0)?.value);
-    let mask = criteria_mask(a, 1, target.rows, target.cols)?;
-    masked_numbers(&target, &mask)
+    let (target, held, further) = criteria_mask(a, 1)?;
+    let mut numbers = masked_numbers(&target.data, &held)?;
+    if let Some(f) = &target.further {
+        let more: Vec<(f64, usize)> = masked_numbers(&f.line, &further)?.into_iter().map(|n| (n, f.count)).collect();
+        repeat(&mut numbers, &more)?;
+    }
+    Ok(numbers)
 }
 
 fn sumifs(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
@@ -1024,7 +1062,7 @@ fn minifs(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
 fn countif(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let range = as_array(&crate::util::arg(a, 0)?.value);
     let c = Criterion::parse(&crate::util::arg(a, 1)?.value.scalar());
-    num_val(range.iter().filter(|v| c.matches(v)).count() as f64)
+    num_val(count_of(&range, |v| c.matches(v)) as f64)
 }
 
 /// SUMIF / AVERAGEIF: matched numbers from the sum range, read at the criteria range's positions.
@@ -1034,10 +1072,15 @@ fn if_numbers(a: &[Arg]) -> R<Vec<f64>> {
     let range = as_array(&crate::util::arg(a, 0)?.value);
     let c = Criterion::parse(&crate::util::arg(a, 1)?.value.scalar());
     let sum_range = if has(a, 2) { Some(as_array(&crate::util::arg(a, 2)?.value)) } else { None };
+    // What an array goes on with here is blank. Beside that the other may hold more rows.
+    let (rows, cols) = match &sum_range {
+        Some(s) => (range.rows.max(s.rows.min(range.all_rows())), range.cols.max(s.cols.min(range.all_cols()))),
+        None => (range.rows, range.cols),
+    };
     let mut out = Vec::new();
-    for r in 0..range.rows {
-        for col in 0..range.cols {
-            let Some(v) = range.get(r, col) else { continue };
+    for r in 0..rows {
+        for col in 0..cols {
+            let Some(v) = range.get(r, col).or_else(|| range.get_further(r, col)) else { continue };
             if !c.matches(v) {
                 continue;
             }
@@ -1082,6 +1125,7 @@ pub(crate) fn specs() -> Vec<FnSpec> {
             "Multiplies matching elements of equally sized arrays and adds the products.",
             sumproduct
         ),
+        f!("PERCENTOF", 2, 2, MathTrig, A, "PERCENTOF(data_subset, data_all)", "The share that some values have in the sum of all.", percentof),
         f!("SUMX2MY2", 2, 2, MathTrig, A, "SUMX2MY2(array_x, array_y)", "Sums the differences of squares of matching elements.", sumx2my2),
         f!("SUMX2PY2", 2, 2, MathTrig, A, "SUMX2PY2(array_x, array_y)", "Sums the sums of squares of matching elements.", sumx2py2),
         f!("SUMXMY2", 2, 2, MathTrig, A, "SUMXMY2(array_x, array_y)", "Sums the squared differences of matching elements.", sumxmy2),

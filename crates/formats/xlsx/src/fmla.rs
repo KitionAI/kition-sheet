@@ -2,6 +2,7 @@
 //! prefixes for newer functions).
 
 use kition_sheet_formula::Expr;
+use kition_sheet_formula::functions::is_function;
 use kition_sheet_formula::given::{self, Names};
 use kition_sheet_model::Formula;
 
@@ -36,20 +37,52 @@ fn lambda_position(name: &str, count: usize) -> Option<usize> {
     }
 }
 
+/// Writes the bare function name that `e` gives, or may give, as files have it.
+fn mark_function(e: &mut Expr, names: Names) {
+    match e {
+        Expr::Name(n) if is_function(n) && names(n).is_none() => {
+            *n = format!("{ETA_PREFIX}{}", n.to_ascii_uppercase());
+        }
+        Expr::Paren(e) => mark_function(e, names),
+        Expr::Call(name, args) => {
+            let (name, count) = (name.trim_start_matches("_xlfn."), args.len());
+            let gives = |place: usize| match name {
+                "HSTACK" | "VSTACK" => true,
+                "LET" => place + 1 == count,
+                _ => given::may_give_back(name, place, count),
+            };
+            args.iter_mut().enumerate().filter(|(place, _)| gives(*place)).for_each(|(_, e)| mark_function(e, names));
+        }
+        _ => {}
+    }
+}
+
 /// The formula `e` for a file, with the prefixes and the functions it has there.
 pub(crate) fn expr_to_file(e: Expr, names: Names) -> String {
     let e = given::as_written(e, names).map(&mut |x| match x {
         Expr::Call(name, mut args) => {
             if let Some(at) = lambda_position(&name, args.len())
-                && let Some(Expr::Name(n)) = args.get_mut(at)
-                && !n.contains('.')
+                && let Some(function) = args.get_mut(at)
             {
-                *n = format!("{ETA_PREFIX}{}", n.to_ascii_uppercase());
+                mark_function(function, names);
+            }
+            match name.as_str() {
+                "HSTACK" | "VSTACK" => args.iter_mut().for_each(|e| mark_function(e, names)),
+                "LET" => args.iter_mut().skip(1).step_by(2).for_each(|e| mark_function(e, names)),
+                // What a LAMBDA answers may be a function.
+                "LAMBDA" => args.last_mut().into_iter().for_each(|e| mark_function(e, names)),
+                // And so may be what one is given that is called by its name.
+                _ if given::is_own(&name) || names(&name).is_some() => args.iter_mut().for_each(|e| mark_function(e, names)),
+                _ => {}
             }
             match crate::tables::file_function_name(&name) {
                 Some(n) => Expr::Call(n, args),
                 None => Expr::Call(name, args),
             }
+        }
+        Expr::Invoke(called, mut args) => {
+            args.iter_mut().for_each(|e| mark_function(e, names));
+            Expr::Invoke(called, args)
         }
         // Files have no `#` operator: they store `A1#` as `_xlfn.ANCHORARRAY(A1)`.
         Expr::Unary(kition_sheet_formula::UnOp::Spill, r) => Expr::Call("_xlfn.ANCHORARRAY".into(), vec![*r]),
@@ -120,6 +153,61 @@ mod tests {
         assert_eq!(from_file("_xlfn.GROUPBY(A2:A6,C2:C6,_xleta.SUM)"), "GROUPBY(A2:A6,C2:C6,SUM)");
         assert_eq!(from_file("_xlfn.PIVOTBY(A2:A6,B2:B6,C2:C6,_xlfn._xleta.AVERAGE)"), "PIVOTBY(A2:A6,B2:B6,C2:C6,AVERAGE)");
         assert_eq!(text_to_file("=IFS(A1>0,1)"), "_xlfn.IFS(A1>0,1)");
+        // Several of them, each with the prefix, and the names they are given without.
+        let several = "GROUPBY(A2:A6,C2:C6,VSTACK(HSTACK(SUM,STDEV.S,LAMBDA(x,MAX(x))),HSTACK(\"a\",\"b\",\"c\")))";
+        let written = "_xlfn.GROUPBY(A2:A6,C2:C6,_xlfn.VSTACK(_xlfn.HSTACK(_xleta.SUM,_xleta.STDEV.S,_xlfn.LAMBDA(_xlpm.x,MAX(_xlpm.x))),_xlfn.HSTACK(\"a\",\"b\",\"c\")))";
+        assert_eq!(to_file(&Formula::new(several)), written);
+        assert_eq!(from_file(written), several);
+        // A name of the workbook's that holds a LAMBDA is no function of the program.
+        assert_eq!(to_file(&Formula::new("BYROW(A1:C3,Widest)")), "_xlfn.BYROW(A1:C3,Widest)");
+        for (shown, written) in [
+            ("LET(f,SUM,BYROW(A1:C3,f))", "_xlfn.LET(_xlpm.f,_xleta.SUM,_xlfn.BYROW(A1:C3,_xlpm.f))"),
+            (
+                "LET(f,HSTACK(SUM,MAX),GROUPBY(A2:A6,C2:C6,f))",
+                "_xlfn.LET(_xlpm.f,_xlfn.HSTACK(_xleta.SUM,_xleta.MAX),_xlfn.GROUPBY(A2:A6,C2:C6,_xlpm.f))",
+            ),
+            ("BYROW(A1:C3,IF(D1,SUM,(MAX)))", "_xlfn.BYROW(A1:C3,IF(D1,_xleta.SUM,(_xleta.MAX)))"),
+            ("LAMBDA(f,BYROW(A1:C3,f))(SUM)", "_xlfn.LAMBDA(_xlpm.f,_xlfn.BYROW(A1:C3,_xlpm.f))(_xleta.SUM)"),
+            // One that is handed on by a LAMBDA with a name, that a LAMBDA answers, and that a choice may give.
+            ("LET(f,LAMBDA(g,BYROW(A1:B1,g)),F(SUM))", "_xlfn.LET(_xlpm.f,_xlfn.LAMBDA(_xlpm.g,_xlfn.BYROW(A1:B1,_xlpm.g)),_xlpm.F(_xleta.SUM))"),
+            ("BYROW(A1:B1,LAMBDA(SUM)())", "_xlfn.BYROW(A1:B1,_xlfn.LAMBDA(_xleta.SUM)())"),
+            ("BYROW(A1:B1,IFS(A1,SUM,TRUE,MAX))", "_xlfn.BYROW(A1:B1,_xlfn.IFS(A1,_xleta.SUM,TRUE,_xleta.MAX))"),
+            ("BYROW(A1:B1,SWITCH(A1,1,SUM,MAX))", "_xlfn.BYROW(A1:B1,_xlfn.SWITCH(A1,1,_xleta.SUM,_xleta.MAX))"),
+            // A call beside one that is given is still the function's.
+            ("LAMBDA([sum],SUM(2,3))(MAX)", "_xlfn.LAMBDA(_xlop.sum,SUM(2,3))(_xleta.MAX)"),
+            ("LAMBDA(f,F(2,3))(MAX)", "_xlfn.LAMBDA(_xlpm.f,_xlpm.F(2,3))(_xleta.MAX)"),
+            // What stands for a value is a name of the workbook's, though it has none.
+            ("IF(Rate>1,Rate,2)+Rate", "IF(Rate>1,Rate,2)+Rate"),
+        ] {
+            assert_eq!(to_file(&Formula::new(shown)), written);
+            assert_eq!(from_file(written), shown);
+        }
+    }
+
+    /// A name of the workbook, or of one of its tables, comes before the function that is called so.
+    #[test]
+    fn names_of_the_workbook_that_functions_have_too() {
+        let names = |name: &str| match name.to_ascii_uppercase().as_str() {
+            "RATE" => Some(given::Kind::Plain),
+            "APPLY" => Some(given::Kind::Unknown),
+            _ => None,
+        };
+        for (shown, written) in [
+            ("LET(x,Rate,ROWS(x))", "_xlfn.LET(_xlpm.x,Rate,ROWS(_xlpm.x))"),
+            ("BYROW(A1:C3,Rate)", "_xlfn.BYROW(A1:C3,Rate)"),
+            ("APPLY(SUM,Rate)", "APPLY(_xleta.SUM,Rate)"),
+        ] {
+            assert_eq!(super::text_to_file(shown, &names), written);
+            assert_eq!(from_file(written), shown);
+        }
+    }
+
+    #[test]
+    fn parameters_that_may_be_left_out() {
+        let (shown, written) =
+            ("LAMBDA(x,[y],IF(ISOMITTED(y),x,x+y))(3)", "_xlfn.LAMBDA(_xlpm.x,_xlop.y,IF(_xlfn.ISOMITTED(_xlpm.y),_xlpm.x,_xlpm.x+_xlpm.y))(3)");
+        assert_eq!(to_file(&Formula::new(shown)), written);
+        assert_eq!(from_file(written), shown);
     }
 
     #[test]

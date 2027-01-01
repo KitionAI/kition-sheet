@@ -513,7 +513,10 @@ impl Workbook {
             Some((on, name)) => (self.sheet_index(&on.trim_matches('\'').replace("''", "'"))?, name),
             None => (sheet, name),
         };
-        let definition = self.name(name, sheet)?;
+        let Some(definition) = self.name(name, sheet) else {
+            // That of a table is its cells.
+            return self.table(name).map(|_| Kind::Plain);
+        };
         let on = definition.scope.unwrap_or(sheet);
         let key = (std::ptr::from_ref(definition), on);
         if let Some(kind) = known.borrow().get(&key) {
@@ -649,5 +652,19 @@ mod tests {
             assert_eq!(wb.name_kind(circle, 0), Some(Kind::Unknown), "{circle}");
         }
         assert_eq!(wb.name_kind("Nobody", 0), None);
+    }
+
+    /// A table's name is its cells, also where a function is called so.
+    #[test]
+    fn the_name_of_a_table_is_no_lambda() {
+        let mut wb = Workbook::new();
+        assert_eq!(wb.name_kind("rate", 0), None);
+        let table = serde_json::json!({
+            "id": 1, "name": "Rate", "range": kition_sheet_core::RangeRef::parse("A1:B3").unwrap(), "headerRow": true, "totalRow": false,
+            "columns": [{ "name": "a", "totals": "none" }, { "name": "b", "totals": "none" }], "style": "", "bandedRows": false, "bandedColumns": false,
+            "firstColumn": false, "lastColumn": false, "filterButton": true
+        });
+        wb.sheet_mut(0).unwrap().tables.push(serde_json::from_value(table).unwrap());
+        assert_eq!(wb.name_kind("rate", 0), Some(Kind::Plain));
     }
 }

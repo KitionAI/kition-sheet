@@ -2,7 +2,7 @@
 //! references, whole columns, and arrays that grow, meet and make way.
 
 use kition_sheet_calc::Calc;
-use kition_sheet_core::{CellError, CellRef, Value};
+use kition_sheet_core::{CellError, CellRef, MAX_ROWS, Value};
 use kition_sheet_model::{Cell, Formula, Workbook};
 
 struct Book {
@@ -107,6 +107,50 @@ fn a_circle_read_by_a_range_and_an_array_is_zero_there() {
     assert_eq!(book.number("C1"), 4.0);
     assert_eq!((book.number("E1"), book.number("E2"), book.number("E3")), (0.0, 0.0, 8.0));
     assert_eq!(book.circular(), "A1 A2");
+}
+
+/// An array formula entered in a range fills it with what whole columns and rows hold there, the blank cells below
+/// the last value too.
+#[test]
+fn an_array_formula_in_a_range_reads_whole_columns_as_far_as_it_goes() {
+    let filled = |formula: &str, range: &str| {
+        let (mut wb, range) = (Workbook::new(), kition_sheet_core::RangeRef::parse(range).unwrap());
+        let sheet = wb.sheet_mut(0).unwrap();
+        sheet.cells.set(CellRef::new(0, 0), Cell::value(Value::Number(5.0)));
+        sheet.cells.set(range.start, Cell::formula(Formula { array: Some(range), ..Formula::new(formula) }));
+        Calc::new().recalc_all(&mut wb);
+        let shown = |at: CellRef| match wb.sheet(0).unwrap().value(at) {
+            Value::Number(n) => n.to_string(),
+            Value::Error(e) => e.code().to_string(),
+            Value::Text(t) => t.to_string(),
+            other => format!("{other:?}"),
+        };
+        range.iter().map(shown).collect::<Vec<_>>().join(" ")
+    };
+    assert_eq!(filled("A:A+1", "C1:C4"), "6 1 1 1");
+    assert_eq!(filled("ROW(A:A)", "C1:C4"), "1 2 3 4");
+    assert_eq!(filled("IF(A:A=\"\",\"-\",A:A)", "C1:D3"), "5 5 - - - -");
+    assert_eq!(filled("TRANSPOSE(A:A)", "C1:F1"), "5 0 0 0");
+    assert_eq!(filled("1:1*2", "A3:D3"), "10 0 0 0");
+    assert_eq!(filled("FILTER(A:A,A:A<>\"\")", "C1:C2"), "5 5");
+}
+
+/// Only the edges of what is in a whole sheet are looked for.
+#[test]
+fn the_blank_rows_and_columns_around_a_whole_sheet_are_left_out() {
+    let formulas = [
+        ("A1", "=ROWS(TRIMRANGE(B2:XFD1048576))", 1_048_574.0),
+        ("A2", "=COLUMNS(TRIMRANGE(B2:XFD1048576))", 16_381.0),
+        ("A3", "=MIN(ROW(TRIMRANGE(B2:XFD1048576)))", 3.0),
+        ("A4", "=MIN(COLUMN(TRIMRANGE(B2:XFD1048576)))", 4.0),
+        ("A5", "=ROWS(TRIMRANGE(B2:XFD1048576,2))", 1_048_575.0),
+        ("A6", "=COLUMNS(TRIMRANGE(B2:XFD1048576,3,0))", 16_383.0),
+    ];
+    let cells: Vec<(&str, &str)> = [("D1048576", "1"), ("XFD3", "2")].into_iter().chain(formulas.iter().map(|(at, text, _)| (*at, *text))).collect();
+    let book = Book::of(&cells);
+    for (at, text, expected) in formulas {
+        assert_eq!(book.number(at), expected, "{text}");
+    }
 }
 
 /// The blank cells of whole columns are counted to the last row, and again when a cell is filled.
@@ -306,6 +350,129 @@ fn arrays_that_read_one_anothers_cells_settle_or_are_circular() {
     }
 }
 
+/// Which of several arrays are in a circle depends on all of them. It is the same whichever formula is
+/// typed last, also for the formulas that reach into the circle with INDIRECT.
+#[test]
+fn circles_of_arrays_do_not_depend_on_the_order_of_typing() {
+    let books: [&[(&str, &str)]; 3] = [
+        &[
+            ("B1", "=MATCH(TRUE,C10:E12=\"\",0)"),
+            ("E4", "=UNIQUE(F16:F17)"),
+            ("H5", "=B1:B5*0"),
+            ("D8", "=IF($C$3:$C$5>7.5,SUMIF(D1:E4,\">6\",B15:C18)*INDEX(A1:B5,2,1),$F1*D$1)"),
+            ("G8", "=B13:C17*10"),
+            ("E15", "=TRANSPOSE(H6:I7)"),
+            ("A4", "=UNIQUE(G5:G8)"),
+        ],
+        &[
+            ("N4", "=IFERROR(MATCH(TRUE,C6:D9=\"\",0),0)"),
+            ("K7", "=N4:N6*1.5"),
+            ("L12", "=K8*8"),
+            ("M12", "=K8*8"),
+            ("D7", "=D8:E12*11"),
+            ("E8", "=INDIRECT(\"B13\")"),
+            ("E12", "=FILTER(K10:L13,K10:L13>1,0)"),
+            ("A13", "=SORT(D10:E14)"),
+            ("E14", "=INDIRECT(\"B14\")"),
+        ],
+        &[
+            ("B2", "=G12:H15*4"),
+            ("D3", "=VLOOKUP($E$4,H10:I14,1,TRUE)+MATCH(8,E8:F12,0)"),
+            ("E3", "=C10:C11*-19"),
+            ("B8", "=C$2&INDIRECT(\"K4\")"),
+            ("C8", "=D3"),
+            ("C11", "=SUBTOTAL(109,F10:F14)"),
+            ("F13", "=MATCH(TRUE,B7:B8=\"\",0)"),
+            ("F14", "=SUM(OFFSET(C6,2,0,1,1))"),
+            ("G14", "=$A$2*F1=5=SUBTOTAL(9,$4:$4)"),
+        ],
+    ];
+    for cells in books {
+        let mut ends = std::collections::BTreeSet::new();
+        for from in 0..cells.len() {
+            let mut typed = cells.to_vec();
+            typed.rotate_left(from);
+            ends.insert(everything(&Book::of(&typed).wb));
+            typed.reverse();
+            ends.insert(everything(&Book::of(&typed).wb));
+        }
+        assert_eq!(ends.len(), 1, "{ends:#?}");
+    }
+}
+
+/// An array that gets longer is read by formulas that had nothing to do with it before. They count from the
+/// start, as in a full calculation: here B1 is laid out first and leaves C1 in a circle.
+#[test]
+fn formulas_that_an_array_grows_into_count_from_the_start() {
+    let mut book = Book::of(&[
+        ("D1", "2"),
+        ("A1", "=SEQUENCE(D1)"),
+        ("B1", "=IF(AND(A3=3,ISBLANK(C2)),SEQUENCE(2),0)"),
+        ("C1", "=IF(AND(D1=3,ISBLANK(B2)),SEQUENCE(2),C1)"),
+    ]);
+    assert_eq!((book.circular().as_str(), book.number("B1")), ("C1", 0.0));
+    book.set("D1", "3");
+    assert_eq!((book.circular().as_str(), book.number("B1"), book.number("B2"), book.number("C1")), ("C1", 1.0, 2.0, 0.0));
+    book.set("D1", "2");
+    assert_eq!((book.circular().as_str(), book.number("B1"), book.value("B2")), ("C1", 0.0, Value::Empty));
+}
+
+/// A formula that only reads a circle of arrays is worked out with what the cells then hold, also one that was in
+/// the circle while some of them were laid out.
+#[test]
+fn a_formula_that_reads_a_circle_of_arrays_is_not_in_it() {
+    let cells = [
+        ("N4", "=IFERROR(MATCH(TRUE,C6:D9=\"\",0),0)"),
+        ("K7", "=N4:N6*1.5"),
+        ("L12", "=K8*8"),
+        ("M12", "=K8*8"),
+        ("D7", "=D8:E12*11"),
+        ("E8", "=INDIRECT(\"B13\")"),
+        ("E12", "=FILTER(K10:L13,K10:L13>1,0)"),
+        ("A13", "=SORT(D10:E14)"),
+        ("E14", "=INDIRECT(\"B14\")"),
+    ];
+    let circular = Book::of(&cells).circular();
+    assert!(circular.split(' ').any(|at| at == "D7") && !circular.split(' ').any(|at| at == "E8"), "{circular}");
+}
+
+/// A circle away from the arrays costs them nothing: an edit beside it does not lay them out again.
+#[test]
+fn a_circle_apart_from_the_arrays_leaves_them_alone() {
+    let (mut wb, mut calc) = (Workbook::new(), Calc::new());
+    let sheet = wb.sheet_mut(0).unwrap();
+    for c in 0..8_000 {
+        sheet.cells.set(CellRef::new(0, c), Cell::formula(Formula::new("SEQUENCE(20)")));
+    }
+    sheet.cells.set(CellRef::new(50, 0), Cell::formula(Formula::new("A51")));
+    #[allow(clippy::disallowed_methods)] // tests run off wasm
+    let began = std::time::Instant::now();
+    calc.recalc_all(&mut wb);
+    let all = began.elapsed().as_secs_f64();
+    let edit = [1.0, 2.0, 3.0].map(|typed| {
+        wb.sheet_mut(0).unwrap().cells.set(CellRef::new(60, 0), Cell::value(Value::Number(typed)));
+        #[allow(clippy::disallowed_methods)] // tests run off wasm
+        let began = std::time::Instant::now();
+        calc.cells_changed(&mut wb, &[(0, CellRef::new(60, 0))]);
+        began.elapsed().as_secs_f64()
+    });
+    let edit = edit.into_iter().fold(f64::MAX, f64::min);
+    assert_eq!((wb.sheet(0).unwrap().circular.len(), wb.sheet(0).unwrap().value(CellRef::new(19, 7_999))), (1, Value::Number(20.0)));
+    eprintln!("all {all:.3} s, edit {edit:.4} s");
+    assert!(all < 5.0, "8,000 arrays side by side took {all:.3} s");
+    assert!(edit < (all / 4.0).max(0.05), "an edit took {edit:.3} s, everything {all:.3} s");
+}
+
+/// The list of circular references is there again once the graph is built for cells that were put back.
+#[test]
+fn circles_are_known_after_the_graph_is_built_again() {
+    let book = Book::of(&[("A1", "=SEQUENCE(2)"), ("B1", "=B1")]);
+    let mut calc = Calc::new();
+    calc.rebuild(&book.wb);
+    assert_eq!(calc.circular, book.calc.circular);
+    assert_eq!(calc.circular.len(), 1);
+}
+
 /// A chain of formulas each with many conditions takes no more stack than one with few.
 #[test]
 fn many_conditions_in_a_chain_of_formulas_are_worked_out() {
@@ -346,6 +513,33 @@ fn a_condition_written_as_a_formula_follows_every_record() {
     assert_eq!(book.number("G1"), 10.0);
 }
 
+/// Without a field DCOUNT counts records, and of whole columns the blank ones below are records too, whether the
+/// condition is a formula or not.
+#[test]
+fn blank_records_of_whole_columns_meet_a_condition_written_as_a_formula() {
+    let book = Book::of(&[
+        ("A1", "n"),
+        ("A2", "1"),
+        ("A3", "2"),
+        ("A4", "9"),
+        ("D1", "low"),
+        ("D2", "=A2<5"),
+        ("E1", "n"),
+        ("E2", "<>9"),
+        ("F1", "near"),
+        ("F2", "=ROW(A2)<100"),
+        ("H1", "=DCOUNT(A:B,,D1:D2)"),
+        ("H2", "=DCOUNT(A:B,,E1:E2)"),
+        ("H3", "=DCOUNT(A:B,1,D1:D2)"),
+        ("H4", "=DCOUNTA(A1:A60000,,F1:F2)"),
+        ("H5", "=DCOUNT(A:B,,D:D)"),
+        ("H6", "=DSUM(A:B,1,D1:D2)"),
+    ]);
+    let all = f64::from(MAX_ROWS) - 1.0;
+    let got = ["H1", "H2", "H3", "H4", "H5", "H6"].map(|at| book.number(at));
+    assert_eq!(got, [all - 1.0, all - 1.0, 2.0, 98.0, all, 3.0]);
+}
+
 /// Thousands of arrays are worked out in a time that grows with their number, not with its square.
 #[test]
 fn many_arrays_take_no_time_for_one_another() {
@@ -371,6 +565,50 @@ fn many_arrays_take_no_time_for_one_another() {
     };
     let (few, many) = (time(2_000).max(0.002), time(16_000));
     assert!(many < few * 40.0, "2,000 arrays took {few:.3} s, 16,000 took {many:.3} s");
+}
+
+/// Formulas over whole columns take the time of the rows in use, not of all there are, also where the columns are
+/// counted, matched with their row numbers, or one of two ends before the other.
+#[test]
+fn whole_columns_take_the_time_of_the_rows_in_use() {
+    let time = |formula: &str| {
+        let mut wb = Workbook::new();
+        let sheet = wb.sheet_mut(0).unwrap();
+        for r in 0..400 {
+            sheet.cells.set(CellRef::new(r, 0), Cell::value(Value::Number(f64::from(r % 40))));
+            sheet.cells.set(CellRef::new(r, 1), Cell::value(Value::Number(f64::from(r))));
+        }
+        for r in 0..100 {
+            sheet.cells.set(CellRef::new(r, 5), Cell::formula(Formula::new(formula)));
+        }
+        // The best of three: another program may have had the processor in the others.
+        let times = [(); 3].map(|()| {
+            #[allow(clippy::disallowed_methods)] // tests run off wasm
+            let began = std::time::Instant::now();
+            Calc::new().recalc_all(&mut wb);
+            began.elapsed().as_secs_f64()
+        });
+        times.into_iter().fold(f64::MAX, f64::min)
+    };
+    let formulas = [
+        "SUMPRODUCT(--(A:A=7),ROW(A:A))",
+        "SUMPRODUCT(--(MMULT(--(A:B=7),{1;1})>0))",
+        "SUM(--(FREQUENCY(IF(A:A=7,B:B),ROW(A:A))>0))",
+        "SUM(XLOOKUP({1;2;3},A:A,ROW(A:A)))",
+        "SUMIF(A:A,7,B2)",
+        "SUMIF(A:A,\"<>7\",B2:B9)",
+        "SUM(FILTER(A:B,A:A=7))",
+        "SUM(FILTER(A:B,A1:B1=0))",
+        "IFERROR(FILTER(A:B,A1:A9=7),0)",
+        "INDEX(SORTBY(A:B,B:B,-1),1,1)",
+        "LEN(CONCAT(IF(A:A=7,B:B,\"\")))",
+    ];
+    for formula in formulas {
+        let bounded = formula.replace("A:A", "A1:A400").replace("B:B", "B1:B400").replace("A:B", "A1:B400");
+        let (whole, rows) = (time(formula), time(&bounded));
+        // A million rows written out take 5 ms at least, and a hundred formulas half a second.
+        assert!(whole < rows * 20.0 + 0.15, "={formula} 100 times took {whole:.3} s, of the rows in use {rows:.3} s");
+    }
 }
 
 /// So are formulas that read all of them.

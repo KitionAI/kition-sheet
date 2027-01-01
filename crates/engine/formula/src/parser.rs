@@ -34,7 +34,7 @@ pub(crate) fn read(src: &str, locale: crate::FormulaLocale) -> Result<(Expr, boo
     let body = src.strip_prefix('=').unwrap_or(src);
     let toks = tokenize_locale(body, locale).map_err(|e| ParseError { msg: e.msg, pos: e.pos })?;
     let toks = significant_spaces(toks);
-    let given = toks.iter().any(|token| matches!(&token.tok, Tok::Word(name) | Tok::Func(name) if crate::given::name(name).is_some()));
+    let given = toks.iter().any(|token| matches!(&token.tok, Tok::Word(name) | Tok::Func(name) if crate::given::is_written(name)));
     let mut p = Parser { toks, i: 0, depth: 0, input: locale == crate::FormulaLocale::Es };
     let e = p.expr(0, false)?;
     match p.peek() {
@@ -225,6 +225,38 @@ impl Parser {
         Ok(args)
     }
 
+    /// Finds the parameters of a LAMBDA that its calls may leave out: `[y]`, which files write as
+    /// `_xlop.y`. No other parameter comes after one.
+    fn optional(&self, args: &mut [Expr]) -> Result<(), ParseError> {
+        // One word, so that no formula is read in a formula.
+        let is_word = |name: &str| {
+            let words = tokenize_locale(name, crate::FormulaLocale::En).unwrap_or_default();
+            matches!(words.as_slice(), [word, end] if matches!(word.tok, Tok::Word(_)) && end.tok == Tok::Eof)
+        };
+        let is_name = |name: &str| is_word(name) && matches!(read(name, crate::FormulaLocale::En), Ok((Expr::Name(read), _)) if read == name);
+        let mut optional = false;
+        for param in args.split_last_mut().map(|(_, params)| params).into_iter().flatten() {
+            let name = match param {
+                Expr::Name(name) => crate::given::optional_name(name),
+                Expr::Struct(StructRef { table, specifiers, col_start: Some(name), col_end: None })
+                    if table.is_empty() && specifiers.is_empty() && is_name(name) =>
+                {
+                    Some(name.clone())
+                }
+                _ => None,
+            };
+            match name {
+                Some(name) => {
+                    *param = Expr::Optional(name);
+                    optional = true;
+                }
+                None if optional => return Err(self.err("a parameter in square brackets can only be followed by others in square brackets")),
+                None => {}
+            }
+        }
+        Ok(())
+    }
+
     fn prefix(&mut self, allow_union: bool) -> Result<Expr, ParseError> {
         match self.next() {
             Tok::Number(n) => Ok(Expr::Number(n)),
@@ -260,6 +292,9 @@ impl Parser {
                         x => x,
                     };
                     return Ok(Expr::Unary(UnOp::At, Box::new(x)));
+                }
+                if name == "LAMBDA" {
+                    self.optional(&mut args)?;
                 }
                 Ok(Expr::Call(name, args))
             }

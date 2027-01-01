@@ -3,7 +3,7 @@
 use std::borrow::Cow;
 use std::sync::Arc;
 
-use kition_sheet_core::{Array, CellError, Value};
+use kition_sheet_core::{Array, CellError, Together, Value};
 
 use crate::Arg;
 
@@ -157,16 +157,171 @@ pub(crate) fn flatten(args: &[Arg]) -> Vec<Value> {
 /// Errors propagate.
 pub(crate) fn numbers(args: &[Arg]) -> R<Vec<f64>> {
     let mut out = Vec::new();
+    for one in args {
+        // Row by row, which says what comes first of several (MODE).
+        let wide = |a: &Array| a.rows > 1 && a.known_further().is_some_and(|f| !f.down && f.line.iter().any(|v| matches!(v, Value::Number(_))));
+        let whole = match &one.value {
+            Value::Array(a) if wide(a) => Some(Arg { value: ended(Array::clone(a))?.into(), ..one.clone() }),
+            _ => None,
+        };
+        let (numbers, further) = numbers_and_further(std::slice::from_ref(whole.as_ref().unwrap_or(one)))?;
+        out.extend(numbers);
+        repeat(&mut out, &further)?;
+    }
+    Ok(out)
+}
+
+/// The number of a value in an array, where only numbers count.
+pub(crate) fn plain_number(v: &Value) -> R<Option<f64>> {
+    match v {
+        Value::Number(n) => Ok(Some(*n)),
+        Value::Error(e) => Err(*e),
+        _ => Ok(None),
+    }
+}
+
+/// An array with all of its rows and columns, to take it as one that holds them all; `#NUM!` where they are too
+/// many.
+pub(crate) fn ended(a: Array) -> R<Array> {
+    if a.known_further().is_none() {
+        return Ok(a);
+    }
+    if a.all_rows().saturating_mul(a.all_cols()) > MAX_CELLS {
+        return Err(CellError::Num);
+    }
+    Ok(a.to_its_end())
+}
+
+/// The numbers of the rows that an array goes on with ([`kition_sheet_core::Further`]), each with how many
+/// times it is there.
+pub(crate) fn further_numbers(arr: &Array, number: impl Fn(&Value) -> R<Option<f64>>, out: &mut Vec<(f64, usize)>) -> R<()> {
+    let Some(f) = &arr.further else { return Ok(()) };
+    if f.by_one {
+        for v in arr.next_line().iter() {
+            let Some(first) = number(v)? else { continue };
+            out.extend((0..f.count).map(|i| (first + i as f64, 1)));
+        }
+        return Ok(());
+    }
+    for v in &f.line {
+        out.extend(number(v)?.map(|n| (n, f.count)));
+    }
+    Ok(())
+}
+
+/// How many values of an array pass, those of the rows it goes on with among them.
+pub(crate) fn count_of(arr: &Array, passes: impl Fn(&Value) -> bool) -> usize {
+    let count = |values: &[Value]| values.iter().filter(|v| passes(v)).count();
+    count(&arr.data) + arr.known_further().map_or(0, |f| count(&f.line) * f.count)
+}
+
+/// Puts each number in as many times as it is there.
+pub(crate) fn repeat(out: &mut Vec<f64>, further: &[(f64, usize)]) -> R<()> {
+    if further.iter().map(|(_, times)| *times as u64).sum::<u64>() > MAX_CELLS as u64 {
+        return Err(CellError::Num);
+    }
+    for (n, times) in further {
+        out.resize(out.len() + times, *n);
+    }
+    Ok(())
+}
+
+/// What is added for the numbers of the arguments, in their order, and how many they are: those that an array
+/// goes on with are added at once. `gather` is [`numbers_and_further`] or the like.
+pub(crate) fn summands(args: &[Arg], gather: impl Fn(&[Arg]) -> R<(Vec<f64>, Vec<(f64, usize)>)>) -> R<(Vec<f64>, u64)> {
+    let (mut all, mut count) = (Vec::new(), 0);
+    for one in args {
+        let (numbers, further) = gather(std::slice::from_ref(one))?;
+        count += numbers.len() as u64 + further.iter().map(|(_, times)| *times as u64).sum::<u64>();
+        all.extend(numbers);
+        all.extend(further.iter().map(|(x, times)| x * *times as f64));
+    }
+    Ok((all, count))
+}
+
+/// Arrays of one size with as much of each worked out as of the others, so that the same place of their data is
+/// the same place of them, and they go on alike. `None` where they are not of one size. `counts` says which
+/// numbers count for something where the other arrays have any value.
+pub(crate) fn level<'a>(arrays: Vec<Cow<'a, Array>>, counts: fn(f64) -> bool) -> R<Option<Vec<Cow<'a, Array>>>> {
+    let same = |size: fn(&Array) -> (usize, usize)| {
+        let mut sizes = arrays.iter().map(|a| size(a));
+        let first = sizes.next();
+        sizes.all(|size| Some(size) == first)
+    };
+    let known = arrays.iter().all(|a| a.further.as_ref().is_none_or(|f| f.is_known()));
+    if !known || arrays.iter().all(|a| a.further.is_none()) {
+        return Ok(same(|a| (a.rows, a.cols)).then_some(arrays));
+    }
+    if !same(|a| (a.all_rows(), a.all_cols())) {
+        return Ok(None);
+    }
+    if arrays.iter().any(|a| a.further.as_ref().is_some_and(|f| f.by_one)) {
+        let on = |a: &Array, down: bool| a.further.as_ref().is_some_and(|f| f.down == down);
+        if nothing_further(&arrays, counts) && [true, false].into_iter().any(|down| arrays.iter().all(|a| on(a, down))) {
+            let held = |a: &Array| if on(a, true) { a.rows } else { a.cols };
+            let most = arrays.iter().map(|a| held(a)).max().unwrap_or(0);
+            return Ok(Some(arrays.into_iter().map(|a| if held(&a) < most { Cow::Owned(a.holding(most)) } else { a }).collect()));
+        }
+        return arrays.into_iter().map(|a| ended(a.into_owned()).map(Cow::Owned)).collect::<R<Vec<_>>>().map(Some);
+    }
+    if same(|a| (a.rows, a.cols)) {
+        return Ok(Some(arrays));
+    }
+    let values: Vec<Value> = arrays.iter().map(|a| Value::from(a.as_ref().clone())).collect();
+    let size = Together::of(&values);
+    if arrays.iter().all(|a| (a.rows, a.cols) == (size.rows, size.cols)) {
+        return Ok(Some(arrays));
+    }
+    let whole = values.iter().map(|v| {
+        let Value::Array(a) = v else { return Err(CellError::Value) };
+        match size.array(MAX_CELLS as u64, |r, c| a.get_broadcast(r, c)) {
+            Value::Array(a) => Ok(Cow::Owned(Array::clone(&a))),
+            Value::Error(e) => Err(e),
+            _ => Err(CellError::Value),
+        }
+    });
+    whole.collect::<R<Vec<_>>>().map(Some)
+}
+
+/// Whether nothing comes of what arrays go on with that are multiplied or paired: there is no error, and at each
+/// place one of them has no number that `counts`. Beside blank cells, or FALSE, `ROW(A:A)` need not be written out.
+fn nothing_further(arrays: &[Cow<Array>], counts: fn(f64) -> bool) -> bool {
+    let lines: Vec<&[Value]> = arrays.iter().filter_map(|a| a.further.as_ref()).filter(|f| !f.by_one).map(|f| f.line.as_slice()).collect();
+    let places = lines.first().map_or(0, |line| line.len());
+    let none = |i: usize| lines.iter().any(|line| !matches!(line.get(i), Some(Value::Number(n)) if counts(*n)));
+    places > 0 && !lines.iter().any(|line| line.iter().any(Value::is_error)) && (0..places).all(none)
+}
+
+/// Two arrays whose values are taken in pairs, [`level`]; #N/A where one has more than the other.
+pub(crate) fn pair<'a>(x: &'a Value, y: &'a Value) -> R<[Cow<'a, Array>; 2]> {
+    let (x, y) = (as_array(x), as_array(y));
+    // A row and a column with as many values are pairs too.
+    if x.further.is_none() && y.further.is_none() {
+        return if x.data.len() == y.data.len() { Ok([x, y]) } else { Err(CellError::NA) };
+    }
+    let known = x.known_further().or(y.known_further()).is_some();
+    if known && x.all_rows() != y.all_rows() && x.all_rows() * x.all_cols() == y.all_rows() * y.all_cols() {
+        return Ok([Cow::Owned(ended(x.into_owned())?), Cow::Owned(ended(y.into_owned())?)]);
+    }
+    level(vec![x, y], |_| true)?.and_then(|both| both.try_into().ok()).ok_or(CellError::NA)
+}
+
+/// The pairs of values of [`pair`], with how many times each is there.
+pub(crate) fn in_pairs<'a>(x: &'a Array, y: &'a Array) -> impl Iterator<Item = (&'a Value, &'a Value, usize)> {
+    let further = x.further.iter().zip(&y.further).flat_map(|(x, y)| x.line.iter().zip(&y.line).map(|(a, b)| (a, b, x.count)));
+    x.data.iter().zip(&y.data).map(|(a, b)| (a, b, 1)).chain(further)
+}
+
+/// [`numbers`], with those an array goes on with apart.
+pub(crate) fn numbers_and_further(args: &[Arg]) -> R<(Vec<f64>, Vec<(f64, usize)>)> {
+    let (mut out, mut further) = (Vec::new(), Vec::new());
     for a in args {
         match &a.value {
             Value::Array(arr) => {
                 for v in arr.iter() {
-                    match v {
-                        Value::Number(n) => out.push(*n),
-                        Value::Error(e) => return Err(*e),
-                        _ => {}
-                    }
+                    out.extend(plain_number(v)?);
                 }
+                further_numbers(arr, plain_number, &mut further)?;
             }
             Value::Error(e) => return Err(*e),
             Value::Number(n) => out.push(*n),
@@ -175,26 +330,35 @@ pub(crate) fn numbers(args: &[Arg]) -> R<Vec<f64>> {
             v => out.push(v.to_number()?),
         }
     }
-    Ok(out)
+    Ok((out, further))
 }
 
 /// Numbers for the "A" aggregates (AVERAGEA, MAXA, STDEVA…): inside references and arrays text
 /// counts as 0 and booleans as 1/0, blanks are skipped; direct arguments coerce as in
 /// [`numbers`].
 pub(crate) fn numbers_a(args: &[Arg]) -> R<Vec<f64>> {
-    let mut out = Vec::new();
+    let (mut out, further) = numbers_a_and_further(args)?;
+    repeat(&mut out, &further)?;
+    Ok(out)
+}
+
+/// [`numbers_a`], with those an array goes on with apart.
+pub(crate) fn numbers_a_and_further(args: &[Arg]) -> R<(Vec<f64>, Vec<(f64, usize)>)> {
+    let number = |v: &Value| match v {
+        Value::Number(n) => Ok(Some(*n)),
+        Value::Bool(b) => Ok(Some(f64::from(u8::from(*b)))),
+        Value::Text(_) => Ok(Some(0.0)),
+        Value::Error(e) => Err(*e),
+        _ => Ok(None),
+    };
+    let (mut out, mut further) = (Vec::new(), Vec::new());
     for a in args {
         match &a.value {
             Value::Array(arr) => {
                 for v in arr.iter() {
-                    match v {
-                        Value::Number(n) => out.push(*n),
-                        Value::Bool(b) => out.push(if *b { 1.0 } else { 0.0 }),
-                        Value::Text(_) => out.push(0.0),
-                        Value::Error(e) => return Err(*e),
-                        _ => {}
-                    }
+                    out.extend(number(v)?);
                 }
+                further_numbers(arr, number, &mut further)?;
             }
             Value::Error(e) => return Err(*e),
             Value::Empty if !a.left_out => {}
@@ -202,7 +366,7 @@ pub(crate) fn numbers_a(args: &[Arg]) -> R<Vec<f64>> {
             v => out.push(v.to_number()?),
         }
     }
-    Ok(out)
+    Ok((out, further))
 }
 
 /// Numbers of a single array-like argument where only numbers count (text, booleans, blanks

@@ -3,9 +3,10 @@
 //!
 //! Reference-only behaviour (INDEX returning a reference, OFFSET, ROW…) belongs to the host.
 
+use std::borrow::Cow;
 use std::cmp::Ordering;
 
-use kition_sheet_core::{Array, CellError, Value, col_to_letters, compare};
+use kition_sheet_core::{Array, CellError, Further, Value, col_to_letters, compare};
 
 use crate::criteria::{has_wildcards, lookup_equal};
 use crate::util::{R, arg, array_val, as_array, has, int, num, opt_bool, opt_int, opt_num, text, text_val};
@@ -27,31 +28,105 @@ fn same_type(a: &Value, b: &Value) -> bool {
     matches!((a, b), (Value::Number(_), Value::Number(_)) | (Value::Text(_), Value::Text(_)) | (Value::Bool(_), Value::Bool(_)))
 }
 
+/// The values that are searched, a column or a row of an array, with those past the ones it holds, which are
+/// all alike. They are read where they are: an array of values may be looked up one by one.
+struct Hay<'a> {
+    data: Cow<'a, [Value]>,
+    first: usize,
+    step: usize,
+    /// How many are in `data`.
+    held: usize,
+    further: Option<(&'a Value, usize)>,
+}
+
+impl<'a> Hay<'a> {
+    /// Of an array of one row or one column, `None` when it is 2-D.
+    fn of(a: &'a Array) -> Option<Hay<'a>> {
+        let down = match (a.all_rows(), a.all_cols()) {
+            (_, 1) => true,
+            (1, _) => false,
+            _ => return None,
+        };
+        Some(Hay::line(a, down, 0))
+    }
+
+    /// The column (row) of an array with this number.
+    fn line(a: &'a Array, down: bool, number: usize) -> Hay<'a> {
+        let further = a.further.as_ref().filter(|f| f.down == down).and_then(|f| Some((f.line.get(number)?, f.count)));
+        let (data, rows, cols) = if a.further.as_ref().is_some_and(|f| f.by_one) {
+            let a = a.to_its_end();
+            (Cow::Owned(a.data), a.rows, a.cols)
+        } else {
+            (Cow::Borrowed(a.data.as_slice()), a.rows, a.cols)
+        };
+        let (first, step, held) = if down { (number, cols, rows) } else { (number * cols, 1, cols) };
+        Hay { data, first, step, held, further }
+    }
+
+    fn len(&self) -> usize {
+        self.held + self.further.map_or(0, |(_, count)| count)
+    }
+
+    fn get(&self, i: usize) -> Option<&Value> {
+        if i < self.held { self.data.get(self.first + i * self.step) } else { self.further.map(|(v, _)| v) }
+    }
+
+    /// The places to look at, the last first when `reverse`: of those that are alike the first (last) is enough.
+    fn places(&self, reverse: bool) -> Box<dyn Iterator<Item = usize>> {
+        let held = 0..self.held;
+        let past = self.further.as_ref().map(|(_, count)| held.end + if reverse { count - 1 } else { 0 });
+        if reverse { Box::new(past.into_iter().chain(held.rev())) } else { Box::new(held.chain(past)) }
+    }
+}
+
+/// The entries of a [`Hay`] that are of the needle's type.
+struct SameType<'h> {
+    hay: &'h Hay<'h>,
+    held: Vec<usize>,
+    past: usize,
+}
+
+impl<'h> SameType<'h> {
+    fn of(x: &Value, hay: &'h Hay<'h>) -> Self {
+        let held = (0..hay.held).filter(|i| hay.get(*i).is_some_and(|v| same_type(x, v))).collect();
+        let past = hay.further.as_ref().filter(|(v, _)| same_type(x, v)).map_or(0, |(_, count)| *count);
+        SameType { hay, held, past }
+    }
+    fn len(&self) -> usize {
+        self.held.len() + self.past
+    }
+    /// The place in the hay.
+    fn place(&self, i: usize) -> Option<usize> {
+        self.held.get(i).copied().or_else(|| (i < self.len()).then(|| self.hay.held + i - self.held.len()))
+    }
+    /// How many at the start pass, by a binary search.
+    fn partition(&self, passes: impl Fn(&Value) -> bool) -> usize {
+        let (mut lo, mut hi) = (0usize, self.len());
+        while lo < hi {
+            let mid = middle(lo, hi);
+            if self.place(mid).and_then(|i| self.hay.get(i)).is_some_and(&passes) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        lo
+    }
+}
+
 /// Exact search (first match, or last when `reverse`). Text needles match wildcards when `wild`.
-fn find_exact(x: &Value, hay: &[Value], wild: bool, reverse: bool) -> Option<usize> {
+fn find_exact(x: &Value, hay: &Hay, wild: bool, reverse: bool) -> Option<usize> {
     let wild = wild && matches!(x, Value::Text(t) if has_wildcards(t));
-    if reverse { hay.iter().rposition(|v| lookup_equal(x, v, wild)) } else { hay.iter().position(|v| lookup_equal(x, v, wild)) }
+    hay.places(reverse).find(|i| hay.get(*i).is_some_and(|v| lookup_equal(x, v, wild)))
 }
 
 /// Binary search over the entries of the needle's type, assuming they are sorted ascending
 /// (`desc = false`) or descending. Returns the position of the last entry that is `<= x`
 /// (ascending) or `>= x` (descending): the approximate match.
-fn bsearch_last(x: &Value, hay: &[Value], desc: bool) -> Option<usize> {
-    let idx: Vec<usize> = hay.iter().enumerate().filter(|(_, v)| same_type(x, v)).map(|(i, _)| i).collect();
-    let (mut lo, mut hi) = (0usize, idx.len());
-    // Find the first filtered position where the "passes" predicate fails.
-    while lo < hi {
-        let mid = middle(lo, hi);
-        let v = idx.get(mid).and_then(|&i| hay.get(i))?;
-        let o = compare(v, x);
-        let ok = if desc { o != Ordering::Less } else { o != Ordering::Greater };
-        if ok {
-            lo = mid + 1;
-        } else {
-            hi = mid;
-        }
-    }
-    if lo == 0 { None } else { idx.get(lo - 1).copied() }
+fn bsearch_last(x: &Value, hay: &Hay, desc: bool) -> Option<usize> {
+    let of = SameType::of(x, hay);
+    let passes = |v: &Value| compare(v, x) != if desc { Ordering::Less } else { Ordering::Greater };
+    of.place(of.partition(passes).checked_sub(1)?)
 }
 
 /// The place a binary search looks at next among `lo..hi`. Which of the two middle ones decides what
@@ -62,11 +137,12 @@ fn middle(lo: usize, hi: usize) -> usize {
 
 /// The last entry of descending data that is not below `x`, the first of them that equals it. It
 /// stops at the first entry below `x`.
-fn last_not_below(x: &Value, hay: &[Value]) -> Option<usize> {
+fn last_not_below(x: &Value, hay: &Hay) -> Option<usize> {
     let mut last = None;
-    for (i, v) in hay.iter().enumerate().filter(|(_, v)| same_type(x, v)) {
+    for i in hay.places(false) {
+        let Some(v) = hay.get(i).filter(|v| same_type(x, v)) else { continue };
         match compare(v, x) {
-            Ordering::Greater => last = Some(i),
+            Ordering::Greater => last = hay.further.as_ref().filter(|_| i >= hay.held).map(|(_, count)| i + count - 1).or(Some(i)),
             Ordering::Equal => return Some(i),
             Ordering::Less => break,
         }
@@ -75,26 +151,10 @@ fn last_not_below(x: &Value, hay: &[Value]) -> Option<usize> {
 }
 
 /// Binary search returning the first entry `>= x` (ascending) or `<= x` (descending).
-fn bsearch_first(x: &Value, hay: &[Value], desc: bool) -> Option<usize> {
-    let idx: Vec<usize> = hay.iter().enumerate().filter(|(_, v)| same_type(x, v)).map(|(i, _)| i).collect();
-    let (mut lo, mut hi) = (0usize, idx.len());
-    while lo < hi {
-        let mid = middle(lo, hi);
-        let v = idx.get(mid).and_then(|&i| hay.get(i))?;
-        let o = compare(v, x);
-        let before = if desc { o == Ordering::Greater } else { o == Ordering::Less };
-        if before {
-            lo = mid + 1;
-        } else {
-            hi = mid;
-        }
-    }
-    idx.get(lo).copied()
-}
-
-/// A 1-D view of an array (row or column), `None` when it is 2-D.
-fn vector(a: &Array) -> Option<Vec<Value>> {
-    if a.rows == 1 || a.cols == 1 { Some(a.data.clone()) } else { None }
+fn bsearch_first(x: &Value, hay: &Hay, desc: bool) -> Option<usize> {
+    let of = SameType::of(x, hay);
+    let before = |v: &Value| compare(v, x) == if desc { Ordering::Greater } else { Ordering::Less };
+    of.place(of.partition(before))
 }
 
 fn column(a: &Array, c: usize) -> Vec<Value> {
@@ -121,7 +181,7 @@ fn vh_lookup(args: &[Arg], vertical: bool) -> R<Value> {
     }
     let idx = num(args, 2)?;
     let approx = opt_bool(args, 3, true)?;
-    let (keys, len) = if vertical { (column(&table, 0), table.cols) } else { (row(&table, 0), table.rows) };
+    let (keys, len) = (Hay::line(&table, vertical, 0), if vertical { table.all_cols() } else { table.all_rows() });
     // The value is looked up first: a value that isn't there is #N/A whatever the column
     // number; a found one with a column number below 1 is #VALUE!, past the table #REF!.
     let pos = if approx { bsearch_last(&x, &keys, false) } else { find_exact(&x, &keys, true, false) };
@@ -130,8 +190,8 @@ fn vh_lookup(args: &[Arg], vertical: bool) -> R<Value> {
         return Err(CellError::Value);
     }
     let idx = if idx >= len as f64 + 1.0 { return Err(CellError::Ref) } else { idx.trunc() as usize - 1 };
-    let v = if vertical { table.get(pos, idx) } else { table.get(idx, pos) };
-    Ok(cell_result(v.cloned().unwrap_or(Value::Empty)))
+    let v = if vertical { table.value_at(pos, idx) } else { table.value_at(idx, pos) };
+    Ok(v.unwrap_or(Value::Empty))
 }
 
 fn vlookup(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
@@ -150,17 +210,19 @@ fn lookup(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     }
     let la = as_array(lv);
     if args.len() >= 3 {
-        let keys = if la.rows == 1 || la.cols == 1 { la.data.clone() } else { column(&la, 0) };
+        let keys = Hay::of(&la).unwrap_or_else(|| Hay::line(&la, true, 0));
         let pos = bsearch_last(&x, &keys, false).ok_or(CellError::NA)?;
         let rv = &arg(args, 2)?.value;
         if let Value::Error(e) = rv {
             return Err(*e);
         }
         let ra = as_array(rv);
-        let v = if ra.rows == 1 || ra.cols == 1 {
-            ra.data.get(pos).cloned()
-        } else if ra.rows >= keys.len() {
-            ra.get(pos, 0).cloned()
+        let v = if ra.all_cols() == 1 {
+            ra.value_at(pos, 0)
+        } else if ra.all_rows() == 1 {
+            ra.value_at(0, pos)
+        } else if ra.all_rows() >= keys.len() {
+            ra.value_at(pos, 0)
         } else {
             None
         };
@@ -168,14 +230,12 @@ fn lookup(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     }
     // Array form: search the first row of a wide array, else the first column; return the
     // matching entry from the last row / column.
-    if la.cols > la.rows {
-        let keys = row(&la, 0);
-        let pos = bsearch_last(&x, &keys, false).ok_or(CellError::NA)?;
-        Ok(cell_result(la.get(la.rows - 1, pos).cloned().unwrap_or(Value::Empty)))
+    if la.all_cols() > la.all_rows() {
+        let pos = bsearch_last(&x, &Hay::line(&la, false, 0), false).ok_or(CellError::NA)?;
+        Ok(cell_result(la.value_at(la.all_rows() - 1, pos).unwrap_or(Value::Empty)))
     } else {
-        let keys = column(&la, 0);
-        let pos = bsearch_last(&x, &keys, false).ok_or(CellError::NA)?;
-        Ok(cell_result(la.get(pos, la.cols - 1).cloned().unwrap_or(Value::Empty)))
+        let pos = bsearch_last(&x, &Hay::line(&la, true, 0), false).ok_or(CellError::NA)?;
+        Ok(cell_result(la.value_at(pos, la.all_cols() - 1).unwrap_or(Value::Empty)))
     }
 }
 
@@ -185,7 +245,8 @@ fn match_fn(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     if let Value::Error(e) = av {
         return Err(*e);
     }
-    let hay = vector(&as_array(av)).ok_or(CellError::NA)?;
+    let values = as_array(av);
+    let hay = Hay::of(&values).ok_or(CellError::NA)?;
     let mt = opt_num(args, 2, 1.0)?;
     let pos = if mt == 0.0 {
         find_exact(&x, &hay, true, false)
@@ -209,19 +270,18 @@ fn sought(args: &[Arg]) -> R<Value> {
 }
 
 /// The first blank, or the last. Blanks come after every value, so the next smaller one is the greatest.
-fn find_blank(hay: &[Value], or_smaller: bool, reverse: bool) -> Option<usize> {
-    let order: Vec<usize> = if reverse { (0..hay.len()).rev().collect() } else { (0..hay.len()).collect() };
+fn find_blank(hay: &Hay, or_smaller: bool, reverse: bool) -> Option<usize> {
     let at = |i: usize| hay.get(i).unwrap_or(&Value::Empty);
-    let blank = order.iter().copied().find(|i| matches!(at(*i), Value::Empty));
+    let blank = hay.places(reverse).find(|i| matches!(at(*i), Value::Empty));
     if blank.is_some() || !or_smaller {
         return blank;
     }
-    let values = order.into_iter().filter(|i| !matches!(at(*i), Value::Error(_)));
+    let values = hay.places(reverse).filter(|i| !matches!(at(*i), Value::Error(_)));
     values.reduce(|best, i| if compare(at(i), at(best)) == Ordering::Greater { i } else { best })
 }
 
 /// Core XMATCH search: 0-based position in `hay`.
-fn xsearch(x: &Value, hay: &[Value], match_mode: i64, search_mode: i64) -> R<Option<usize>> {
+fn xsearch(x: &Value, hay: &Hay, match_mode: i64, search_mode: i64) -> R<Option<usize>> {
     if !matches!(match_mode, -1..=2) || !matches!(search_mode, -2 | -1 | 1 | 2) {
         return Err(CellError::Value);
     }
@@ -230,27 +290,18 @@ fn xsearch(x: &Value, hay: &[Value], match_mode: i64, search_mode: i64) -> R<Opt
     }
     if search_mode.abs() == 2 {
         let desc = search_mode == -2;
-        if match_mode == 2 {
-            // Wildcards are not supported with binary search: it falls back to exact.
-            return Ok(bsearch_exact(x, hay, desc));
+        // Of several that equal it the first in ascending order, the last in descending order.
+        let exact = if desc { bsearch_last(x, hay, true) } else { bsearch_first(x, hay, false) };
+        if let Some(p) = exact.filter(|p| hay.get(*p).is_some_and(|v| compare(v, x) == Ordering::Equal)) {
+            return Ok(Some(p));
         }
         return Ok(match match_mode {
-            0 => bsearch_exact(x, hay, desc),
             // Next smaller: last <= x (ascending) / first <= x (descending).
-            -1 => {
-                if desc {
-                    bsearch_first(x, hay, true)
-                } else {
-                    bsearch_last(x, hay, false)
-                }
-            }
-            _ => {
-                if desc {
-                    bsearch_last(x, hay, true)
-                } else {
-                    bsearch_first(x, hay, false)
-                }
-            }
+            -1 if desc => bsearch_first(x, hay, true),
+            -1 => bsearch_last(x, hay, false),
+            1 => exact,
+            // Wildcards are not supported with binary search: it falls back to exact.
+            _ => None,
         });
     }
     let reverse = search_mode == -1;
@@ -261,9 +312,8 @@ fn xsearch(x: &Value, hay: &[Value], match_mode: i64, search_mode: i64) -> R<Opt
         return Ok(None);
     }
     // Best candidate: the largest value below (mode -1) or smallest above (mode 1).
-    let order: Box<dyn Iterator<Item = usize>> = if reverse { Box::new((0..hay.len()).rev()) } else { Box::new(0..hay.len()) };
     let mut best: Option<usize> = None;
-    for i in order {
+    for i in hay.places(reverse) {
         let Some(v) = hay.get(i) else { continue };
         if !same_type(x, v) {
             continue;
@@ -287,12 +337,6 @@ fn xsearch(x: &Value, hay: &[Value], match_mode: i64, search_mode: i64) -> R<Opt
     Ok(best)
 }
 
-fn bsearch_exact(x: &Value, hay: &[Value], desc: bool) -> Option<usize> {
-    let p = bsearch_first(x, hay, desc)?;
-    let v = hay.get(p)?;
-    if compare(v, x) == Ordering::Equal { Some(p) } else { None }
-}
-
 fn xlookup(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let x = sought(args)?;
     let lv = &arg(args, 1)?.value;
@@ -305,29 +349,40 @@ fn xlookup(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     }
     let la = as_array(lv);
     let ra = as_array(rv);
-    let hay = vector(&la).ok_or(CellError::Value)?;
+    let hay = Hay::of(&la).ok_or(CellError::Value)?;
     // Orientation: a column lookup returns rows of the return array; a row lookup returns columns.
-    let vertical = if la.rows == 1 && la.cols == 1 { ra.rows == 1 || ra.cols != 1 } else { la.cols == 1 };
-    if vertical && ra.rows != la.rows || !vertical && ra.cols != la.cols {
+    let vertical = match &la.further {
+        Some(f) if la.cols == 1 && la.rows == 1 => f.down,
+        _ if la.rows == 1 && la.cols == 1 => ra.all_rows() == 1 || ra.all_cols() != 1,
+        _ => la.cols == 1,
+    };
+    let known = [&ra, &la].iter().all(|a| a.further.as_ref().is_none_or(|f| f.is_known()));
+    let size = |a: &Array| match (vertical, known) {
+        (true, true) => a.all_rows(),
+        (true, false) => a.rows,
+        (false, true) => a.all_cols(),
+        (false, false) => a.cols,
+    };
+    if size(&ra) != size(&la) {
         return Err(CellError::Value);
     }
     let mm = if has(args, 4) { opt_int(args, 4, 0)? } else { 0 };
     let sm = if has(args, 5) { opt_int(args, 5, 1)? } else { 1 };
     match xsearch(&x, &hay, mm, sm)? {
         Some(p) => {
-            if vertical {
-                let r = row(&ra, p);
-                if r.len() == 1 {
-                    return Ok(cell_result(r.into_iter().next().unwrap_or(Value::Empty)));
-                }
-                array_val(1, r.len(), r)
+            let found = if vertical {
+                Array::row((0..ra.cols).map(|c| ra.value_at(p, c).unwrap_or(Value::Empty)).collect())
             } else {
-                let c = column(&ra, p);
-                if c.len() == 1 {
-                    return Ok(cell_result(c.into_iter().next().unwrap_or(Value::Empty)));
-                }
-                array_val(c.len(), 1, c)
+                Array::column((0..ra.rows).map(|r| ra.value_at(r, p).unwrap_or(Value::Empty)).collect())
+            };
+            // The row (column) goes on as the array does.
+            let further = ra.known_further().filter(|f| f.down != vertical);
+            let further = further.map(|f| Box::new(Further { line: f.line.get(p).cloned().into_iter().collect(), ..f.clone() }));
+            let found = Array { further, ..found };
+            if found.data.len() == 1 && found.further.is_none() {
+                return Ok(found.data.into_iter().next().unwrap_or(Value::Empty));
             }
+            Ok(Value::from(found))
         }
         None => {
             if has(args, 3) {
@@ -345,7 +400,8 @@ fn xmatch(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     if let Value::Error(e) = lv {
         return Err(*e);
     }
-    let hay = vector(&as_array(lv)).ok_or(CellError::Value)?;
+    let values = as_array(lv);
+    let hay = Hay::of(&values).ok_or(CellError::Value)?;
     let mm = if has(args, 2) { int(args, 2)? } else { 0 };
     let sm = if has(args, 3) { int(args, 3)? } else { 1 };
     xsearch(&x, &hay, mm, sm)?.map(|p| Value::Number((p + 1) as f64)).ok_or(CellError::NA)

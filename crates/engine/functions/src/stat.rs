@@ -1,10 +1,15 @@
 //! Statistical functions: aggregates, order statistics, regression and probability
 //! distributions (with their inverses).
 
-use kition_sheet_core::{CellError, Value};
+use std::collections::HashMap;
+
+use kition_sheet_core::{Array, CellError, Value};
 
 use crate::special::{erf, gamma, invert, ln_beta, ln_gamma, norm_cdf, norm_inv, norm_pdf, reg_gamma_p, reg_gamma_q, reg_inc_beta};
-use crate::util::{A, R, S, arg, array_numbers, array_val, as_array, boolean, has, left_out, num, num_val, numbers, numbers_a, opt_num};
+use crate::util::{
+    A, R, S, arg, array_numbers, array_val, as_array, boolean, count_of, ended, further_numbers, has, in_pairs, left_out, num, num_val, numbers,
+    numbers_a, numbers_a_and_further, numbers_and_further, opt_num, pair, plain_number, repeat, summands,
+};
 use crate::{Arg, Ctx, FnSpec, VAR};
 
 type C<'a> = &'a mut dyn Ctx;
@@ -24,8 +29,19 @@ fn devsq(x: &[f64]) -> f64 {
     if x.is_empty() {
         return 0.0;
     }
-    let m = x.iter().sum::<f64>() / x.len() as f64;
-    x.iter().map(|v| (v - m) * (v - m)).sum()
+    let m = total(x.iter().copied()) / x.len() as f64;
+    total(x.iter().map(|v| (v - m) * (v - m)))
+}
+
+/// A sum with what each addition loses added in the end: that of very many numbers is off by it otherwise.
+fn total(x: impl Iterator<Item = f64>) -> f64 {
+    let (mut sum, mut lost) = (0.0f64, 0.0f64);
+    for v in x {
+        let next = sum + v;
+        lost += if sum.abs() >= v.abs() { (sum - next) + v } else { (v - next) + sum };
+        sum = next;
+    }
+    if lost.is_finite() { sum + lost } else { sum }
 }
 
 fn var_s(x: &[f64]) -> R<f64> {
@@ -60,11 +76,13 @@ fn median(v: Vec<f64>) -> R<f64> {
 /// Values occurring at least twice, ordered by first occurrence, with their (equal, maximal) count.
 fn modes(v: &[f64]) -> Vec<f64> {
     let mut counts: Vec<(f64, usize)> = Vec::new();
+    let mut places: HashMap<u64, usize> = HashMap::new();
     for &x in v {
-        if let Some(e) = counts.iter_mut().find(|e| e.0 == x) {
-            e.1 += 1;
-        } else {
-            counts.push((x, 1));
+        // 0 and -0 are one number.
+        let place = *places.entry((x + 0.0).to_bits()).or_insert(counts.len());
+        match counts.get_mut(place) {
+            Some((_, count)) => *count += 1,
+            None => counts.push((x, 1)),
         }
     }
     let best = counts.iter().map(|e| e.1).max().unwrap_or(0);
@@ -153,20 +171,54 @@ fn quartile_exc(v: Vec<f64>, q: f64) -> R<f64> {
 
 fn arg_nums(a: &[Arg], i: usize) -> R<Vec<f64>> {
     let one = arg(a, i)?;
-    if left_out(one) { Ok(vec![0.0]) } else { array_numbers(&one.value) }
+    if left_out(one) {
+        return Ok(vec![0.0]);
+    }
+    let mut all = array_numbers(&one.value)?;
+    repeat(&mut all, &further(one)?)?;
+    Ok(all)
+}
+
+/// The numbers that an array goes on with, each with how many times it is there.
+fn further(one: &Arg) -> R<Vec<(f64, usize)>> {
+    let mut out = Vec::new();
+    if let Value::Array(arr) = &one.value {
+        further_numbers(arr, plain_number, &mut out)?;
+    }
+    Ok(out)
+}
+
+/// The numbers the k-th largest or smallest is one of: of those that are there many times, k are enough.
+fn nums_for_kth(a: &[Arg], k: f64) -> R<Vec<f64>> {
+    let one = arg(a, 0)?;
+    if left_out(one) {
+        return Ok(vec![0.0]);
+    }
+    let mut all = array_numbers(&one.value)?;
+    let enough = if k.is_finite() { k.max(0.0).ceil() as usize } else { 0 };
+    let few: Vec<(f64, usize)> = further(one)?.into_iter().map(|(n, times)| (n, times.min(enough))).collect();
+    repeat(&mut all, &few)?;
+    Ok(all)
+}
+
+/// The mean of [`summands`].
+fn mean_of((summands, count): (Vec<f64>, u64)) -> R<f64> {
+    if count == 0 { Err(CellError::Div0) } else { Ok(kition_sheet_core::sum_numbers(&summands) / count as f64) }
+}
+
+/// Numbers of which each is wanted once.
+fn each_once((mut v, further): (Vec<f64>, Vec<(f64, usize)>)) -> Vec<f64> {
+    v.extend(further.iter().map(|(x, _)| x));
+    v
 }
 
 /// Pairs of numbers at matching positions of two arrays (pairs with a non-number skipped).
 /// Different sizes give `#N/A`; errors propagate.
 fn pairs(x: &Value, y: &Value) -> R<(Vec<f64>, Vec<f64>)> {
-    let xa = as_array(x);
-    let ya = as_array(y);
-    if xa.data.len() != ya.data.len() {
-        return Err(CellError::NA);
-    }
+    let [xa, ya] = pair(x, y)?;
     let mut xs = Vec::new();
     let mut ys = Vec::new();
-    for (a, b) in xa.data.iter().zip(ya.data.iter()) {
+    for (a, b, times) in in_pairs(&xa, &ya) {
         if let Value::Error(e) = a {
             return Err(*e);
         }
@@ -174,8 +226,8 @@ fn pairs(x: &Value, y: &Value) -> R<(Vec<f64>, Vec<f64>)> {
             return Err(*e);
         }
         if let (Value::Number(p), Value::Number(q)) = (a, b) {
-            xs.push(*p);
-            ys.push(*q);
+            repeat(&mut xs, &[(*p, times)])?;
+            repeat(&mut ys, &[(*q, times)])?;
         }
     }
     Ok((xs, ys))
@@ -242,10 +294,13 @@ fn col_value(v: Vec<f64>) -> R<Value> {
 // ---------------------------------------------------------------------------------------------
 
 fn count_impl(a: &[Arg]) -> f64 {
-    let mut c = 0usize;
+    let mut c = 0u64;
     for x in a {
         match &x.value {
-            Value::Array(arr) => c += arr.iter().filter(|v| v.is_number()).count(),
+            Value::Array(arr) => {
+                let counts = |values: &[Value]| values.iter().filter(|v| v.is_number()).count() as u64;
+                c += counts(&arr.data) + arr.further.as_ref().map_or(0, |f| f.count as u64 * counts(&arr.next_line()));
+            }
             Value::Number(_) => c += 1,
             _ if x.from_ref => {}
             Value::Bool(_) => c += 1,
@@ -259,10 +314,13 @@ fn count_impl(a: &[Arg]) -> f64 {
 }
 
 fn counta_impl(a: &[Arg]) -> f64 {
-    let mut c = 0usize;
+    let mut c = 0u64;
     for x in a {
         match &x.value {
-            Value::Array(arr) => c += arr.iter().filter(|v| !v.is_empty()).count(),
+            Value::Array(arr) => {
+                let counts = |values: &[Value]| values.iter().filter(|v| !v.is_empty()).count() as u64;
+                c += counts(&arr.data) + arr.further.as_ref().map_or(0, |f| f.count as u64 * counts(&arr.next_line()));
+            }
             Value::Empty if !x.left_out => {}
             _ => c += 1,
         }
@@ -274,7 +332,7 @@ fn countblank(a: &[Arg], _: C) -> R<Value> {
     let v = &arg(a, 0)?.value;
     let blank = |x: &Value| matches!(x, Value::Empty) || matches!(x, Value::Text(t) if t.is_empty());
     let c = match v {
-        Value::Array(arr) => arr.iter().filter(|x| blank(x)).count(),
+        Value::Array(arr) => count_of(arr, blank),
         x => usize::from(blank(x)),
     };
     num_val(c as f64)
@@ -290,11 +348,13 @@ fn mode_mult(a: &[Arg], _: C) -> R<Value> {
 }
 
 fn large(a: &[Arg], _: C) -> R<Value> {
-    num_val(kth(arg_nums(a, 0)?, num(a, 1)?, true)?)
+    let k = num(a, 1)?;
+    num_val(kth(nums_for_kth(a, k)?, k, true)?)
 }
 
 fn small(a: &[Arg], _: C) -> R<Value> {
-    num_val(kth(arg_nums(a, 0)?, num(a, 1)?, false)?)
+    let k = num(a, 1)?;
+    num_val(kth(nums_for_kth(a, k)?, k, false)?)
 }
 
 fn rank_impl(a: &[Arg], avg: bool) -> R<Value> {
@@ -417,7 +477,23 @@ fn avedev(v: &[f64]) -> R<f64> {
 
 fn frequency(a: &[Arg], _: C) -> R<Value> {
     let data = arg_nums(a, 0)?;
-    let bins = array_numbers(&arg(a, 1)?.value)?;
+    let given = &arg(a, 1)?.value;
+    let mut bins = array_numbers(given)?;
+    // How many more bins there are, for which nothing is left: past the greatest number, or like the one before.
+    let mut more = 0;
+    if let Value::Array(given) = given
+        && let Some(f) = given.known_further().filter(|f| f.by_one || f.line.iter().any(|v| v.is_number() || v.is_error()))
+    {
+        match given.next_line().as_slice() {
+            [Value::Number(next)] => {
+                let greatest = data.iter().copied().fold(*next, f64::max);
+                let wanted = if f.by_one { ((greatest - next).ceil() as usize).saturating_add(1).min(f.count) } else { 1 };
+                bins.extend((0..wanted).map(|i| next + i as f64));
+                more = f.count - wanted;
+            }
+            _ => bins = array_numbers(&ended(Array::clone(given))?.into())?,
+        }
+    }
     if bins.is_empty() {
         return col_value(vec![data.len() as f64]);
     }
@@ -425,11 +501,20 @@ fn frequency(a: &[Arg], _: C) -> R<Value> {
     order.sort_by(|&i, &j| bins.get(i).copied().unwrap_or(0.0).total_cmp(&bins.get(j).copied().unwrap_or(0.0)));
     let mut counts = vec![0.0; bins.len() + 1];
     for x in data {
-        let slot = order.iter().find(|&&i| x <= bins.get(i).copied().unwrap_or(f64::INFINITY)).copied().unwrap_or(bins.len());
+        let first = order.partition_point(|&i| bins.get(i).is_some_and(|bin| *bin < x));
+        let slot = order.get(first).copied().unwrap_or(bins.len());
         if let Some(c) = counts.get_mut(slot) {
             *c += 1.0;
         }
     }
+    // The last is for the numbers past every bin.
+    let past = counts.pop().unwrap_or(0.0);
+    if more > 0 && past == 0.0 {
+        let counts = Array::column(counts.into_iter().map(Value::Number).collect());
+        return Ok(counts.and_on(true, more + 1, vec![Value::Number(0.0)]).into());
+    }
+    counts.resize(counts.len() + more, 0.0);
+    counts.push(past);
     col_value(counts)
 }
 
@@ -1548,7 +1633,7 @@ const S_TTEST: &[bool] = &[false, false, true, true];
 pub(crate) fn specs() -> Vec<FnSpec> {
     vec![
         f!("AVERAGE", 1, VAR, Statistical, A, "AVERAGE(number1, [number2], ...)", "Arithmetic mean of the numbers.", |a: &[Arg], _c: C| num_val(
-            mean(&numbers(a)?)?
+            mean_of(summands(a, numbers_and_further)?)?
         )),
         f!(
             "AVERAGEA",
@@ -1558,7 +1643,7 @@ pub(crate) fn specs() -> Vec<FnSpec> {
             A,
             "AVERAGEA(value1, [value2], ...)",
             "Mean counting text as 0 and logical values as 1 or 0.",
-            |a: &[Arg], _c: C| num_val(mean(&numbers_a(a)?)?)
+            |a: &[Arg], _c: C| num_val(mean_of(summands(a, numbers_a_and_further)?)?)
         ),
         f!("MEDIAN", 1, VAR, Statistical, A, "MEDIAN(number1, [number2], ...)", "Middle value of the numbers.", |a: &[Arg], _c: C| num_val(median(
             numbers(a)?
@@ -1631,7 +1716,7 @@ pub(crate) fn specs() -> Vec<FnSpec> {
             |a: &[Arg], _c: C| num_val(var_p(&numbers_a(a)?)?)
         ),
         f!("MIN", 0, VAR, Statistical, A, "MIN(number1, [number2], ...)", "Smallest number (0 when there are none).", |a: &[Arg], _c: C| num_val(
-            min_of(&numbers(a)?)
+            min_of(&each_once(numbers_and_further(a)?))
         )),
         f!(
             "MINA",
@@ -1641,10 +1726,10 @@ pub(crate) fn specs() -> Vec<FnSpec> {
             A,
             "MINA(value1, [value2], ...)",
             "Smallest value counting text as 0 and logicals as 1/0.",
-            |a: &[Arg], _c: C| num_val(min_of(&numbers_a(a)?))
+            |a: &[Arg], _c: C| num_val(min_of(&each_once(numbers_a_and_further(a)?)))
         ),
         f!("MAX", 1, VAR, Statistical, A, "MAX(number1, [number2], ...)", "Largest number (0 when there are none).", |a: &[Arg], _c: C| num_val(
-            max_of(&numbers(a)?)
+            max_of(&each_once(numbers_and_further(a)?))
         )),
         f!(
             "MAXA",
@@ -1654,7 +1739,7 @@ pub(crate) fn specs() -> Vec<FnSpec> {
             A,
             "MAXA(value1, [value2], ...)",
             "Largest value counting text as 0 and logicals as 1/0.",
-            |a: &[Arg], _c: C| num_val(max_of(&numbers_a(a)?))
+            |a: &[Arg], _c: C| num_val(max_of(&each_once(numbers_a_and_further(a)?)))
         ),
         f!("LARGE", 2, 2, Statistical, S_ARR_K, "LARGE(array, k)", "The k-th largest number in a data set.", large),
         f!("SMALL", 2, 2, Statistical, S_ARR_K, "SMALL(array, k)", "The k-th smallest number in a data set.", small),

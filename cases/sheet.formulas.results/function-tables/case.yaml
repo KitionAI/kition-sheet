@@ -2,7 +2,7 @@ format: 1
 id: sheet.formulas.results/function-tables
 feature: sheet.formulas.results
 intent: >-
-  All 501 functions, argument by argument, in 15,346 formulas: ordinary use, each optional
+  All 504 functions, argument by argument, in 15,853 formulas: ordinary use, each optional
   argument left out, a blank cell, text, text that is a number, TRUE, an error, 0 and a negative
   number in the place of an argument, ranges with blanks and text among the numbers, and the
   ends of what an argument may be. A function without a formula that answers and one that gives

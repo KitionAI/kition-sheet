@@ -166,6 +166,7 @@ pub fn function_list() -> Vec<Json> {
         ("ROWS", "lookup", "ROWS(array)", "Number of rows in a reference or array."),
         ("COLUMNS", "lookup", "COLUMNS(array)", "Number of columns in a reference or array."),
         ("OFFSET", "lookup", "OFFSET(reference, rows, cols, [height], [width])", "A reference shifted from a starting point."),
+        ("TRIMRANGE", "lookup", "TRIMRANGE(range, [trim_rows], [trim_cols])", "A range without the blank rows and columns around its cells."),
         ("INDIRECT", "lookup", "INDIRECT(ref_text, [a1])", "The reference named by a text string."),
         ("INDEX", "lookup", "INDEX(array, row_num, [column_num], [area_num])", "The value or reference at a position."),
         ("SUBTOTAL", "mathTrig", "SUBTOTAL(function_num, ref1, ...)", "A subtotal that can skip hidden rows."),

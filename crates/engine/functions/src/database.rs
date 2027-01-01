@@ -8,10 +8,10 @@
 
 use std::borrow::Cow;
 
-use kition_sheet_core::{Array, CellError, Value, compare_text};
+use kition_sheet_core::{Array, CellError, Further, Value, compare_text};
 
 use crate::criteria::Criterion;
-use crate::util::{A, R, as_array, has, num_val};
+use crate::util::{A, R, as_array, has, num_val, repeat};
 use crate::{Arg, Ctx, FnSpec};
 
 /// Whether `name` is a function of a database, its field and its criteria.
@@ -119,6 +119,22 @@ struct Selection<'a> {
     db: Cow<'a, Array>,
     field: Option<usize>,
     records: Vec<usize>,
+    /// How many of the records match that are further down than those the database holds, which are all alike.
+    below: usize,
+}
+
+impl Selection<'_> {
+    /// What the records further down have in a field.
+    fn value_below(&self, field: usize) -> &Value {
+        self.db.further.as_ref().and_then(|f| f.line.get(field)).unwrap_or(&Value::Empty)
+    }
+
+    /// How many records match; with a field, those of them where the field `passes`.
+    fn count(&self, passes: impl Fn(&Value) -> bool) -> usize {
+        let Some(f) = self.field else { return self.records.len() + self.below };
+        let held = self.records.iter().filter(|r| self.db.get(**r, f).is_some_and(&passes)).count();
+        held + if passes(self.value_below(f)) { self.below } else { 0 }
+    }
 }
 
 fn select(a: &[Arg]) -> R<Selection<'_>> {
@@ -131,21 +147,37 @@ fn select(a: &[Arg]) -> R<Selection<'_>> {
         return Err(*e);
     }
     let db = as_array(dbv);
+    // Of rows that are alike one is enough to match as all of them do.
     let crit = as_array(critv);
+    let crit = match crit.known_further() {
+        Some(f) if !f.by_one => {
+            Cow::Owned(Array { further: f.down.then(|| Box::new(Further { count: 1, ..f.clone() })), ..crit.as_ref().clone() }.to_its_end())
+        }
+        _ => crit,
+    };
     // The criteria are labels with at least one row of conditions below them.
     if crit.rows < 2 {
         return Err(CellError::Value);
     }
     let field = field_index(&db, a)?;
     let records = matching_records(&db, &crit);
-    Ok(Selection { db, field, records })
+    // The rows below those the database holds, mostly of blank cells, are records too.
+    let below = db.known_further().filter(|f| f.down).map_or(0, |f| {
+        let one = Array { rows: 2, cols: db.cols, data: db.data.iter().take(db.cols).chain(&f.line).cloned().collect(), further: None };
+        if matching_records(&one, &crit).is_empty() { 0 } else { f.count }
+    });
+    Ok(Selection { db, field, records, below })
 }
 
 /// Numbers of the field among matching records (field required).
 fn field_numbers(a: &[Arg]) -> R<Vec<f64>> {
     let s = select(a)?;
     let f = s.field.ok_or(CellError::Value)?;
-    Ok(s.records.iter().filter_map(|&r| s.db.get(r, f).and_then(Value::as_f64)).collect())
+    let mut numbers: Vec<f64> = s.records.iter().filter_map(|&r| s.db.get(r, f).and_then(Value::as_f64)).collect();
+    if let Value::Number(n) = s.value_below(f) {
+        repeat(&mut numbers, &[(*n, s.below)])?;
+    }
+    Ok(numbers)
 }
 
 fn dsum(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
@@ -161,27 +193,19 @@ fn daverage(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
 }
 
 fn dcount(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    let s = select(a)?;
-    let n = match s.field {
-        Some(f) => s.records.iter().filter(|&&r| matches!(s.db.get(r, f), Some(Value::Number(_)))).count(),
-        None => s.records.len(),
-    };
-    num_val(n as f64)
+    num_val(select(a)?.count(Value::is_number) as f64)
 }
 
 fn dcounta(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    let s = select(a)?;
-    let n = match s.field {
-        Some(f) => s.records.iter().filter(|&&r| !matches!(s.db.get(r, f), None | Some(Value::Empty))).count(),
-        None => s.records.len(),
-    };
-    num_val(n as f64)
+    num_val(select(a)?.count(|v| !v.is_empty()) as f64)
 }
 
 fn dget(a: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let s = select(a)?;
     let f = s.field.ok_or(CellError::Value)?;
     match s.records.as_slice() {
+        [] if s.below == 1 => Ok(s.value_below(f).clone()),
+        _ if s.below > 0 => Err(CellError::Num),
         [] => Err(CellError::Value),
         [r] => Ok(s.db.get(*r, f).cloned().unwrap_or(Value::Empty)),
         _ => Err(CellError::Num),

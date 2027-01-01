@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-circles-of-arrays
+feature: sheet.formulas.references
+intent: >-
+  Where arrays and a circular reference meet, the cells hold after every edit what a full
+  calculation gives, in whatever order the formulas were typed. A formula that only reads the
+  circle is not listed as a part of it, and a circle apart from the arrays does not slow an edit.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: crates/engine/calc/tests/recalculation.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-calc
+      test: recalculation
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-31"

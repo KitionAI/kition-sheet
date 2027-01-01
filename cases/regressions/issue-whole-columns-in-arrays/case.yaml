@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-whole-columns-in-arrays
+feature: sheet.formulas.results
+intent: >-
+  A formula that works with a whole column or row as an array counts the blank rows below the last
+  cell in use as well: =SUM(IF(A:A="",1,0)) counts every blank row, =SUMPRODUCT(--(A:A="")) too, and
+  =ROWS(A:A="") is 1048576.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: crates/engine/calc/tests/data/language/whole.tsv
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-calc
+      test: function_tables
+      filter: every_formula_of_the_tables_gives_its_result
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-31"

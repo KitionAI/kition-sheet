@@ -1,0 +1,34 @@
+format: 1
+id: regressions/issue-functions-of-whole-columns
+feature: sheet.formulas.results
+intent: >-
+  Every function gives for an array of a whole column, which holds the rows in use and says with what it
+  goes on, the result it gives for the array with all of its rows written out: =SLOPE(B:B,ROW(B:B)),
+  =TEXTJOIN(",",FALSE,A:A), =SUMIFS(C1:C10,A:A,"x") (#VALUE!, the sizes differ), =LOOKUP(2,A:C) with one
+  row in use (the column A is searched), =SUMPRODUCT(--(MMULT(--(A:J="x"),SEQUENCE(10,1,1,0))>0)) (no column
+  is too long for it). =DCOUNT(A:B,,D1:D2) counts the blank records that meet a condition written as a formula.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: crates/engine/functions/tests/arrays_that_go_on.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-functions
+      test: arrays_that_go_on
+      filter: every_function_gives_the_same_for_an_array_that_goes_on_and_for_all_of_it
+  - cargo-test:
+      package: kition-sheet-calc
+      test: recalculation
+      filter: blank_records_of_whole_columns_meet_a_condition_written_as_a_formula
+  - cargo-test:
+      package: kition-sheet-calc
+      test: recalculation
+      filter: whole_columns_take_the_time_of_the_rows_in_use
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-31"

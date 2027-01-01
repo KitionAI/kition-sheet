@@ -9,9 +9,9 @@
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
-use kition_sheet_core::{Array, CellError, Value, sort_compare};
+use kition_sheet_core::{Array, CellError, Further, MAX_ROWS, Together, Value, sort_compare};
 
-use crate::util::{A, MAX_CELLS, R, arg, array_val, as_array, has, left_out, num, opt_bool, scalar, to_int};
+use crate::util::{A, MAX_CELLS, R, arg, array_val, as_array, ended, has, left_out, num, opt_bool, scalar, to_int};
 use crate::{Arg, Ctx, FnSpec, VAR};
 
 // ---------------------------------------------------------------------------------------------
@@ -27,6 +27,33 @@ fn arr_arg(args: &[Arg], i: usize) -> R<Array> {
         return Err(e);
     }
     Ok(as_array(&given.value).into_owned())
+}
+
+/// Whether an array is known to go on downwards, or to the right.
+fn goes_on(a: &Array, down: bool) -> bool {
+    a.known_further().is_some_and(|f| f.down == down)
+}
+
+/// What an array goes on with downwards: the values of each row, and how many rows. It no longer does.
+fn take_rest(a: &mut Array) -> Option<(Vec<Value>, usize)> {
+    let f = a.further.take_if(|f| f.down && f.count > 0 && !f.line.is_empty())?;
+    Some((f.line, f.count))
+}
+
+/// An array with so many more rows that are alike.
+fn with_rest(v: Value, rest: Option<(Vec<Value>, usize)>) -> Value {
+    match (v, rest) {
+        (Value::Array(mut a), Some((line, count))) if count > 0 => {
+            std::sync::Arc::make_mut(&mut a).further = Some(Box::new(Further { down: true, count, line, by_one: false }));
+            Value::Array(a)
+        }
+        (v, _) => v,
+    }
+}
+
+/// An array of more rows than a sheet has is `#NUM!`.
+fn fits_a_sheet(rows: usize) -> R<()> {
+    if rows > MAX_ROWS as usize { Err(CellError::Num) } else { Ok(()) }
 }
 
 fn rows_of(a: &Array) -> Vec<Vec<Value>> {
@@ -102,28 +129,75 @@ fn truthy(v: &Value) -> R<bool> {
 // ---------------------------------------------------------------------------------------------
 // FILTER / SORT / SORTBY / UNIQUE
 
+/// Whether an array goes on with numbers that go on by one.
+fn by_one(a: &Array) -> bool {
+    a.further.as_ref().is_some_and(|f| f.by_one)
+}
+
+/// An array and lists with one value for each of its rows, holding as many rows one as the other and going on together.
+fn in_step(a: Array, lists: Vec<Array>) -> R<(Array, Vec<Array>)> {
+    let down = |x: &Array| goes_on(x, true);
+    let going = lists.iter().chain([&a]).filter(|x| down(x)).count();
+    if going == 0 {
+        return Ok((a, lists));
+    }
+    if going <= lists.len() {
+        return Ok((ended(a)?, lists.into_iter().map(ended).collect::<R<_>>()?));
+    }
+    let held = lists.iter().map(|x| x.rows).fold(a.rows, usize::max);
+    let hold = |x: Array| if x.rows < held { x.holding(held) } else { x };
+    Ok((hold(a), lists.into_iter().map(hold).collect()))
+}
+
+/// Whether a list has one value for each row of an array, or else for each column; `#VALUE!` where for neither.
+fn of_rows(list: &Array, a: &Array) -> R<bool> {
+    let by_rows = list.all_cols() == 1 && list.all_rows() == a.all_rows();
+    if by_rows || list.all_rows() == 1 && list.all_cols() == a.all_cols() { Ok(by_rows) } else { Err(CellError::Value) }
+}
+
 fn filter(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    let a = arr_arg(args, 0)?;
-    let inc = arr_arg(args, 1)?;
-    let keep_rows = inc.cols == 1 && inc.rows == a.rows;
-    let keep_cols = !keep_rows && inc.rows == 1 && inc.cols == a.cols;
-    if !keep_rows && !keep_cols {
-        return Err(CellError::Value);
+    let (mut a, mut wanted) = (arr_arg(args, 0)?, arr_arg(args, 1)?);
+    // The columns are the rows of the array turned.
+    let by_rows = of_rows(&wanted, &a)?;
+    if !by_rows {
+        (a, wanted) = (a.transpose(), wanted.transpose());
     }
-    let flags: Vec<bool> = inc.data.iter().map(truthy).collect::<R<_>>()?;
-    let grid = rows_of(&a);
-    let out: Vec<Vec<Value>> = if keep_rows {
-        grid.into_iter().zip(flags.iter()).filter(|(_, f)| **f).map(|(r, _)| r).collect()
-    } else {
-        grid.into_iter().map(|r| r.into_iter().zip(flags.iter()).filter(|(_, f)| **f).map(|(v, _)| v).collect::<Vec<_>>()).collect()
-    };
-    if out.is_empty() || out.iter().all(Vec::is_empty) {
-        if has(args, 2) {
-            return Ok(arg(args, 2)?.value.clone());
-        }
-        return Err(CellError::Calc);
+    if by_one(&a) && goes_on(&a, false) {
+        a = ended(a)?;
     }
-    from_rows(out, &Value::Empty)
+    if by_one(&wanted) {
+        wanted = ended(wanted)?;
+    }
+    let (mut a, wanted) = in_step(a, vec![wanted])?;
+    let wanted = wanted.first().ok_or(CellError::Value)?;
+    let mut flags: Vec<bool> = wanted.data.iter().map(truthy).collect::<R<_>>()?;
+    // Of the rows that are alike all are kept, or none.
+    let all = wanted.known_further().and_then(|f| f.line.first()).map_or(Ok(false), truthy)?;
+    if all && by_one(&a) {
+        a = ended(a)?;
+        flags.resize(a.rows, true);
+    }
+    let mut rest = take_rest(&mut a).filter(|_| all);
+    // What each row goes on with to the right stays with it.
+    let onwards = a.further.take().filter(|f| f.is_known() && !f.down);
+    let mut next = Vec::new();
+    let mut out: Vec<Vec<Value>> = Vec::new();
+    for (i, row) in rows_of(&a).into_iter().enumerate().filter(|(i, _)| flags.get(*i).copied().unwrap_or(false)) {
+        next.extend(onwards.as_ref().and_then(|f| f.line.get(i).cloned()));
+        out.push(row);
+    }
+    if let (true, Some((line, count))) = (out.is_empty(), &mut rest) {
+        out.push(line.clone());
+        *count -= 1;
+    }
+    if out.is_empty() {
+        return if has(args, 2) { Ok(arg(args, 2)?.value.clone()) } else { Err(CellError::Calc) };
+    }
+    let mut kept = with_rest(from_rows(out, &Value::Empty)?, rest);
+    if let Some(f) = onwards {
+        kept = as_array(&kept).into_owned().and_on(false, f.count, next).into();
+    }
+    Ok(if by_rows { kept } else { as_array(&kept).transpose().into() })
 }
 
 /// Compares two key vectors with per-key orders (1 ascending, -1 descending).
@@ -160,27 +234,63 @@ fn int_list(v: &Value) -> R<Vec<i64>> {
         .collect()
 }
 
-fn sort(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
+/// Lines sorted by their keys, with what the array goes on with where that comes last. The keys are of a line with
+/// one value of those that it goes on with to the right.
+fn sorted_lines(
+    mut a: Array,
+    orders: &[i64],
+    keys: impl Fn(usize, &[Value]) -> Vec<Value>,
+    last: impl Fn(&[Value]) -> Option<Vec<Value>>,
+) -> Option<Array> {
+    let rest = take_rest(&mut a);
+    let onwards = a.further.take().filter(|f| f.is_known() && !f.down);
+    let line = |(i, mut r): (usize, Vec<Value>)| {
+        r.extend(onwards.as_ref().and_then(|f| f.line.get(i).cloned()));
+        (keys(i, &r), r)
+    };
+    let mut lines: Vec<(Vec<Value>, Vec<Value>)> = rows_of(&a).into_iter().enumerate().map(line).collect();
+    lines.sort_by(|x, y| cmp_keys(&x.0, &y.0, orders));
+    if let Some((line, _)) = &rest {
+        let key = last(line)?;
+        if lines.last().is_some_and(|l| cmp_keys(&l.0, &key, orders) == Ordering::Greater) {
+            return None;
+        }
+    }
+    let next = if onwards.is_some() { lines.iter_mut().filter_map(|(_, r)| r.pop()).collect() } else { Vec::new() };
+    let sorted = Array::new(a.rows, a.cols, lines.into_iter().flat_map(|(_, r)| r).collect())?;
+    if let Some(f) = onwards {
+        return Some(sorted.and_on(false, f.count, next));
+    }
+    let sorted = with_rest(Value::from(sorted), rest);
+    Some(as_array(&sorted).into_owned())
+}
+
+fn sort(args: &[Arg], ctx: &mut dyn Ctx) -> R<Value> {
     let a = arr_arg(args, 0)?;
     let by_col = opt_bool(args, 3, false)?;
     let a = if by_col { a.transpose() } else { a };
+    let a = if by_one(&a) { ended(a)? } else { a };
     let idx = if has(args, 1) { int_list(&arg(args, 1)?.value)? } else { vec![1] };
     let ord = if has(args, 2) { int_list(&arg(args, 2)?.value)? } else { vec![1] };
-    if idx.is_empty() || idx.iter().any(|&i| i < 1 || i as usize > a.cols) || ord.iter().any(|&o| o != 1 && o != -1) {
+    if idx.is_empty() || idx.iter().any(|&i| i < 1 || i as usize > a.all_cols()) || ord.iter().any(|&o| o != 1 && o != -1) {
         return Err(CellError::Value);
     }
     if ord.len() > 1 && ord.len() != idx.len() {
         return Err(CellError::Value);
     }
     let orders: Vec<i64> = (0..idx.len()).map(|i| *ord.get(i).or(ord.first()).unwrap_or(&1)).collect();
-    let mut lines: Vec<(Vec<Value>, Vec<Value>)> =
-        rows_of(&a).into_iter().map(|r| (idx.iter().map(|&i| r.get(i as usize - 1).cloned().unwrap_or(Value::Empty)).collect(), r)).collect();
-    lines.sort_by(|x, y| cmp_keys(&x.0, &y.0, &orders));
-    let out = Array::new(a.rows, a.cols, lines.into_iter().flat_map(|(_, r)| r).collect()).ok_or(CellError::Calc)?;
+    let keys = |r: &[Value]| -> Vec<Value> { idx.iter().map(|&i| r.get(i as usize - 1).or(r.last()).cloned().unwrap_or(Value::Empty)).collect() };
+    let sorted = |a: Array| sorted_lines(a, &orders, |_, r| keys(r), |line| Some(keys(line)));
+    let out = match sorted(a.clone()) {
+        Some(out) => out,
+        // The rows that are alike come between others. The cells show those that hold something.
+        None if ctx.shown() => sorted(Array { further: None, ..a }).ok_or(CellError::Calc)?,
+        None => sorted(ended(a)?).ok_or(CellError::Calc)?,
+    };
     Ok(Value::from(if by_col { out.transpose() } else { out }))
 }
 
-fn sortby(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
+fn sortby(args: &[Arg], ctx: &mut dyn Ctx) -> R<Value> {
     let a = arr_arg(args, 0)?;
     let mut keys: Vec<Array> = Vec::new();
     let mut orders: Vec<i64> = Vec::new();
@@ -194,26 +304,24 @@ fn sortby(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
         orders.push(o);
         i += 2;
     }
-    let first = keys.first().ok_or(CellError::Value)?;
-    let by_rows = first.cols == 1 && first.rows == a.rows;
-    let by_cols = !by_rows && first.rows == 1 && first.cols == a.cols;
-    if !by_rows && !by_cols {
+    let by_rows = of_rows(keys.first().ok_or(CellError::Value)?, &a)?;
+    if keys.iter().any(|k| of_rows(k, &a) != Ok(by_rows)) {
         return Err(CellError::Value);
     }
-    for k in &keys {
-        let ok = if by_rows { k.cols == 1 && k.rows == a.rows } else { k.rows == 1 && k.cols == a.cols };
-        if !ok {
-            return Err(CellError::Value);
-        }
-    }
-    let base = if by_rows { a } else { a.transpose() };
-    let mut lines: Vec<(Vec<Value>, Vec<Value>)> = rows_of(&base)
-        .into_iter()
-        .enumerate()
-        .map(|(r, row)| (keys.iter().map(|k| k.data.get(r).cloned().unwrap_or(Value::Empty)).collect(), row))
-        .collect();
-    lines.sort_by(|x, y| cmp_keys(&x.0, &y.0, &orders));
-    let out = Array::new(base.rows, base.cols, lines.into_iter().flat_map(|(_, r)| r).collect()).ok_or(CellError::Calc)?;
+    let whole = |x: Array| if by_one(&x) { ended(x) } else { Ok(x) };
+    let turned = |x: Array| if by_rows { x } else { x.transpose() };
+    let keys = keys.into_iter().map(|k| whole(turned(k))).collect::<R<Vec<_>>>()?;
+    let (base, keys) = in_step(whole(turned(a))?, keys)?;
+    let sorted = |base: Array, keys: &[Array]| {
+        let key = |i: usize, _: &[Value]| keys.iter().map(|k| k.data.get(i).cloned().unwrap_or(Value::Empty)).collect();
+        let last = |_: &[Value]| keys.iter().map(|k| k.further.as_ref()?.line.first().cloned()).collect();
+        sorted_lines(base, &orders, key, last)
+    };
+    let out = match sorted(base.clone(), &keys) {
+        Some(out) => out,
+        None if ctx.shown() => sorted(Array { further: None, ..base }, &keys).ok_or(CellError::Calc)?,
+        None => sorted(ended(base)?, &keys.into_iter().map(ended).collect::<R<Vec<_>>>()?).ok_or(CellError::Calc)?,
+    };
     Ok(Value::from(if by_rows { out } else { out.transpose() }))
 }
 
@@ -221,11 +329,24 @@ fn unique(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let a = arr_arg(args, 0)?;
     let by_col = opt_bool(args, 1, false)?;
     let once = opt_bool(args, 2, false)?;
-    let base = if by_col { a.transpose() } else { a };
-    let lines = rows_of(&base);
+    let mut base = if by_col { a.transpose() } else { a };
+    if base.further.as_ref().is_some_and(|f| f.by_one) {
+        base = ended(base)?;
+    }
+    let rest = take_rest(&mut base);
+    let mut lines = rows_of(&base);
+    // What each line goes on with is the end of it.
+    let onwards = base.further.take().filter(|f| f.is_known());
+    if let Some(f) = &onwards {
+        lines.iter_mut().zip(&f.line).for_each(|(l, v)| l.push(v.clone()));
+    }
     let mut counts: HashMap<RowKey, usize> = HashMap::new();
     for l in &lines {
         *counts.entry(row_key(l)).or_insert(0) += 1;
+    }
+    if let Some((line, count)) = rest {
+        *counts.entry(row_key(&line)).or_insert(0) += count;
+        lines.push(line);
     }
     let mut seen = std::collections::HashSet::new();
     let mut out = Vec::new();
@@ -242,11 +363,13 @@ fn unique(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     if out.is_empty() {
         return Err(CellError::Calc);
     }
-    let v = from_rows(out, &Value::Empty)?;
-    if by_col && let Value::Array(arr) = &v {
-        return Ok(Value::from(arr.transpose()));
-    }
-    Ok(v)
+    let further = onwards.map(|f| {
+        let line = out.iter_mut().filter_map(Vec::pop).collect();
+        Box::new(Further { line, ..*f })
+    });
+    let found = from_rows(out, &Value::Empty)?;
+    let found = Array { further, ..as_array(&found).into_owned() };
+    Ok(Value::from(if by_col { found.transpose() } else { found }))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -306,81 +429,102 @@ fn randarray(args: &[Arg], ctx: &mut dyn Ctx) -> R<Value> {
 // VSTACK / HSTACK / TOROW / TOCOL / WRAPROWS / WRAPCOLS
 
 fn vstack(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
+    let arrays = (0..args.len()).map(|i| arr_arg(args, i)).collect::<R<Vec<_>>>()?;
+    if arrays.iter().any(|a| a.known_further().is_some()) {
+        fits_a_sheet(arrays.iter().map(Array::all_rows).sum())?;
+    }
+    stacked(arrays)
+}
+
+/// Arrays one below the other. Those past the widest of a row are `#N/A`.
+fn stacked(arrays: Vec<Array>) -> R<Value> {
+    // To the right they go on together; downwards the next one comes after the end.
+    let along = Together::across(arrays.iter());
     let mut rows = Vec::new();
+    let mut line = Vec::new();
     let mut total = 0usize;
-    for i in 0..args.len() {
-        let a = arr_arg(args, i)?;
-        total = total.saturating_add(a.data.len());
+    for a in arrays {
+        let a = if goes_on(&a, true) { ended(a)? } else { a };
+        total = total.saturating_add(a.rows.saturating_mul(along.cols.max(1)));
         if total > MAX_CELLS {
             return Err(CellError::Num);
         }
-        rows.extend(rows_of(&a));
+        let at = |r: usize, c: usize| a.value_at(r, c).unwrap_or(Value::Error(CellError::NA));
+        rows.extend((0..a.rows).map(|r| (0..along.cols).map(|c| at(r, c)).collect::<Vec<_>>()));
+        line.extend((0..a.rows).map(|r| at(r, along.cols)));
     }
-    from_rows(rows, &Value::Error(CellError::NA))
+    let v = from_rows(rows, &Value::Error(CellError::NA))?;
+    Ok(match along.on {
+        Some((_, 0)) => Value::from(Array { further: Some(Further::unknown(false)), ..as_array(&v).into_owned() }),
+        Some((_, count)) => {
+            Value::from(Array { further: Some(Box::new(Further { down: false, count, line, by_one: false })), ..as_array(&v).into_owned() })
+        }
+        None => v,
+    })
 }
 
 fn hstack(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    let mut arrays = Vec::new();
-    let mut h = 0usize;
-    let mut total = 0usize;
-    for i in 0..args.len() {
-        let a = arr_arg(args, i)?;
-        h = h.max(a.rows);
-        total = total.saturating_add(a.data.len());
-        if total > MAX_CELLS {
-            return Err(CellError::Num);
-        }
-        arrays.push(a);
-    }
-    let mut rows = vec![Vec::new(); h];
-    for a in &arrays {
-        for (r, row) in rows.iter_mut().enumerate() {
-            for c in 0..a.cols {
-                row.push(a.get(r, c).cloned().unwrap_or(Value::Error(CellError::NA)));
-            }
-        }
-    }
-    from_rows(rows, &Value::Error(CellError::NA))
+    let arrays = (0..args.len()).map(|i| Ok(arr_arg(args, i)?.transpose())).collect::<R<Vec<_>>>()?;
+    Ok(as_array(&stacked(arrays)?).transpose().into())
 }
 
-/// Flattened values for TOROW/TOCOL with the ignore filter applied.
-fn flat_filtered(args: &[Arg]) -> R<Vec<Value>> {
-    let a = arr_arg(args, 0)?;
+/// Flattened values for TOROW/TOCOL with the ignore filter applied, as a column.
+fn flat_filtered(args: &[Arg]) -> R<Array> {
+    let mut a = arr_arg(args, 0)?;
     let ignore = if has(args, 1) { num(args, 1)?.trunc() as i64 } else { 0 };
     if !(0..=3).contains(&ignore) {
         return Err(CellError::Value);
     }
     let by_col = opt_bool(args, 2, false)?;
+    let kept = |v: &Value| match v {
+        Value::Empty => ignore & 1 == 0,
+        Value::Error(_) => ignore & 2 == 0,
+        _ => true,
+    };
+    let mut rest = None;
+    if let Some(f) = a.known_further() {
+        if !f.by_one && !f.line.iter().any(kept) {
+            a.further = None;
+        } else if !f.by_one && f.line.len() == 1 {
+            rest = Some((f.line.clone(), f.count));
+            a.further = None;
+        } else {
+            a = ended(a)?;
+        }
+    }
     let a = if by_col { a.transpose() } else { a };
-    Ok(a.data
-        .into_iter()
-        .filter(|v| match v {
-            Value::Empty => ignore & 1 == 0,
-            Value::Error(_) => ignore & 2 == 0,
-            _ => true,
-        })
-        .collect())
+    let mut data: Vec<Value> = a.data.into_iter().filter(kept).collect();
+    if let (true, Some((line, count))) = (data.is_empty(), &mut rest) {
+        data.append(&mut line.clone());
+        *count -= 1;
+    }
+    if data.is_empty() {
+        return Err(CellError::Calc);
+    }
+    let flat = with_rest(array_val(data.len(), 1, data)?, rest);
+    Ok(as_array(&flat).into_owned())
+}
+
+/// Whether an argument goes on past the rows and columns it holds.
+fn any_goes_on(args: &[Arg]) -> bool {
+    args.iter().any(|a| matches!(&a.value, Value::Array(a) if a.known_further().is_some()))
 }
 
 fn torow(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    let v = flat_filtered(args)?;
-    if v.is_empty() {
-        return Err(CellError::Calc);
-    }
-    array_val(1, v.len(), v)
+    Ok(flat_filtered(args)?.transpose().into())
 }
 
 fn tocol(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let v = flat_filtered(args)?;
-    if v.is_empty() {
-        return Err(CellError::Calc);
+    if any_goes_on(args) {
+        fits_a_sheet(v.all_rows())?;
     }
-    array_val(v.len(), 1, v)
+    Ok(v.into())
 }
 
-fn wrap(args: &[Arg], rows: bool) -> R<Value> {
+fn wrap(args: &[Arg], rows: bool, shown: bool) -> R<Value> {
     let a = arr_arg(args, 0)?;
-    if a.rows != 1 && a.cols != 1 {
+    if a.all_rows() != 1 && a.all_cols() != 1 {
         return Err(CellError::Value);
     }
     let n = num(args, 1)?.trunc();
@@ -388,6 +532,10 @@ fn wrap(args: &[Arg], rows: bool) -> R<Value> {
         return Err(CellError::Num);
     }
     let pad = pad_arg(args, 2);
+    if rows && any_goes_on(args) {
+        fits_a_sheet(a.all_cols().div_ceil(n as usize))?;
+    }
+    let a = if shown { a } else { ended(a)? };
     let len = a.data.len();
     let n = (n as usize).min(len.max(1));
     let lines = len.div_ceil(n);
@@ -404,12 +552,12 @@ fn wrap(args: &[Arg], rows: bool) -> R<Value> {
     Ok(v)
 }
 
-fn wraprows(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    wrap(args, true)
+fn wraprows(args: &[Arg], ctx: &mut dyn Ctx) -> R<Value> {
+    wrap(args, true, ctx.shown())
 }
 
-fn wrapcols(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
-    wrap(args, false)
+fn wrapcols(args: &[Arg], ctx: &mut dyn Ctx) -> R<Value> {
+    wrap(args, false, ctx.shown())
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -435,10 +583,24 @@ fn span(len: usize, n: Option<i64>, take: bool) -> R<(usize, usize)> {
 
 fn take_drop(args: &[Arg], take: bool) -> R<Value> {
     let a = arr_arg(args, 0)?;
-    let (r0, r1) = span(a.rows, opt_count(args, 1)?, take)?;
-    let (c0, c1) = span(a.cols, opt_count(args, 2)?, take)?;
-    let rows: Vec<Vec<Value>> = (r0..r1).map(|r| (c0..c1).map(|c| a.get(r, c).cloned().unwrap_or(Value::Empty)).collect()).collect();
-    from_rows(rows, &Value::Empty)
+    let rows = span(a.all_rows(), opt_count(args, 1)?, take)?;
+    let cols = span(a.all_cols(), opt_count(args, 2)?, take)?;
+    part_of(&a, rows, cols)
+}
+
+/// The rows and columns of an array from the first numbers up to the second.
+fn part_of(a: &Array, (r0, r1): (usize, usize), (c0, c1): (usize, usize)) -> R<Value> {
+    let on = a.known_further();
+    // Of those that are alike one is enough.
+    let held = |from: usize, to: usize, own: usize, goes: bool| if goes { to.min(own.max(from + 1)) } else { to };
+    let (r2, c2) = (held(r0, r1, a.rows, on.is_some_and(|f| f.down)), held(c0, c1, a.cols, on.is_some_and(|f| !f.down)));
+    let rows = (r0..r2).map(|r| (c0..c2).map(|c| a.value_at(r, c).unwrap_or(Value::Empty)).collect()).collect();
+    let part = from_rows(rows, &Value::Empty)?;
+    let further = on.filter(|_| r2 < r1 || c2 < c1).map(|f| {
+        let (from, to, count) = if f.down { (c0, c2, r1 - r2) } else { (r0, r2, c1 - c2) };
+        Box::new(Further { down: f.down, count, line: f.line.iter().take(to).skip(from).cloned().collect(), by_one: f.by_one })
+    });
+    Ok(Value::from(Array { further, ..as_array(&part).into_owned() }))
 }
 
 fn take_fn(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
@@ -452,11 +614,11 @@ fn drop_fn(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
 fn choose_lines(args: &[Arg], rows: bool) -> R<Value> {
     let a = arr_arg(args, 0)?;
     let base = if rows { a } else { a.transpose() };
-    let grid = rows_of(&base);
-    let mut out = Vec::new();
+    let onwards = base.known_further().filter(|f| !f.down);
+    let (mut out, mut line) = (Vec::new(), Vec::new());
     for i in 1..args.len() {
         for k in int_list(&arg(args, i)?.value)? {
-            let len = grid.len() as i64;
+            let len = base.all_rows() as i64;
             let idx = if k > 0 && k <= len {
                 k - 1
             } else if k < 0 && -k <= len {
@@ -464,17 +626,17 @@ fn choose_lines(args: &[Arg], rows: bool) -> R<Value> {
             } else {
                 return Err(CellError::Value);
             };
-            out.push(grid.get(idx as usize).cloned().ok_or(CellError::Value)?);
+            out.push((0..base.cols).map(|c| base.value_at(idx as usize, c).unwrap_or(Value::Empty)).collect());
+            line.extend(onwards.and_then(|f| f.line.get(idx as usize)).cloned());
             if out.len().saturating_mul(base.cols) > MAX_CELLS {
                 return Err(CellError::Num);
             }
         }
     }
-    let v = from_rows(out, &Value::Empty)?;
-    if !rows && let Value::Array(arr) = &v {
-        return Ok(Value::from(arr.transpose()));
-    }
-    Ok(v)
+    let chosen = from_rows(out, &Value::Empty)?;
+    let further = onwards.map(|f| Box::new(Further { line, ..f.clone() }));
+    let chosen = Array { further, ..as_array(&chosen).into_owned() };
+    Ok(Value::from(if rows { chosen } else { chosen.transpose() }))
 }
 
 fn chooserows(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
@@ -487,9 +649,10 @@ fn choosecols(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
 
 fn expand(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let a = arr_arg(args, 0)?;
-    let r = opt_count(args, 1)?.unwrap_or(a.rows as i64);
-    let c = opt_count(args, 2)?.unwrap_or(a.cols as i64);
-    if r < a.rows as i64 || c < a.cols as i64 {
+    let (rows, cols) = (a.all_rows(), a.all_cols());
+    let r = opt_count(args, 1)?.unwrap_or(rows as i64);
+    let c = opt_count(args, 2)?.unwrap_or(cols as i64);
+    if r < rows as i64 || c < cols as i64 {
         return Err(CellError::Value);
     }
     if r > 1_048_576 || c > 16_384 || (r as usize).saturating_mul(c as usize) > MAX_CELLS {
@@ -497,13 +660,15 @@ fn expand(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     }
     let pad = pad_arg(args, 3);
     let (r, c) = (r as usize, c as usize);
-    let mut data = Vec::with_capacity(r * c);
-    for i in 0..r {
-        for j in 0..c {
-            data.push(a.get(i, j).cloned().unwrap_or_else(|| pad.clone()));
-        }
-    }
-    array_val(r, c, data)
+    // Where it is no longer than it was, the rows that are alike stay so.
+    let rest = a.known_further().filter(|f| f.down && !f.by_one && r == rows).map(|f| {
+        let mut line = f.line.clone();
+        line.resize(c, pad.clone());
+        (line, f.count)
+    });
+    let held = if rest.is_some() { a.rows } else { r };
+    let data = (0..held * c).map(|i| a.value_at(i / c, i % c).unwrap_or_else(|| pad.clone())).collect();
+    Ok(with_rest(array_val(held, c, data)?, rest))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -562,7 +727,7 @@ fn parse_agg(v: &Value) -> R<Agg> {
                 _ => return Err(CellError::Value),
             })
         }
-        Value::Array(a) => parse_agg(a.data.first().unwrap_or(&Value::Empty)),
+        Value::Array(a) if a.data.len() == 1 => parse_agg(a.data.first().unwrap_or(&Value::Empty)),
         _ => Err(CellError::Value),
     }
 }
@@ -640,8 +805,9 @@ struct Prepared {
 
 /// field_headers: 0 none, 1 present but hidden, 2 generate, 3 present and shown; missing =
 /// automatic: headers when a column of values begins with a text that no text follows, shown when the
-/// rows or the columns are grouped by several fields.
-fn prepare(fields: &[&Array], values: &Array, fh: Option<i64>, filter: Option<&Array>) -> R<Prepared> {
+/// rows or the columns are grouped by several fields, or the results of several functions stand beside
+/// one another.
+fn prepare(fields: &[&Array], values: &Array, results: &Results, fh: Option<i64>, filter: Option<&Array>) -> R<Prepared> {
     let n = values.rows;
     for f in fields {
         if f.rows != n {
@@ -654,7 +820,7 @@ fn prepare(fields: &[&Array], values: &Array, fh: Option<i64>, filter: Option<&A
         Some(m @ 0..=3) => m,
         Some(_) => return Err(CellError::Value),
         None => {
-            let several = fields.iter().any(|f| f.cols > 1);
+            let several = fields.iter().any(|f| f.cols > 1) || results.over.len() > 1;
             match named {
                 true if several => 3,
                 true => 1,
@@ -692,6 +858,11 @@ fn prepare(fields: &[&Array], values: &Array, fh: Option<i64>, filter: Option<&A
     Ok(Prepared { field_headers, value_headers, show_headers: show, rows })
 }
 
+/// What stands in a cell of the answer that has nothing in it: a text of no letters.
+fn nothing() -> Value {
+    Value::from("")
+}
+
 /// A line of the answer: the data rows it is of, and how many fields it names. One that names not all of
 /// them is a total.
 #[derive(Clone)]
@@ -706,7 +877,7 @@ impl Line {
             return Value::from("Total");
         }
         let of = self.rows.first().filter(|_| field < self.named);
-        of.and_then(|r| fields.get(*r, field)).cloned().unwrap_or(Value::Empty)
+        of.and_then(|r| fields.get(*r, field)).cloned().unwrap_or_else(nothing)
     }
 }
 
@@ -749,16 +920,26 @@ impl<'a> Grouping<'a> {
     /// Those of some data rows that are in the group a line is a part of: of all of them, the ones that
     /// have the line's fields but its last.
     fn in_the_group_of(&self, line: &Line, among: &[usize]) -> Vec<usize> {
-        let key = |r: usize| {
-            row_key(&(0..line.named.saturating_sub(1)).map(|c| self.fields.get(r, c).cloned().unwrap_or(Value::Empty)).collect::<Vec<_>>())
-        };
-        let Some(own) = line.rows.first().map(|r| key(*r)) else { return Vec::new() };
-        among.iter().copied().filter(|r| key(*r) == own).collect()
+        let Some(own) = line.rows.first().map(|r| self.group_key(line, *r)) else { return Vec::new() };
+        among.iter().copied().filter(|r| self.group_key(line, *r) == own).collect()
     }
 
-    /// The lines in their order. `value` works out a column of values for some data rows.
-    fn lines(&self, rows: Vec<usize>, values: usize, value: &mut dyn FnMut(&[usize], usize) -> Value) -> R<Vec<Line>> {
-        let width = self.fields.cols;
+    /// What a data row has in the fields of the group that a line is a part of.
+    fn group_key(&self, line: &Line, row: usize) -> RowKey {
+        row_key(&(0..line.named.saturating_sub(1)).map(|c| self.fields.get(row, c).cloned().unwrap_or(Value::Empty)).collect::<Vec<_>>())
+    }
+
+    /// The number, in `groups`, of the group that a line is a part of.
+    fn group_of(&self, line: &Line, groups: &mut HashMap<(usize, RowKey), usize>) -> usize {
+        let key = line.rows.first().map(|r| self.group_key(line, *r)).unwrap_or_default();
+        let next = groups.len();
+        *groups.entry((line.named.saturating_sub(1), key)).or_insert(next)
+    }
+
+    /// The lines in their order, each of `cells` cells. `value` works out one of the results `of` a group for some
+    /// data rows.
+    fn lines(&self, rows: Vec<usize>, of: &[(usize, usize)], cells: usize, value: &mut dyn FnMut(&[usize], (usize, usize)) -> Value) -> R<Vec<Line>> {
+        let (width, values) = (self.fields.cols, of.len());
         let column = |n: i64| n.unsigned_abs() as usize;
         let by_value = self.sort.iter().copied().find(|n| column(*n) > width);
         let wrong = |(i, n): (usize, &i64)| *n == 0 || column(*n) > width + values || self.sort.iter().skip(i + 1).any(|m| column(*m) == column(*n));
@@ -779,7 +960,7 @@ impl<'a> Grouping<'a> {
                 Step::Group(line) if line.named < width => line,
                 Step::Total(line) | Step::Group(line) => {
                     out.push(line);
-                    if out.len().saturating_mul(width + values) > MAX_CELLS {
+                    if out.len().saturating_mul(cells) > MAX_CELLS {
                         return Err(CellError::Num);
                     }
                     continue;
@@ -793,7 +974,7 @@ impl<'a> Grouping<'a> {
             let mut groups: Vec<(Value, Vec<usize>)> = self
                 .split(&line.rows, fields)
                 .into_iter()
-                .map(|rows| (by_value.map_or(Value::Empty, |n| value(&rows, column(n) - 1 - width)), rows))
+                .map(|rows| (by_value.and_then(|n| of.get(column(n) - 1 - width)).map_or(Value::Empty, |of| value(&rows, *of)), rows))
                 .collect();
             let key = |rows: &[usize]| -> Vec<Value> {
                 orders.iter().map(|(c, _)| rows.first().and_then(|r| self.fields.get(*r, *c)).cloned().unwrap_or(Value::Empty)).collect()
@@ -822,31 +1003,98 @@ fn opt_arr(args: &[Arg], i: usize) -> R<Option<Array>> {
 
 fn groupby(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let f = parse_agg(&arg(args, 2)?.value)?;
-    groupby_by(args, &mut |vs, _| aggregate(f, vs))
+    groupby_by(args, None, &mut |_, vs, _| aggregate(f, vs))
 }
 
-/// What aggregates one value column of one group. The second argument gives the column of values that
-/// they are a part of, for a function that takes two.
-pub type Aggregate<'a> = dyn FnMut(&[&Value], &mut dyn FnMut() -> Value) -> Value + 'a;
+/// What aggregates one value column of one group by the function of that number. The last argument
+/// gives the column of values that they are a part of, for a function that takes two.
+pub type Aggregate<'a> = dyn FnMut(usize, &[&Value], &mut dyn FnMut() -> Value) -> Value + 'a;
+
+/// Functions given together, each with what names it in the answer: their results stand beside one
+/// another, or each below the one before it.
+pub struct Several {
+    pub names: Vec<Vec<Value>>,
+    pub down: bool,
+}
 
 /// GROUPBY with its `function` (argument 3, not read) given as `agg`: the evaluator's path for a LAMBDA
-/// or a bare function name (`SUM`).
-pub fn groupby_with(args: &[Arg], agg: &mut Aggregate) -> Value {
-    groupby_by(args, agg).unwrap_or_else(Value::Error)
+/// or a bare function name (`SUM`), or for `several` of them.
+pub fn groupby_with(args: &[Arg], several: Option<&Several>, agg: &mut Aggregate) -> Value {
+    groupby_by(args, several, agg).unwrap_or_else(Value::Error)
 }
 
 /// PIVOTBY with its `function` (argument 4, not read) given as `agg` (see [`groupby_with`]).
-pub fn pivotby_with(args: &[Arg], agg: &mut Aggregate) -> Value {
-    pivotby_by(args, agg).unwrap_or_else(Value::Error)
+pub fn pivotby_with(args: &[Arg], several: Option<&Several>, agg: &mut Aggregate) -> Value {
+    pivotby_by(args, several, agg).unwrap_or_else(Value::Error)
 }
 
-/// `agg` for a column of values and some data rows, which are a part of `whole`; blank for no rows.
-fn worked_out(values: &Array, agg: &mut Aggregate, rows: &[usize], c: usize, whole: &mut dyn FnMut() -> Value) -> Value {
+/// The results for a group, each of one function and one column of values, and where they stand.
+struct Results<'a> {
+    of: Vec<(usize, usize)>,
+    /// How many stand beside one another: all, or one in each line of the group.
+    wide: usize,
+    /// What names the functions over their columns, or before their lines.
+    over: &'a [Vec<Value>],
+    before: &'a [Vec<Value>],
+}
+
+impl<'a> Results<'a> {
+    /// One function is for every column of values, several are for the one there is, or each is for the
+    /// column at its own place.
+    fn new(several: Option<&'a Several>, columns: usize) -> R<Self> {
+        let functions = several.map_or(1, |s| s.names.len());
+        let of: Vec<(usize, usize)> = match (functions, columns) {
+            (1, _) => (0..columns).map(|c| (0, c)).collect(),
+            (_, 1) => (0..functions).map(|f| (f, 0)).collect(),
+            _ if functions == columns => (0..functions).map(|f| (f, f)).collect(),
+            _ => return Err(CellError::Value),
+        };
+        Ok(match several {
+            Some(Several { names, down: true }) => Results { of, wide: 1, over: &[], before: names },
+            Some(Several { names, down: false }) => Results { wide: of.len(), of, over: names, before: &[] },
+            None => Results { wide: of.len(), of, over: &[], before: &[] },
+        })
+    }
+
+    /// The lines of a group: what names each, and its results.
+    fn lines(&self) -> impl Iterator<Item = (&[Value], &[(usize, usize)])> {
+        self.of.chunks(self.wide.max(1)).map(|of| (of.first().and_then(|(f, _)| self.before.get(*f)).map_or(&[][..], Vec::as_slice), of))
+    }
+
+    /// The rows that name the function of each result.
+    fn names(&self) -> Vec<Vec<Value>> {
+        let name = |f: usize, row: usize| self.over.get(f).and_then(|names| names.get(row)).cloned().unwrap_or_else(nothing);
+        (0..self.over.first().map_or(0, Vec::len)).map(|row| self.of.iter().map(|(f, _)| name(*f, row)).collect()).collect()
+    }
+
+    /// The names of the columns of values, over the results of a line.
+    fn headers(&self, of_values: &[Value]) -> Vec<Value> {
+        self.of.iter().take(self.wide).map(|(_, c)| of_values.get(*c).cloned().unwrap_or(Value::Empty)).collect()
+    }
+
+    /// The cells before those of the results.
+    fn lead(&self, fields: &[Value]) -> Vec<Value> {
+        fields.iter().cloned().chain(self.before.iter().take(1).flatten().map(|_| nothing())).collect()
+    }
+
+    /// How many cells name a line of the results, and how many lines there are of each group.
+    fn named_by(&self) -> usize {
+        self.before.first().map_or(0, Vec::len)
+    }
+
+    fn each(&self) -> usize {
+        self.of.len().div_ceil(self.wide.max(1))
+    }
+}
+
+/// `agg` for the function and the column of values of a result, and some data rows, which are a part of
+/// `whole`; nothing for no rows.
+fn worked_out(values: &Array, agg: &mut Aggregate, rows: &[usize], (f, c): (usize, usize), whole: &mut dyn FnMut() -> Value) -> Value {
     if rows.is_empty() {
-        return Value::Empty;
+        return nothing();
     }
     let of: Vec<&Value> = rows.iter().filter_map(|r| values.get(*r, c)).collect();
-    agg(&of, whole)
+    agg(f, &of, whole)
 }
 
 /// The values of a column in some data rows.
@@ -854,7 +1102,7 @@ fn in_rows(values: &Array, rows: &[usize], c: usize) -> Value {
     Array::column(rows.iter().filter_map(|r| values.get(*r, c)).cloned().collect()).into()
 }
 
-fn groupby_by(args: &[Arg], agg: &mut Aggregate) -> R<Value> {
+fn groupby_by(args: &[Arg], several: Option<&Several>, agg: &mut Aggregate) -> R<Value> {
     let rf = arr_arg(args, 0)?;
     let vals = arr_arg(args, 1)?;
     let fh = opt_count(args, 3)?;
@@ -865,31 +1113,36 @@ fn groupby_by(args: &[Arg], agg: &mut Aggregate) -> R<Value> {
         _ => return Err(CellError::Value),
     };
     let grouping = Grouping::new(&rf, args, 4, 5, table)?;
-    let p = prepare(&[&rf], &vals, fh, filter.as_ref())?;
+    let results = Results::new(several, vals.cols)?;
+    let p = prepare(&[&rf], &vals, &results, fh, filter.as_ref())?;
     if p.rows.is_empty() {
         return Err(CellError::Calc);
     }
     let mut all: Vec<Option<Value>> = vec![None; vals.cols];
     let mut of_all = |c: usize| all.get_mut(c).map_or(Value::Empty, |all| all.get_or_insert_with(|| in_rows(&vals, &p.rows, c)).clone());
-    let mut value = |rows: &[usize], c: usize| worked_out(&vals, agg, rows, c, &mut || of_all(c));
-    let lines = grouping.lines(p.rows.clone(), vals.cols, &mut value)?;
-    let mut out = Vec::with_capacity(lines.len() + 1);
+    let mut value = |rows: &[usize], of: (usize, usize)| worked_out(&vals, agg, rows, of, &mut || of_all(of.1));
+    let wide = rf.cols + results.named_by() + results.wide;
+    let lines = grouping.lines(p.rows.clone(), &results.of, wide.saturating_mul(results.each()), &mut value)?;
+    let mut out = Vec::with_capacity(lines.len() + 2);
+    out.extend(results.names().into_iter().map(|names| [vec![nothing(); rf.cols], names].concat()));
     if p.show_headers {
-        out.push([p.field_headers.as_slice(), p.value_headers.as_slice()].concat());
+        out.push([results.lead(&p.field_headers), results.headers(&p.value_headers)].concat());
     }
     for line in lines {
-        let labels = (0..rf.cols).map(|c| line.label(&rf, c));
-        out.push(labels.chain((0..vals.cols).map(|c| value(&line.rows, c))).collect());
+        for (name, of) in results.lines() {
+            let labels = (0..rf.cols).map(|c| line.label(&rf, c)).chain(name.iter().cloned());
+            out.push(labels.chain(of.iter().map(|of| value(&line.rows, *of))).collect());
+        }
     }
-    from_rows(out, &Value::Empty)
+    from_rows(out, &nothing())
 }
 
 fn pivotby(args: &[Arg], _c: &mut dyn Ctx) -> R<Value> {
     let f = parse_agg(&arg(args, 3)?.value)?;
-    pivotby_by(args, &mut |vs, _| aggregate(f, vs))
+    pivotby_by(args, None, &mut |_, vs, _| aggregate(f, vs))
 }
 
-fn pivotby_by(args: &[Arg], agg: &mut Aggregate) -> R<Value> {
+fn pivotby_by(args: &[Arg], several: Option<&Several>, agg: &mut Aggregate) -> R<Value> {
     let rf = arr_arg(args, 0)?;
     let cf = arr_arg(args, 1)?;
     let vals = arr_arg(args, 2)?;
@@ -900,21 +1153,25 @@ fn pivotby_by(args: &[Arg], agg: &mut Aggregate) -> R<Value> {
         return Err(CellError::Value);
     }
     let (by_row, by_column) = (Grouping::new(&rf, args, 5, 6, false)?, Grouping::new(&cf, args, 7, 8, false)?);
-    let p = prepare(&[&rf, &cf], &vals, fh, filter.as_ref())?;
+    let results = Results::new(several, vals.cols)?;
+    let p = prepare(&[&rf, &cf], &vals, &results, fh, filter.as_ref())?;
     if p.rows.is_empty() {
         return Err(CellError::Calc);
     }
     let mut all: Vec<Option<Value>> = vec![None; vals.cols];
     let mut of_all = |c: usize| all.get_mut(c).map_or(Value::Empty, |all| all.get_or_insert_with(|| in_rows(&vals, &p.rows, c)).clone());
-    let mut value = |rows: &[usize], c: usize| worked_out(&vals, agg, rows, c, &mut || of_all(c));
-    let rows = by_row.lines(p.rows.clone(), vals.cols, &mut value)?;
-    let cols = by_column.lines(p.rows.clone(), vals.cols, &mut value)?;
-    let wide = cols.len().saturating_mul(vals.cols).saturating_add(rf.cols);
-    if rows.len().saturating_add(cf.cols + 2).saturating_mul(wide) > MAX_CELLS {
+    let mut value = |rows: &[usize], of: (usize, usize)| worked_out(&vals, agg, rows, of, &mut || of_all(of.1));
+    let (named_by, names) = (rf.cols + results.named_by(), results.names());
+    let rows = by_row.lines(p.rows.clone(), &results.of, (named_by + results.wide).saturating_mul(results.each()), &mut value)?;
+    let cols = by_column.lines(p.rows.clone(), &results.of, results.wide, &mut value)?;
+    let wide = cols.len().saturating_mul(results.wide).saturating_add(named_by);
+    let high = rows.len().saturating_mul(results.each()).saturating_add(cf.cols + names.len() + 2);
+    if high.saturating_mul(wide) > MAX_CELLS {
         return Err(CellError::Num);
     }
-    let lead = || vec![Value::Empty; rf.cols];
-    let mut out: Vec<Vec<Value>> = Vec::with_capacity(rows.len() + cf.cols + 2);
+    let lead = || results.lead(&vec![nothing(); rf.cols]);
+    let for_each_column = |cells: &[Value]| cols.iter().flat_map(|_| cells).cloned().collect::<Vec<_>>();
+    let mut out: Vec<Vec<Value>> = Vec::with_capacity(rows.len() + cf.cols + 3);
     let (row_headers, column_headers) = p.field_headers.split_at(rf.cols.min(p.field_headers.len()));
     if p.show_headers {
         // The names of the fields of the columns stand over the first of them.
@@ -922,18 +1179,27 @@ fn pivotby_by(args: &[Arg], agg: &mut Aggregate) -> R<Value> {
         out.push([lead(), vec![Value::from(names.join(","))]].concat());
     }
     for field in 0..cf.cols {
-        let labels = cols.iter().flat_map(|line| std::iter::repeat_n(line.label(&cf, field), vals.cols));
+        let labels = cols.iter().flat_map(|line| std::iter::repeat_n(line.label(&cf, field), results.wide));
         out.push(lead().into_iter().chain(labels).collect());
     }
+    out.extend(names.iter().map(|names| lead().into_iter().chain(for_each_column(names)).collect()));
     if p.show_headers {
-        out.push(row_headers.iter().chain(cols.iter().flat_map(|_| &p.value_headers)).cloned().collect());
+        out.push(results.lead(row_headers).into_iter().chain(for_each_column(&results.headers(&p.value_headers))).collect());
     }
     // The columns each data row counts in.
     let mut counts_in: HashMap<usize, Vec<usize>> = HashMap::new();
     for (c, line) in cols.iter().enumerate() {
         line.rows.iter().for_each(|r| counts_in.entry(*r).or_default().push(c));
     }
+    // What the values of a cell are a part of, for each group of its line and of its column, is put together once.
+    let mut wholes: HashMap<(usize, usize, usize), Value> = HashMap::new();
+    let (mut row_groups, mut column_groups) = (HashMap::new(), HashMap::new());
+    let column_group: Vec<usize> = cols.iter().map(|line| by_column.group_of(line, &mut column_groups)).collect();
     for line in rows {
+        if matches!(relative_to, 1 | 3) {
+            wholes.clear();
+        }
+        let row_group = by_row.group_of(&line, &mut row_groups);
         let mut cells: Vec<Vec<usize>> = vec![Vec::new(); cols.len()];
         for r in &line.rows {
             for c in counts_in.get(r).into_iter().flatten() {
@@ -942,22 +1208,33 @@ fn pivotby_by(args: &[Arg], agg: &mut Aggregate) -> R<Value> {
                 }
             }
         }
-        let mut row: Vec<Value> = (0..rf.cols).map(|c| line.label(&rf, c)).collect();
-        for (cell, column) in cells.iter().zip(&cols) {
-            // What a value is a part of: its column, its row, everything, or its row or its column among
-            // those of the group that its column or its row is in.
-            let mut whole = |c: usize| match relative_to {
-                0 => in_rows(&vals, &column.rows, c),
-                1 => in_rows(&vals, &line.rows, c),
-                2 => of_all(c),
-                3 => in_rows(&vals, &by_column.in_the_group_of(column, &line.rows), c),
-                _ => in_rows(&vals, &by_row.in_the_group_of(&line, &column.rows), c),
-            };
-            row.extend((0..vals.cols).map(|c| worked_out(&vals, agg, cell, c, &mut || whole(c))));
+        for (name, of) in results.lines() {
+            let mut row: Vec<Value> = (0..rf.cols).map(|c| line.label(&rf, c)).chain(name.iter().cloned()).collect();
+            for (at, (cell, column)) in cells.iter().zip(&cols).enumerate() {
+                // What a value is a part of: its column, its row, everything, or its row or its column
+                // among those of the group that its column or its row is in.
+                let key = match relative_to {
+                    0 => (0, at),
+                    3 => (0, column_group.get(at).copied().unwrap_or(0)),
+                    4 => (row_group, at),
+                    _ => (0, 0),
+                };
+                let mut whole = |c: usize| {
+                    let whole = wholes.entry((key.0, key.1, c)).or_insert_with(|| match relative_to {
+                        0 => in_rows(&vals, &column.rows, c),
+                        1 => in_rows(&vals, &line.rows, c),
+                        2 => in_rows(&vals, &p.rows, c),
+                        3 => in_rows(&vals, &by_column.in_the_group_of(column, &line.rows), c),
+                        _ => in_rows(&vals, &by_row.in_the_group_of(&line, &column.rows), c),
+                    });
+                    whole.clone()
+                };
+                row.extend(of.iter().map(|of| worked_out(&vals, agg, cell, *of, &mut || whole(of.1))));
+            }
+            out.push(row);
         }
-        out.push(row);
     }
-    from_rows(out, &Value::Empty)
+    from_rows(out, &nothing())
 }
 
 pub(crate) fn specs() -> Vec<FnSpec> {

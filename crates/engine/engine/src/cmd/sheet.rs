@@ -240,6 +240,96 @@ fn shift_controls(sh: &mut Sheet, sizes: Vec<(AnchorMode, Option<f64>)>, axis: A
 /// Refusal of a change that would leave part of a PivotTable's report behind.
 const SPLITS_REPORT: &str = "This change would split a PivotTable report. Insert, delete or move cells outside the report, or take the whole report.";
 
+/// Refusal of a change that would push something past the last row or column.
+const PUSHES_OFF: &str = "To prevent possible loss of data, Excel cannot shift nonblank cells off of the worksheet.";
+
+/// Whether cells inserted by `e` would push something off the sheet: a value, a formula, a picture, a note, a
+/// link, a sparkline, merged cells or a table.
+fn pushes_off(sh: &Sheet, e: &Edit) -> bool {
+    let Edit::InsertCells { axis, range: r } = e else { return false };
+    let end = CellRef::new(MAX_ROWS - 1, MAX_COLS - 1);
+    // The cells that have no room left.
+    let lost = match axis {
+        Axis::Rows => RangeRef::new(CellRef::new(r.start.row.max(MAX_ROWS - r.height()), r.start.col), CellRef::new(end.row, r.end.col)),
+        Axis::Cols => RangeRef::new(CellRef::new(r.start.row, r.start.col.max(MAX_COLS - r.width())), CellRef::new(r.end.row, end.col)),
+    };
+    let beside = sh.comments.keys().chain(sh.hyperlinks.keys()).chain(sh.sparklines.iter().map(|sp| &sp.cell));
+    sh.last_row_in(lost, None).is_some()
+        || beside.into_iter().any(|c| lost.contains(*c))
+        || sh.merges.iter().chain(sh.tables.iter().map(|t| &t.range)).any(|area| area.intersects(&lost))
+}
+
+/// Whether the cells that `e` inserts or deletes go through all rows of `r`, so that whole columns of it come or
+/// go: where, and how many.
+fn columns_changed(e: &Edit, r: &RangeRef) -> Option<(u32, u32, bool)> {
+    let (range, insert) = match e {
+        Edit::InsertCells { axis: Axis::Cols, range } => (range, true),
+        Edit::DeleteCells { axis: Axis::Cols, range } => (range, false),
+        _ => return None,
+    };
+    (range.start.row <= r.start.row && range.end.row >= r.end.row).then_some((range.start.col, range.width(), insert))
+}
+
+/// The columns of a table after `count` columns of the sheet came in at `at`, or went there.
+fn change_columns(t: &mut kition_sheet_model::Table, at: u32, count: u32, insert: bool) {
+    let first = t.range.start.col;
+    if insert && at > first && at <= t.range.end.col {
+        // Columns inserted inside a table become new table columns.
+        for k in 0..count {
+            let name = format!("Column{}", t.columns.len() + 1);
+            let to = ((at - first + k) as usize).min(t.columns.len());
+            t.columns.insert(to, kition_sheet_model::TableColumn { name, totals: Default::default(), totals_label: None, formula: None });
+        }
+    }
+    if !insert {
+        let (from, to) = (at.max(first), (at + count).min(t.range.end.col + 1));
+        if to > from && (to - first) as usize <= t.columns.len() {
+            t.columns.drain((from - first) as usize..(to - first) as usize);
+        }
+    }
+}
+
+/// The criteria of a filter over `from` that now is over `to`, after `count` columns came in at `at`, or went
+/// there: each stays with its column, and goes with one that is deleted.
+fn follow_columns(criteria: &mut Vec<(u32, FilterCriterion)>, (from, to): (RangeRef, RangeRef), (at, count, insert): (u32, u32, bool)) {
+    criteria.retain_mut(|(offset, _)| {
+        let was = from.start.col + *offset;
+        let column = match (insert, was >= at) {
+            (_, false) => was,
+            (true, true) => was + count,
+            (false, true) if was >= at + count => was - count,
+            _ => return false,
+        };
+        *offset = column.saturating_sub(to.start.col);
+        true
+    });
+}
+
+/// Whether cells inserted or deleted by `e` move some of the rows (columns) of `r` and leave others.
+fn splits(e: &Edit, r: &RangeRef) -> bool {
+    let (Edit::InsertCells { axis, range } | Edit::DeleteCells { axis, range }) = e else { return false };
+    match axis {
+        Axis::Rows => r.end.row >= range.start.row && crosses((range.start.col, range.end.col), (r.start.col, r.end.col)),
+        Axis::Cols => r.end.col >= range.start.col && crosses((range.start.row, range.end.row), (r.start.row, r.end.row)),
+    }
+}
+
+/// Whether cells inserted or deleted by `e` take the header of a table at `r` apart, or away from its rows.
+/// Cells put in among the rows move what is in them alone.
+fn splits_header(e: &Edit, r: &RangeRef) -> bool {
+    let (Edit::InsertCells { axis, range } | Edit::DeleteCells { axis, range }) = e else { return false };
+    let reaches = match axis {
+        Axis::Rows => range.start.row <= r.start.row,
+        Axis::Cols => range.start.row <= r.start.row && range.end.row >= r.start.row,
+    };
+    reaches && splits(e, r)
+}
+
+/// Whether the lines `from..=to` are some of `first..=last` and not all of them.
+fn crosses((from, to): (u32, u32), (first, last): (u32, u32)) -> bool {
+    from <= last && to >= first && (from > first || to < last)
+}
+
 /// Where a pivot's report at `r` goes when the cells of its sheet move by `e`: `None` when all of
 /// it is deleted, refused when part of it would move or go without the rest.
 fn moved_report(r: RangeRef, e: &Edit) -> Result<Option<RangeRef>> {
@@ -354,42 +444,16 @@ fn shift_sheet_features(sh: &mut Sheet, axis: Axis, at: u32, count: u32, insert:
     let change = Change { host: &name, target: &name, edit: &e };
     take_through(&mut sh.cond_formats, &change);
     take_through(&mut sh.validations, &change);
-    // A filter's criterion stays with its column, and goes with one that is deleted.
     let follow = |criteria: &mut Vec<(u32, FilterCriterion)>, from: RangeRef, to: RangeRef| {
         if axis == Axis::Cols {
-            criteria.retain_mut(|(offset, _)| match map_line(from.start.col + *offset) {
-                Some(column) => {
-                    *offset = column.saturating_sub(to.start.col);
-                    true
-                }
-                None => false,
-            });
+            follow_columns(criteria, (from, to), (at, count, insert));
         }
     };
     for t in sh.tables.iter_mut() {
         if let Some(r) = map_range(t.range) {
             follow(&mut t.criteria, t.range, r);
-            // Columns inserted inside a table become new table columns.
-            if axis == Axis::Cols && insert && at > t.range.start.col && at <= t.range.end.col {
-                let idx = (at - t.range.start.col) as usize;
-                for k in 0..count {
-                    let name = format!("Column{}", t.columns.len() + 1);
-                    t.columns.insert(
-                        (idx + k as usize).min(t.columns.len()),
-                        kition_sheet_model::TableColumn { name, totals: Default::default(), totals_label: None, formula: None },
-                    );
-                }
-            }
-            if axis == Axis::Cols && !insert {
-                let lo = at.max(t.range.start.col);
-                let hi = (at + count).min(t.range.end.col + 1);
-                if hi > lo {
-                    let a = (lo - t.range.start.col) as usize;
-                    let b = (hi - t.range.start.col) as usize;
-                    if b <= t.columns.len() {
-                        t.columns.drain(a..b);
-                    }
-                }
+            if axis == Axis::Cols {
+                change_columns(t, at, count, insert);
             }
             t.range = r;
         } else {
@@ -677,7 +741,7 @@ pub(super) fn insert_lines(s: &mut Session, p: &Json, axis: Axis) -> Result<Json
         if let Some(last) = s.doc()?.wb.sheet(sheet).and_then(|sh| last_moved(sh, axis, at, used))
             && last as u64 + count as u64 >= limit as u64
         {
-            return Err(EngineError::Other("To prevent possible loss of data, Excel cannot shift nonblank cells off of the worksheet.".into()));
+            return Err(EngineError::Other(PUSHES_OFF.into()));
         }
         if at as u64 + count as u64 > limit as u64 {
             return Err(bad(if axis == Axis::Rows { "rows" } else { "cols" }, "the sheet has no room for that many lines"));
@@ -819,6 +883,9 @@ pub(super) fn insert_cells(s: &mut Session, p: &Json) -> Result<Json> {
     let out = edit(s, |cx| {
         cx.moves_only = true;
         let sh = cx.sheet_mut(sheet)?;
+        if pushes_off(sh, &e) {
+            return Err(EngineError::Other(PUSHES_OFF.into()));
+        }
         if right {
             sh.cells.shift_cols_in_rows(r.start.row, r.end.row, r.start.col, r.width() as i64);
         } else {
@@ -1518,6 +1585,39 @@ fn step_sheet(s: &mut Session, dir: i64) -> Result<Json> {
 /// Shifts what Insert/Delete Cells moves along with the cells: merged areas, conditional
 /// format, validation, table, filter and print-area ranges, notes, links, sparklines and pivots.
 pub(crate) fn shift_cell_features(sh: &mut Sheet, e: &Edit) -> Result<()> {
+    if let Some(part) = sh.merges.iter().find(|m| splits(e, m)) {
+        return Err(EngineError::Other(format!(
+            "Only a part of the merged cells {} would move. Unmerge them first, or insert or delete whole rows or columns.",
+            part.a1()
+        )));
+    }
+    if let Some(part) = sh.tables.iter().find(|t| t.header_row && splits_header(e, &t.range)) {
+        return Err(EngineError::Other(format!(
+            "Only a part of the header of the table {} would move. Insert or delete whole rows or columns instead.",
+            part.name
+        )));
+    }
+    if let Edit::InsertCells { .. } | Edit::DeleteCells { .. } = e {
+        // Among the rows of a table only what is in them moves, and nothing may come in there that no table holds.
+        let moved = |r: &RangeRef| map_range(*r, e).filter(|to| to != r);
+        for (i, t) in sh.tables.iter().enumerate() {
+            let Some(stays) = map_range(t.range, e) else { continue };
+            let meets = |r: &RangeRef| moved(r).is_some_and(|to| to.intersects(&stays) && !r.intersects(&t.range));
+            if let Some(m) = sh.merges.iter().find(|m| meets(m)) {
+                return Err(EngineError::Other(format!(
+                    "The merged cells {} would move into the table {}. Unmerge them first, or insert or delete whole rows or columns.",
+                    m.a1(),
+                    t.name
+                )));
+            }
+            if let Some((_, other)) = sh.tables.iter().enumerate().find(|(k, other)| *k != i && meets(&other.range)) {
+                return Err(EngineError::Other(format!(
+                    "The table {} would move into the table {}. Insert or delete whole rows or columns instead.",
+                    other.name, t.name
+                )));
+            }
+        }
+    }
     shift_pivots(sh, e)?;
     let map_cell = |c: CellRef| map_range(RangeRef::cell(c), e).map(|r| r.start);
     sh.merges = sh.merges.iter().filter_map(|m| map_range(*m, e)).filter(|m| !m.is_single()).collect();
@@ -1526,12 +1626,22 @@ pub(crate) fn shift_cell_features(sh: &mut Sheet, e: &Edit) -> Result<()> {
     take_through(&mut sh.cond_formats, &change);
     take_through(&mut sh.validations, &change);
     for t in sh.tables.iter_mut() {
-        t.range = map_range(t.range, e).unwrap_or_default();
+        let now = map_range(t.range, e).unwrap_or_default();
+        if let Some(change) = columns_changed(e, &t.range) {
+            follow_columns(&mut t.criteria, (t.range, now), change);
+            change_columns(t, change.0, change.1, change.2);
+        }
+        t.range = now;
     }
-    sh.tables.retain(|t| t.range != RangeRef::default());
+    sh.tables.retain(|t| t.range != RangeRef::default() && !t.columns.is_empty());
     if let Some(af) = sh.autofilter.as_mut() {
         match map_range(af.range, e) {
-            Some(r) => af.range = r,
+            Some(r) => {
+                if let Some(change) = columns_changed(e, &af.range) {
+                    follow_columns(&mut af.criteria, (af.range, r), change);
+                }
+                af.range = r;
+            }
             None => sh.autofilter = None,
         }
     }

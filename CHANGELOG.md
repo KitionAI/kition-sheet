@@ -30,6 +30,32 @@
 - Merging cells under an array shows `#SPILL!` at once, and taking the merge apart lays the array out again.
 - REGEXTEST, REGEXEXTRACT, REGEXREPLACE, ENCODEURL, NETWORKDAYS.INTL and WORKDAY.INTL are saved to `.xlsx` under the names
   Excel knows them by.
+- New functions: PERCENTOF gives the share of a part in the whole, also in GROUPBY and PIVOTBY; TRIMRANGE takes the blank
+  rows and columns off the edges of a range; BAHTTEXT writes an amount in Thai words.
+- GROUPBY and PIVOTBY take several functions, side by side or below one another, as in
+  `=GROUPBY(A2:A9,B2:B9,HSTACK(SUM,AVERAGE))`, and show their names. A function named without its brackets can also be handed
+  on by LET, IF and CHOOSE, as in `=LET(f,SUM,BYROW(A1:C3,f))`.
+- A parameter of LAMBDA in square brackets may be left out: `=LAMBDA(x,[y],IF(ISOMITTED(y),x,x*y))(5)`. It is kept in a
+  saved `.xlsx` file.
+- A formula that works with a whole column as an array counts the blank rows below the data too, as in
+  `=SUM(IF(A:A="",1,0))`, `=TAKE(A:A,-3)` or `=XMATCH(TRUE,A:A="",0,-1)`.
+- Every function takes a whole column to its end, as in `=SLOPE(B:B,ROW(B:B))`, `=FREQUENCY(A:A*1,D1:D3)` or
+  `=TEXTJOIN(",",FALSE,A:A)`. Sizes are compared whole: `=SUMIFS(C1:C10,A:A,"x")` is `#VALUE!`, and `=LOOKUP(2,A:C)`
+  searches column A however many rows are in use.
+- SERIESSUM passes over blank cells among its coefficients.
+- Many values looked up in one formula, as MATCH does to count distinct values in
+  `=SUM(--(FREQUENCY(MATCH(B1:B20000,B1:B20000,0),ROW(B1:B20000))>0))`, take a fraction of the time.
+- A lookup that finds a blank cell gives a blank to what reads it: `=VLOOKUP(A2,F:G,2,FALSE)&""` is empty, and
+  `=IF(XLOOKUP(A2,F:F,G:G)="","none","some")` is `none`. XLOOKUP gives a reference with any list to look in, as in
+  `=SUM(XLOOKUP(2,{1;2;3},B1:B3):B3)`.
+- A blank cell that IF, IFS, SWITCH, CHOOSE, IFERROR or IFNA picks for an array is 0 and counts, as in
+  `=AVERAGE(IF(A1:A9="x",B1:B9))`.
+- Inserting or deleting cells moves, grows or shrinks merged cells and the header of a table whole. Where only a part of
+  them would move, the change is refused and the message names the area. The columns of a table come and go with the cells
+  that are inserted or deleted across its whole height.
+- Where arrays and a circular reference meet, the results are the same in whatever order the formulas were typed.
+- Many arrays side by side are laid out in a fraction of the time, and an edit beside a circular reference no longer
+  calculates all of them again.
 - Undo and redo bring back what was typed into an inserted row or column, also after other rows or columns were deleted.
 
 - UNIQUE, GROUPBY and PIVOTBY keep distinct rows separate even when a text field contains CHAR(1).

@@ -15,7 +15,7 @@ pub fn argument_error(expr: &Expr) -> Option<String> {
             && error.is_none()
             && matches!(name.as_str(), "LET" | "LAMBDA")
         {
-            error = call_error(name, args.len());
+            error = call_error(name, args.len()).or_else(|| parameter_error(name, args));
         }
     });
     // A name that LET or LAMBDA gives may be a function's, and is called as what it was given there.
@@ -35,6 +35,13 @@ pub fn argument_error(expr: &Expr) -> Option<String> {
     })
 }
 
+/// Why a LAMBDA is refused whose parameters are not all names.
+fn parameter_error(name: &str, args: &[Expr]) -> Option<String> {
+    let (_, params) = args.split_last().filter(|_| name == "LAMBDA")?;
+    let at = params.iter().position(|param| !matches!(param, Expr::Name(_) | Expr::Optional(_)))?;
+    Some(format!("LAMBDA takes the name of a parameter as argument {}", at + 1))
+}
+
 /// Whether argument `i` of the function `name`, counted from 0, has to be cells.
 fn takes_cells(name: &str, i: usize) -> bool {
     match name {
@@ -51,7 +58,7 @@ fn takes_cells(name: &str, i: usize) -> bool {
 /// Whether `expr` may give cells: a reference does, and a name or a function that gives one does.
 fn may_be_cells(expr: &Expr) -> bool {
     match expr {
-        Expr::Number(_) | Expr::Text(_) | Expr::Bool(_) | Expr::Array(_) | Expr::Missing => false,
+        Expr::Number(_) | Expr::Text(_) | Expr::Bool(_) | Expr::Array(_) | Expr::Missing | Expr::Optional(_) => false,
         Expr::Paren(inner) | Expr::Unary(UnOp::At, inner) => may_be_cells(inner),
         Expr::Unary(op, _) => *op == UnOp::Spill,
         Expr::Binary(op, ..) => matches!(op, BinOp::Range | BinOp::Union | BinOp::Intersect),
@@ -68,11 +75,13 @@ fn counts(name: &str) -> Option<(usize, usize)> {
         "AREAS" | "FORMULATEXT" | "ISFORMULA" | "ISOMITTED" | "ISREF" => (1, 1),
         "BYCOL" | "BYROW" | "CELL" | "INDIRECT" => (1, 2),
         "COLUMN" | "ROW" | "SHEET" | "SHEETS" => (0, 1),
-        "LAMBDA" => (1, MOST),
+        // 253 parameters and what it works out.
+        "LAMBDA" => (1, 254),
         "LET" => (3, MOST),
         "MAKEARRAY" | "REDUCE" | "SCAN" => (3, 3),
         "MAP" => (2, MOST),
         "OFFSET" => (3, 5),
+        "TRIMRANGE" => (1, 3),
         "SUBTOTAL" => (2, MOST),
         "TEXT" => (2, 2),
         // Excel asks for more than the library's own evaluation does.

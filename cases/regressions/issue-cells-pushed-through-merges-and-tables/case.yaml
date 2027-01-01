@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-cells-pushed-through-merges-and-tables
+feature: sheet.cells.rows-columns
+intent: >-
+  Inserting or deleting cells moves, grows or shrinks a merged area and the header of a table whole.
+  Where only a part of one would move, the change is refused, names the area, and nothing in the
+  workbook changes; no two merged areas ever overlap.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/shifted_cells_and_merges.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: shifted_cells_and_merges
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-31"

@@ -142,7 +142,7 @@ fn normalize_lambda(
     let saved = bindings.len();
     if let Some((body, params)) = args.split_last_mut() {
         for (i, param) in params.iter().enumerate() {
-            if let Expr::Name(name) = param {
+            if let Expr::Name(name) | Expr::Optional(name) = param {
                 bindings.push((name.clone(), handed.get(i).cloned().unwrap_or(Kind::Unknown)));
             }
         }
@@ -223,7 +223,8 @@ fn normalize(
         Expr::Invoke(callee, args) => {
             match &mut **callee {
                 Expr::Call(name, of) if name == "LAMBDA" => {
-                    let handed: Vec<Kind> = args.iter().map(|e| value_kind(e, bindings)).collect();
+                    let left_out = std::iter::repeat_n(Kind::Plain, of.len());
+                    let handed: Vec<Kind> = args.iter().map(|e| value_kind(e, bindings)).chain(left_out).collect();
                     normalize_lambda(of, &handed, known_name, bindings, depth + 1, display)?;
                 }
                 callee => normalize(callee, known_name, bindings, depth + 1, display)?,

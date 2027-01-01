@@ -516,8 +516,10 @@ struct PassHost<'a> {
     seed: u64,
     rng: u64,
     now: f64,
-    /// The formulas in circular references, those that lead to one another together.
-    circles: Vec<Vec<Key>>,
+    /// The formulas in circular references.
+    circles: Vec<Circle>,
+    /// Which formula has read which while neither of them had its value.
+    reads: Vec<(Key, Key)>,
     /// Expressions entered and not left yet (see [`MAX_NESTED`]).
     nested: usize,
     /// Iterative calculation: a formula met again while it is being evaluated reads the value it
@@ -540,6 +542,25 @@ fn obstructed(sheet: &kition_sheet_model::Sheet, anchor: CellRef, range: RangeRe
         || sheet.cells.iter_range(range).any(|(c, cell)| c != anchor && (!cell.value.is_empty() || cell.formula.is_some()))
 }
 
+/// Whether an array is over a cell of `range`. The cells are in the order of the rows, so those beside the range
+/// are passed over where there are many.
+fn is_over(spill: &std::collections::BTreeMap<CellRef, Value>, range: RangeRef) -> bool {
+    let mut from = range.start;
+    'rows: while from <= range.end {
+        for (passed, (c, _)) in spill.range(from..=range.end).enumerate() {
+            if range.contains(*c) {
+                return true;
+            }
+            if passed >= 16 {
+                from = CellRef::new(c.row + u32::from(c.col > range.end.col), range.start.col);
+                continue 'rows;
+            }
+        }
+        break;
+    }
+    false
+}
+
 /// Whether an array result at `k` can't spill: its area runs off the sheet, something of the sheet
 /// stands in it, or the array of a formula before it (by rows) does. That of a formula after it gives
 /// way, so where arrays meet depends on where their formulas are, not on which was entered first.
@@ -553,7 +574,7 @@ fn spill_blocked(host: &mut PassHost<'_>, (sheet, anchor): Key, a: &Array) -> bo
         Some(found) => found.goes_first((sheet, o), (sheet, anchor)),
         None => o < anchor,
     };
-    if !sh.spill.range(range.start..=range.end).any(|(c, _)| range.contains(*c)) {
+    if !is_over(&sh.spill, range) {
         return false;
     }
     let wb = host.wb;
@@ -564,11 +585,60 @@ fn spill_blocked(host: &mut PassHost<'_>, (sheet, anchor): Key, a: &Array) -> bo
     })
 }
 
+/// Formulas that lead to one another.
+struct Circle {
+    all: Vec<Key>,
+    /// Which of them reads which.
+    reads: Vec<(Key, Key)>,
+}
+
+impl Circle {
+    /// The fewest of them that lead back to one another, the first by rows of several. Where arrays come and
+    /// go, the others may be in the circle only while the array of one of these is laid out.
+    fn tightest(&self) -> Vec<Key> {
+        let mut reads: HashMap<Key, Vec<Key>> = HashMap::default();
+        for (from, to) in &self.reads {
+            reads.entry(*from).or_default().push(*to);
+        }
+        for to in reads.values_mut() {
+            to.sort_unstable();
+            to.dedup();
+        }
+        let mut starts = self.all.clone();
+        starts.sort_unstable();
+        let mut best: Option<Vec<Key>> = None;
+        for start in starts {
+            // The shortest way from `start` back to it.
+            let mut came: HashMap<Key, Key> = HashMap::default();
+            let mut queue = VecDeque::from([start]);
+            'search: while let Some(at) = queue.pop_front() {
+                for to in reads.get(&at).into_iter().flatten() {
+                    if *to == start {
+                        let mut way = vec![at];
+                        while let Some(before) = way.last().and_then(|k| came.get(k)) {
+                            way.push(*before);
+                        }
+                        if best.as_ref().is_none_or(|best| way.len() < best.len()) {
+                            best = Some(way);
+                        }
+                        break 'search;
+                    }
+                    if !came.contains_key(to) {
+                        came.insert(*to, at);
+                        queue.push_back(*to);
+                    }
+                }
+            }
+        }
+        best.unwrap_or_else(|| self.all.clone())
+    }
+}
+
 /// What a pass over the formulas gives.
 struct Passed {
     results: HashMap<Key, Value>,
     spills: HashMap<Key, std::sync::Arc<Array>>,
-    circles: Vec<Vec<Key>>,
+    circles: Vec<Circle>,
     /// Those that read what their references do not say.
     volatile: Vec<Key>,
 }
@@ -603,6 +673,7 @@ impl<'a> PassHost<'a> {
             rng: 0x1234_5678_9ABC_DEF0,
             now,
             circles: vec![],
+            reads: vec![],
             nested: 0,
             iterate: false,
         }
@@ -648,6 +719,7 @@ impl<'a> PassHost<'a> {
         if let Some(met) = self.open.get_mut(&k) {
             met.again = true;
             self.low = self.low.min(met.low);
+            self.reads.push((self.now_at, k));
             // A circular reference is 0, for those that read it too.
             let before = || self.wb.sheet(k.0).map(|s| s.value(k.1)).filter(|v| !v.is_empty());
             return if self.iterate { before().unwrap_or(Value::Number(0.0)) } else { Value::Number(0.0) };
@@ -657,7 +729,11 @@ impl<'a> PassHost<'a> {
             return Value::Empty;
         }
         let expr = std::sync::Arc::clone(expr);
-        self.work_out(k, &expr)
+        let v = self.work_out(k, &expr);
+        if self.open.contains_key(&k) {
+            self.reads.push((self.now_at, k));
+        }
+        v
     }
 
     /// Evaluates `k`. The formulas that lead back to one another are found on the way as the strongly
@@ -673,14 +749,19 @@ impl<'a> PassHost<'a> {
                 self.met
             }
         };
+        let known = self.reads.len();
         let outer = std::mem::replace(&mut self.low, number);
         let drawn = std::mem::replace(&mut self.rng, seeded(self.seed, k));
         self.nested += FORMULA_NESTS;
         let before = std::mem::replace(&mut self.now_at, k);
         let (v, read) = {
             let long = self.graph.and_then(|g| g.nodes.get(&k)).map(|node| Long::of(&node.areas, node.dynamic, expr));
+            let filled = self.array_range(k);
             let mut ev = Evaluator::new(self, k.0, k.1);
             ev.long = long.unwrap_or_default();
+            if let Some(range) = filled {
+                ev.long.at_least(range);
+            }
             let v = ev.value(expr);
             (v, ev.read)
         };
@@ -711,8 +792,11 @@ impl<'a> PassHost<'a> {
             self.open.remove(k);
             self.pending.remove(k);
         }
+        let mut reads = self.reads.split_off(known.min(self.reads.len()));
         if again {
-            self.circles.push(part.clone());
+            let within: HashSet<Key> = part.iter().copied().collect();
+            reads.retain(|(from, to)| within.contains(from) && within.contains(to));
+            self.circles.push(Circle { all: part.clone(), reads });
             if !self.iterate {
                 self.results.extend(part.into_iter().map(|k| (k, Value::Number(0.0))));
                 return Value::Number(0.0);
@@ -731,10 +815,14 @@ impl<'a> PassHost<'a> {
         }
     }
 
+    /// The range a legacy array formula was entered in, which it fills.
+    fn array_range(&self, k: Key) -> Option<RangeRef> {
+        self.wb.sheet(k.0)?.cell(k.1)?.formula.as_ref()?.array
+    }
+
     /// The value of the cell of a formula that has read `read` and gives `v`, whose array is noted.
     fn finished(&mut self, k: Key, expr: &Expr, v: Value, read: &[RangeRef]) -> Value {
-        // A legacy array formula fills the range it was entered in.
-        let legacy = self.wb.sheet(k.0).and_then(|s| s.cell(k.1)).and_then(|c| c.formula.as_ref()).and_then(|f| f.array);
+        let legacy = self.array_range(k);
         let v = match legacy {
             Some(range) => fit_to_range(v, range),
             None => {
@@ -748,9 +836,8 @@ impl<'a> PassHost<'a> {
             }
         };
         // A blank cell shows as 0 in a formula's result, inside an array as well (`=A1:A3`,
-        // FILTER or SORT of a range with blanks). GROUPBY and PIVOTBY lay out blank cells
-        // of their own, which stay blank.
-        let keep_blanks = matches!(expr, Expr::Call(n, _) if matches!(n.as_str(), "GROUPBY" | "PIVOTBY"));
+        // FILTER or SORT of a range with blanks). The labels of GROUPBY and PIVOTBY stay blank.
+        let keep_blanks = gives_groups(expr);
         match v {
             Value::Array(a) => {
                 let a = if keep_blanks || !a.data.iter().any(|x| matches!(x, Value::Empty)) {
@@ -763,7 +850,7 @@ impl<'a> PassHost<'a> {
                     // Laid out over cells that the formula reads, it is a circular reference.
                     let over = laid_out(k.1, &a).0;
                     if legacy.is_none() && !self.iterate && read.iter().any(|r| r.intersects(&over)) {
-                        self.circles.push(vec![k]);
+                        self.circles.push(Circle { all: vec![k], reads: vec![] });
                         return Value::Number(0.0);
                     }
                     // An array that can't spill is #SPILL! for the formulas evaluated after it in this pass too.
@@ -959,16 +1046,51 @@ impl Host for PassHost<'_> {
     }
 }
 
+/// The formulas in circular references.
+fn circles_of(wb: &Workbook) -> Vec<Key> {
+    wb.sheets.iter().enumerate().flat_map(|(i, s)| s.circular.iter().map(move |c| (i, *c))).collect()
+}
+
+/// The formulas whose arrays are laid out.
+fn arrays_of(wb: &Workbook) -> Vec<Key> {
+    wb.sheets.iter().enumerate().flat_map(|(i, s)| s.spill_ranges.keys().map(move |c| (i, *c))).collect()
+}
+
+/// Which formulas a calculation may come to beside those it starts with.
+enum Scope {
+    /// Those that read the cells an array comes to or leaves, and so on.
+    All,
+    /// None.
+    Alone,
+    /// None: it stops where there are any, and answers them.
+    Closed,
+}
+
+/// Takes the arrays off the sheets, and the marks of circular references.
+fn take_arrays_off(wb: &mut Workbook) {
+    for i in 0..wb.sheets.len() {
+        if wb.sheet(i).is_some_and(|s| !s.spill_ranges.is_empty() || !s.spill.is_empty() || !s.circular.is_empty())
+            && let Some(sh) = wb.sheet_mut(i)
+        {
+            sh.spill.clear();
+            sh.spill_ranges.clear();
+            sh.circular.clear();
+        }
+    }
+}
+
 impl Calc {
     pub fn new() -> Self {
         Self::default()
     }
 
-    fn now(&self, wb: &Workbook) -> f64 {
+    /// Starts a calculation: its time, and what its random numbers come from.
+    fn begin(&mut self, wb: &Workbook) -> f64 {
+        self.rng = seeded(self.rng, (0, CellRef::default()));
         self.fixed_now.unwrap_or_else(|| now_serial(wb.date_system))
     }
 
-    /// Rebuilds the graph from scratch.
+    /// Rebuilds the graph from scratch, for the values and the circular references the cells have.
     pub fn rebuild(&mut self, wb: &Workbook) {
         self.graph = Graph::default();
         for (si, sheet) in wb.sheets.iter().enumerate() {
@@ -982,6 +1104,9 @@ impl Calc {
             }
         }
         self.graph.settle();
+        if !wb.calc.iterative {
+            self.circular = circles_of(wb);
+        }
     }
 
     /// Recalculates every formula (F9 / Ctrl+Alt+F9, and after loading).
@@ -989,21 +1114,15 @@ impl Calc {
         self.rebuild(wb);
         // Spills are laid out again from the formulas where they are now (a structural edit moves
         // or deletes the formulas, not the values they spilled).
-        for i in 0..wb.sheets.len() {
-            if wb.sheet(i).is_some_and(|s| !s.spill_ranges.is_empty() || !s.spill.is_empty() || !s.circular.is_empty())
-                && let Some(sh) = wb.sheet_mut(i)
-            {
-                sh.spill.clear();
-                sh.spill_ranges.clear();
-                sh.circular.clear();
-            }
-        }
+        take_arrays_off(wb);
         let all: Vec<Key> = self.graph.nodes.keys().copied().collect();
-        self.run(wb, all, false);
+        let now = self.begin(wb);
+        self.run(wb, all, Scope::All, now);
     }
 
     /// Updates the graph for cells whose content changed and recalculates what depends on them.
     pub fn cells_changed(&mut self, wb: &mut Workbook, changed: &[Key]) {
+        let (arrays_before, circles_before) = (arrays_of(wb), circles_of(wb));
         let mut cleared: Vec<(usize, RangeRef)> = Vec::new();
         for &k in changed {
             let formula = wb.sheet(k.0).and_then(|s| s.cell(k.1)).and_then(|c| c.formula.clone());
@@ -1064,21 +1183,67 @@ impl Calc {
         for (si, sheet) in wb.sheets.iter().enumerate() {
             seeds.extend(sheet.circular.iter().map(|c| (si, *c)));
         }
+        let now = self.begin(wb);
+        if self.arrays_lead_to(wb, &arrays_before, &circles_before) {
+            self.arrays_afresh(wb, seeds, now);
+            return;
+        }
         let t0 = prof_now();
         let dirty = self.dirty_closure(wb, &seeds);
         let t1 = prof_now();
         let n = dirty.len();
-        self.run(wb, dirty, false);
+        self.run(wb, dirty, Scope::All, now);
+        let (mut arrays, mut circles) = (arrays_of(wb), circles_of(wb));
+        if arrays != arrays_before || circles != circles_before {
+            arrays.extend(arrays_before);
+            circles.extend(circles_before);
+            if self.arrays_lead_to(wb, &arrays, &circles) {
+                self.arrays_afresh(wb, seeds, now);
+                return;
+            }
+        }
         if std::env::var_os("KITION_SHEET_PROFILE").is_some() {
             eprintln!("recalc: {} seeds, closure {} cells {:.1} ms, run {:.1} ms", seeds.len(), n, t1 - t0, prof_now() - t1);
         }
+    }
+
+    /// Whether an array has a part in one of these circular references. Which arrays are in a circle depends on
+    /// the others, so what there is must then not depend on which of them happened to be on the sheets before.
+    fn arrays_lead_to(&self, wb: &Workbook, arrays: &[Key], circles: &[Key]) -> bool {
+        if arrays.is_empty() || circles.is_empty() || wb.calc.iterative {
+            return false;
+        }
+        let circles: HashSet<&Key> = circles.iter().collect();
+        self.dirty_closure(wb, arrays).iter().any(|k| circles.contains(k))
+    }
+
+    /// Recalculates what depends on `seeds`, on an array or on a circular reference as a calculation of
+    /// the whole workbook does: with no array on the sheets and no circle known.
+    fn arrays_afresh(&mut self, wb: &mut Workbook, mut seeds: Vec<Key>, now: f64) {
+        seeds.extend(circles_of(wb));
+        seeds.extend(arrays_of(wb));
+        seeds.extend(self.graph.nodes.keys().filter(|(s, c)| wb.sheet(*s).is_some_and(|sh| sh.value(*c) == Value::Error(CellError::Spill))));
+        // A formula that the arrays only reach on the way belongs to those to start with.
+        for _ in 0..4 {
+            let all = self.dirty_closure(wb, &seeds);
+            take_arrays_off(wb);
+            let more = self.run(wb, all.clone(), Scope::Closed, now);
+            if more.is_empty() {
+                return;
+            }
+            seeds = all;
+            seeds.extend(more);
+        }
+        take_arrays_off(wb);
+        self.run(wb, self.graph.nodes.keys().copied().collect(), Scope::All, now);
     }
 
     /// Evaluates the formulas of `cells` and no others, also not those that read an array they spill
     /// (manual calculation).
     pub(crate) fn calculate_alone(&mut self, wb: &mut Workbook, mut cells: Vec<Key>) {
         cells.retain(|k| self.graph.nodes.contains_key(k));
-        self.run(wb, cells, true);
+        let now = self.begin(wb);
+        self.run(wb, cells, Scope::Alone, now);
     }
 
     /// The formulas of `seeds`, those that read them or the cells their arrays spill over, and so on.
@@ -1136,11 +1301,9 @@ impl Calc {
     }
 
     /// Evaluates the dirty set and writes results (and spills) back, then what reads the cells that
-    /// spilled, or, with `alone`, only the formulas of the set among it.
-    fn run(&mut self, wb: &mut Workbook, mut dirty: Vec<Key>, alone: bool) {
-        let asked: Option<HashSet<Key>> = alone.then(|| dirty.iter().copied().collect());
-        self.rng = seeded(self.rng, (0, CellRef::default()));
-        let now = self.now(wb);
+    /// spilled, as far as the scope goes.
+    fn run(&mut self, wb: &mut Workbook, mut dirty: Vec<Key>, scope: Scope, now: f64) -> Vec<Key> {
+        let asked: Option<HashSet<Key>> = (!matches!(scope, Scope::All)).then(|| dirty.iter().copied().collect());
         // Arrays that read one another's cells come and go. The second time they do, each reads those of
         // the others as the round before left them, until nothing changes: it may be that none is then
         // over a cell that another one reads. Those that still are, or go on changing, are a circle.
@@ -1206,9 +1369,9 @@ impl Calc {
             }
             let tw = prof_now();
             self.last_recalc_cells = results.len();
-            let in_circles: HashSet<Key> = if iterative { HashSet::default() } else { cycles.iter().flatten().copied().collect() };
+            let in_circles: HashSet<Key> = cycles.iter().filter(|_| !iterative).flat_map(|circle| &circle.all).copied().collect();
             if iterative {
-                self.circular = cycles.iter().flatten().copied().collect();
+                self.circular = cycles.iter().flat_map(|circle| &circle.all).copied().collect();
             }
             // Write back. A circular reference shows 0, its cells remembered for the warning and for
             // diagnostics.
@@ -1226,12 +1389,14 @@ impl Calc {
                 }
             }
             let (mut again, gone) = self.lay_out(wb, &dirty, &spills, &mut found, &mut lost);
-            for part in cycles.iter().filter(|_| !iterative) {
-                // All of them, whichever array it was that left.
-                if part.iter().any(|k| tried.contains(k)) {
-                    circular.extend(part);
-                } else if part.iter().any(|k| gone.contains(k) && left.contains(k)) {
-                    found.loose.extend(part);
+            for circle in cycles.iter().filter(|_| !iterative) {
+                // Whichever array it was that left.
+                if circle.all.iter().any(|k| tried.contains(k)) {
+                    circular.extend(circle.tightest());
+                    // The others are worked out with the zeros of these.
+                    again.extend(circle.all.iter().filter(|k| !circular.contains(k)));
+                } else if circle.all.iter().any(|k| gone.contains(k) && left.contains(k)) {
+                    found.loose.extend(&circle.all);
                 }
             }
             left.extend(gone.into_iter().filter(|k| in_circles.contains(k)));
@@ -1242,12 +1407,17 @@ impl Calc {
             again.dedup();
             dirty = if again.is_empty() { Vec::new() } else { self.dirty_closure(wb, &again) };
             if let Some(asked) = &asked {
+                let more: Vec<Key> = dirty.iter().filter(|k| !asked.contains(k)).copied().collect();
+                if matches!(scope, Scope::Closed) && !more.is_empty() {
+                    return more;
+                }
                 dirty.retain(|k| asked.contains(k));
             }
         }
         if !wb.calc.iterative {
-            self.circular = wb.sheets.iter().enumerate().flat_map(|(i, s)| s.circular.iter().map(move |c| (i, *c))).collect();
+            self.circular = circles_of(wb);
         }
+        Vec::new()
     }
 
     /// Lays out the arrays of the formulas in `dirty` (in order), and answers the formulas to evaluate
@@ -1295,7 +1465,7 @@ impl Calc {
             let (range, fits) = laid_out(k.1, arr);
             let mut blocked = !fits || obstructed(sheet, k.1, range);
             let mut others: Vec<(CellRef, RangeRef)> = Vec::new();
-            if !blocked && sheet.spill.range(range.start..=range.end).any(|(c, _)| range.contains(*c)) {
+            if !blocked && is_over(&sheet.spill, range) {
                 others = sheet.spill_ranges.iter().filter(|(_, r)| r.intersects(&range)).map(|(o, r)| (*o, *r)).collect();
                 for (o, r) in &others {
                     let o = (k.0, *o);
@@ -1382,6 +1552,19 @@ impl Calc {
             }
         }
         false
+    }
+}
+
+/// Whether what a formula shows is from GROUPBY or PIVOTBY.
+fn gives_groups(e: &Expr) -> bool {
+    match e {
+        Expr::Paren(e) => gives_groups(e),
+        Expr::Call(name, args) => match name.as_str() {
+            "GROUPBY" | "PIVOTBY" => true,
+            "LET" => args.last().is_some_and(gives_groups),
+            _ => false,
+        },
+        _ => false,
     }
 }
 

@@ -1,0 +1,30 @@
+format: 1
+id: regressions/issue-lambda-parameters-that-may-be-left-out
+feature: sheet.formulas.results
+intent: >-
+  A parameter of LAMBDA in square brackets may be left out when the function is called, and
+  ISOMITTED tells so. It is kept in a saved .xlsx file, and a call that leaves out any other
+  parameter is #VALUE!.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: crates/engine/calc/tests/data/functions/logical.tsv
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-calc
+      test: function_tables
+      filter: every_formula_of_the_tables_gives_its_result
+  - cargo-test:
+      package: kition-sheet-formula
+      filter: tests::parameters_that_may_be_left_out
+  - cargo-test:
+      package: kition-sheet-xlsx
+      filter: fmla::tests::parameters_that_may_be_left_out
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-31"

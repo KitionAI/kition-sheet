@@ -170,6 +170,7 @@ fn write_expr(s: &mut String, e: &Expr, r1c1: Option<CellRef>) {
             }
             _ => s.push_str(n),
         },
+        Expr::Optional(n) => s.push_str(&crate::given::optional_as_written(n)),
         Expr::Struct(st) => s.push_str(&struct_ref(st)),
         Expr::Unary(op, x) => match op {
             UnOp::Neg => {

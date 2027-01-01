@@ -133,11 +133,10 @@ impl Scan<'_> {
                 let saved = self.locals.len();
                 // Each that a LAMBDA is given is one value, as far as is known here.
                 if name == "LAMBDA" {
-                    let given = args
-                        .iter()
-                        .rev()
-                        .skip(1)
-                        .filter_map(|e| if let Expr::Name(n) = e { Some((n.clone(), Shape::default(), Kind::Unknown)) } else { None });
+                    let given = args.iter().rev().skip(1).filter_map(|e| match e {
+                        Expr::Name(n) | Expr::Optional(n) => Some((n.clone(), Shape::default(), Kind::Unknown)),
+                        _ => None,
+                    });
                     self.locals.extend(given);
                 }
                 let shape = self.call(name, args, sheet, array_context, depth + 1);
@@ -225,9 +224,9 @@ impl Scan<'_> {
                     }
             }
             "FILTER" | "SORT" | "SORTBY" | "UNIQUE" | "SEQUENCE" | "RANDARRAY" | "VSTACK" | "HSTACK" | "TOROW" | "TOCOL" | "WRAPROWS"
-            | "WRAPCOLS" | "TAKE" | "DROP" | "CHOOSEROWS" | "CHOOSECOLS" | "EXPAND" | "GROUPBY" | "PIVOTBY" | "TRANSPOSE" | "MMULT" | "MINVERSE"
-            | "FREQUENCY" | "LINEST" | "LOGEST" | "TREND" | "GROWTH" | "MODE.MULT" | "MUNIT" | "TEXTSPLIT" | "MAP" | "SCAN" | "BYROW" | "BYCOL"
-            | "MAKEARRAY" | "ANCHORARRAY" => true,
+            | "WRAPCOLS" | "TAKE" | "TRIMRANGE" | "DROP" | "CHOOSEROWS" | "CHOOSECOLS" | "EXPAND" | "GROUPBY" | "PIVOTBY" | "TRANSPOSE" | "MMULT"
+            | "MINVERSE" | "FREQUENCY" | "LINEST" | "LOGEST" | "TREND" | "GROWTH" | "MODE.MULT" | "MUNIT" | "TEXTSPLIT" | "MAP" | "SCAN"
+            | "BYROW" | "BYCOL" | "MAKEARRAY" | "ANCHORARRAY" => true,
             "REGEXEXTRACT" if all_matches(args) => true,
             _ => lifted || self.wb.name(name, sheet).is_some(),
         };
