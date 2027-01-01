@@ -133,6 +133,12 @@
   typed.
 - `data.dataTable` without a formula where its formulas belong is refused and says which cells they go in. One with some of
   them names the others (`withoutFormula`) and leaves their lines as they are.
+- An agent's `edit.find` with `all` answers a count of 0 and an empty list when nothing matches.
+- `data.group`, `data.ungroup`, `data.hideDetail` and `data.showDetail` refuse `rows` and `cols` together, which took the
+  rows alone.
+- `view.gridlineColor` answers the colour an `.xlsx` file keeps (`xlsxColor`) when it is not the colour given.
+- The descriptions of `table.*` and `pivot.*` name a table, a pivot table and a style of the workbook by its id, and that of
+  `view.freezePanes` says what `top` is and what the command does without `cell`, which answers `top` too.
 
 ## 0.2.2026123020
 

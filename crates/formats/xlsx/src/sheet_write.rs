@@ -1362,6 +1362,12 @@ fn vml_xml(sheet: &Sheet, n: u32) -> String {
     s
 }
 
+/// The gridline colour a workbook file keeps for `rgb` (0xRRGGBB): gridlines take one of the legacy
+/// palette's colours there, the nearest.
+pub fn gridline_color(rgb: u32) -> u32 {
+    crate::tables::INDEXED.get(nearest_indexed(rgb)).copied().unwrap_or(rgb)
+}
+
 /// The index (8 to 63) of the legacy palette colour nearest `rgb` (0xRRGGBB).
 fn nearest_indexed(rgb: u32) -> usize {
     let parts = |c: u32| [(c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF].map(i64::from);

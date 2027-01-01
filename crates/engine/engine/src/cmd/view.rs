@@ -53,7 +53,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Gridline Color",
             ["View", "Show"],
             None,
-            "{color: {rgb?: hex, auto?: bool}, sheet?} (the sheet's gridlines, default the active sheet's; saved with it; color: {\"rgb\": \"#3366FF\"} or {\"auto\": true})",
+            "{color: {rgb?: hex, auto?: bool}, sheet?} (the sheet's gridlines, default the active sheet's; saved with it; color: {\"rgb\": \"#3366FF\"} or {\"auto\": true}) → {color, xlsxColor?: color (what an .xlsx file keeps, when another)}",
             has_doc,
             gridline_color
         ),
@@ -222,7 +222,9 @@ fn freeze_panes(s: &mut Session, p: &Json) -> Result<Json> {
     let d = s.doc()?;
     let sh = d.wb.sheet(si).ok_or(EngineError::NoDocument)?;
     if sh.freeze.is_some() && p.get("cell").is_none() {
-        return set_freeze(s, si, None);
+        // The view stays where it is.
+        let top = sh.view_top_left;
+        return set_freeze_at(s, si, None, top);
     }
     let at = cell_param(p, "cell").unwrap_or(d.selection.active);
     let ((rows, cols), top) = counted(at, top_param(p));
@@ -294,7 +296,8 @@ fn sheet_flag(s: &mut Session, p: &Json, which: &str) -> Result<Json> {
     })
 }
 
-/// A sheet's gridline colour (`auto`: the automatic grey); `sheet`, default the active one.
+/// A sheet's gridline colour (`auto`: the automatic grey); `sheet`, default the active one. Answers
+/// the colour, and `xlsxColor` where an .xlsx file keeps another ([`kition_sheet_xlsx::gridline_color`]).
 fn gridline_color(s: &mut Session, p: &Json) -> Result<Json> {
     const CMD: &str = "view.gridlineColor";
     let given = p.get("color").ok_or_else(|| bad(CMD, "give `color`: a colour object such as {\"rgb\": \"#3366FF\"}, or {\"auto\": true}"))?;
@@ -309,7 +312,12 @@ fn gridline_color(s: &mut Session, p: &Json) -> Result<Json> {
     let si = view_sheet(s, p)?;
     edit(s, |cx| {
         cx.sheet_mut(si)?.grid_color = color;
-        Ok(json!({"color": color.map_or(Color::Auto, Color::Rgb)}))
+        let mut answer = json!({"color": color.map_or(Color::Auto, Color::Rgb)});
+        // What an .xlsx file holds instead: which file the workbook is saved as is not known here.
+        if let Some(kept) = color.map(kition_sheet_xlsx::gridline_color).filter(|kept| Some(*kept) != color) {
+            answer["xlsxColor"] = json!(Color::Rgb(kept));
+        }
+        Ok(answer)
     })
 }
 

@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-find-all-without-a-match
+feature: sheet.edit.find-replace
+intent: >-
+  An agent that lists every match of a text no cell holds reads a count of 0 and an empty list; the person's Find
+  All says in words that nothing was found.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/agent_forms.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      test: agent_forms
+      filter: an_agent_that_finds_nothing_
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2027-01-01"

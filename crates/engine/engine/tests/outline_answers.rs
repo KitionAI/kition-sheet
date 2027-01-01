@@ -413,3 +413,17 @@ fn a_total_does_not_come_between_a_formula_and_its_results() {
     let read = s.execute("cell.get", json!({"cell": "F1"})).unwrap();
     assert_eq!((read["value"].clone(), read["spill"].clone()), (json!(1.0), json!("F1:F4")));
 }
+
+/// Rows and columns are two groups: given together, neither is made, and the call says so.
+#[test]
+fn rows_and_columns_in_one_call_are_refused() {
+    let mut s = book();
+    let both = json!({"rows": "2:3", "cols": "B:C"});
+    for command in ["data.group", "data.ungroup", "data.hideDetail", "data.showDetail"] {
+        refused(&mut s, command, both.clone(), &[command, "`rows` or `cols`", "\"2:3\"", "\"B:C\""]);
+    }
+    for lines in [json!({"rows": "2:3"}), json!({"cols": "B:C"})] {
+        s.execute("data.group", lines).unwrap();
+    }
+    refused(&mut s, "data.hideDetail", both, &["`rows` or `cols`"]);
+}

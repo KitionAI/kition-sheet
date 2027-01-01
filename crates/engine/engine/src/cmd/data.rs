@@ -1790,6 +1790,9 @@ pub fn outline_lines(s: &Session, p: &Json) -> Result<(bool, u32, u32)> {
             return Err(bad("data.group", format!("`{key}` is {example}, got {v}")));
         }
     }
+    if let (Some(rows), Some(cols)) = (p.get("rows"), p.get("cols")) {
+        return Err(bad("", format!("give `rows` or `cols`, one call for each: both were given ({rows} and {cols}), and nothing was done")));
+    }
     if let Some(r) = span("rows").as_deref().and_then(RangeRef::parse) {
         return Ok((true, r.start.row, r.end.row));
     }

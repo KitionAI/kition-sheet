@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-gridline-colour-in-xlsx
+feature: sheet.view.window
+intent: >-
+  Setting a gridline colour an .xlsx file does not have answers the colour such a file keeps instead; a .ksheet
+  file keeps the colour itself.
+layer: gate
+dimension: fidelity
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/view_settings.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: view_settings
+      filter: a_gridline_colour_answers_
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2027-01-01"

@@ -62,6 +62,10 @@ pub enum EngineError {
     NoDocument,
     #[error("{0}")]
     Other(String),
+    /// Find All found nothing, in the words the person reads. An agent's call is answered with a
+    /// count of 0 instead.
+    #[error("{0}")]
+    NothingFound(String),
     /// The file opens only with a password, and none was given.
     #[error("'{0}' is password-protected. It opens only with its password.")]
     PasswordRequired(String),

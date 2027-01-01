@@ -1144,7 +1144,7 @@
   "description": "Finds the value of a constant cell that makes a formula cell reach a target and writes it; answers the value, result and whether it converged."
  },
  "data.group": {
-  "description": "Groups rows (2:5) or columns (B:C) into an outline level that can be collapsed.",
+  "description": "Groups rows (2:5) or columns (B:C) into an outline level that can be collapsed; rows and columns are two calls.",
   "params": {
    "rows": {
     "description": "a row span such as 2:5 or Data!2:5; default: the selection's rows",
@@ -4219,17 +4219,8 @@
     "type": "string"
    },
    "pivot": {
-    "description": "default: the pivot table at the active cell",
-    "oneOf": [
-     {
-      "description": "a pivot table name",
-      "type": "string"
-     },
-     {
-      "description": "a pivot table id",
-      "type": "integer"
-     }
-    ]
+    "description": "the pivot table's id, such as \"pivot:1:1\", as sheet_inspect (`workbook.sheets[].pivots[].id`) lists it; default: the pivot table at the active cell",
+    "type": "string"
    },
    "replace": {
     "description": "replace the existing pivot table output in place",
@@ -4241,17 +4232,8 @@
   "description": "Points a pivot table at a new source range or table; fields missing from the new source are removed.",
   "params": {
    "pivot": {
-    "description": "default: the pivot table at the active cell",
-    "oneOf": [
-     {
-      "description": "a pivot table name",
-      "type": "string"
-     },
-     {
-      "description": "a pivot table id",
-      "type": "integer"
-     }
-    ]
+    "description": "the pivot table's id, such as \"pivot:1:1\", as sheet_inspect (`workbook.sheets[].pivots[].id`) lists it; default: the pivot table at the active cell",
+    "type": "string"
    },
    "replace": {
     "description": "replace the existing pivot table output in place",
@@ -4271,17 +4253,8 @@
     "type": "string"
    },
    "pivot": {
-    "description": "default: the pivot table at the active cell",
-    "oneOf": [
-     {
-      "description": "a pivot table name",
-      "type": "string"
-     },
-     {
-      "description": "a pivot table id",
-      "type": "integer"
-     }
-    ]
+    "description": "the pivot table's id, such as \"pivot:1:1\", as sheet_inspect (`workbook.sheets[].pivots[].id`) lists it; default: the pivot table at the active cell",
+    "type": "string"
    },
    "replace": {
     "description": "replace the existing pivot table output in place",
@@ -4293,17 +4266,8 @@
   "description": "Deletes a pivot table and clears the cells it occupied.",
   "params": {
    "pivot": {
-    "description": "default: the pivot table at the active cell",
-    "oneOf": [
-     {
-      "description": "a pivot table name",
-      "type": "string"
-     },
-     {
-      "description": "a pivot table id",
-      "type": "integer"
-     }
-    ]
+    "description": "the pivot table's id, such as \"pivot:1:1\", as sheet_inspect (`workbook.sheets[].pivots[].id`) lists it; default: the pivot table at the active cell",
+    "type": "string"
    }
   }
  },
@@ -4437,17 +4401,8 @@
   },
   "params": {
    "pivot": {
-    "description": "default: the pivot table at the active cell",
-    "oneOf": [
-     {
-      "description": "a pivot table name",
-      "type": "string"
-     },
-     {
-      "description": "a pivot table id",
-      "type": "integer"
-     }
-    ]
+    "description": "the pivot table's id, such as \"pivot:1:1\", as sheet_inspect (`workbook.sheets[].pivots[].id`) lists it; default: the pivot table at the active cell",
+    "type": "string"
    }
   }
  },
@@ -4459,17 +4414,8 @@
     "type": "string"
    },
    "pivot": {
-    "description": "default: the pivot table at the active cell",
-    "oneOf": [
-     {
-      "description": "a pivot table name",
-      "type": "string"
-     },
-     {
-      "description": "a pivot table id",
-      "type": "integer"
-     }
-    ]
+    "description": "the pivot table's id, such as \"pivot:1:1\", as sheet_inspect (`workbook.sheets[].pivots[].id`) lists it; default: the pivot table at the active cell",
+    "type": "string"
    },
    "replace": {
     "description": "replace the existing pivot table output in place",
@@ -4494,17 +4440,8 @@
   "description": "Turns a pivot table's grand totals off or on, for rows, columns or both.",
   "params": {
    "pivot": {
-    "description": "default: the pivot table at the active cell",
-    "oneOf": [
-     {
-      "description": "a pivot table name",
-      "type": "string"
-     },
-     {
-      "description": "a pivot table id",
-      "type": "integer"
-     }
-    ]
+    "description": "the pivot table's id, such as \"pivot:1:1\", as sheet_inspect (`workbook.sheets[].pivots[].id`) lists it; default: the pivot table at the active cell",
+    "type": "string"
    }
   }
  },
@@ -4516,17 +4453,8 @@
     "type": "string"
    },
    "pivot": {
-    "description": "default: the pivot table at the active cell",
-    "oneOf": [
-     {
-      "description": "a pivot table name",
-      "type": "string"
-     },
-     {
-      "description": "a pivot table id",
-      "type": "integer"
-     }
-    ]
+    "description": "the pivot table's id, such as \"pivot:1:1\", as sheet_inspect (`workbook.sheets[].pivots[].id`) lists it; default: the pivot table at the active cell",
+    "type": "string"
    },
    "replace": {
     "description": "replace the existing pivot table output in place",
@@ -4538,17 +4466,8 @@
   "description": "Sets a pivot table's layout form, grand totals, subtotals and style in one call.",
   "params": {
    "pivot": {
-    "description": "default: the pivot table at the active cell",
-    "oneOf": [
-     {
-      "description": "a pivot table name",
-      "type": "string"
-     },
-     {
-      "description": "a pivot table id",
-      "type": "integer"
-     }
-    ]
+    "description": "the pivot table's id, such as \"pivot:1:1\", as sheet_inspect (`workbook.sheets[].pivots[].id`) lists it; default: the pivot table at the active cell",
+    "type": "string"
    },
    "replace": {
     "description": "replace the existing pivot table output in place",
@@ -4585,17 +4504,8 @@
     "type": "string"
    },
    "pivot": {
-    "description": "default: the pivot table at the active cell",
-    "oneOf": [
-     {
-      "description": "a pivot table name",
-      "type": "string"
-     },
-     {
-      "description": "a pivot table id",
-      "type": "integer"
-     }
-    ]
+    "description": "the pivot table's id, such as \"pivot:1:1\", as sheet_inspect (`workbook.sheets[].pivots[].id`) lists it; default: the pivot table at the active cell",
+    "type": "string"
    },
    "replace": {
     "description": "replace the existing pivot table output in place",
@@ -4607,17 +4517,8 @@
   "description": "Recalculates a pivot table from its source data.",
   "params": {
    "pivot": {
-    "description": "default: the pivot table at the active cell",
-    "oneOf": [
-     {
-      "description": "a pivot table name",
-      "type": "string"
-     },
-     {
-      "description": "a pivot table id",
-      "type": "integer"
-     }
-    ]
+    "description": "the pivot table's id, such as \"pivot:1:1\", as sheet_inspect (`workbook.sheets[].pivots[].id`) lists it; default: the pivot table at the active cell",
+    "type": "string"
    },
    "replace": {
     "description": "replace the existing pivot table output in place",
@@ -4633,17 +4534,8 @@
     "type": "string"
    },
    "pivot": {
-    "description": "default: the pivot table at the active cell",
-    "oneOf": [
-     {
-      "description": "a pivot table name",
-      "type": "string"
-     },
-     {
-      "description": "a pivot table id",
-      "type": "integer"
-     }
-    ]
+    "description": "the pivot table's id, such as \"pivot:1:1\", as sheet_inspect (`workbook.sheets[].pivots[].id`) lists it; default: the pivot table at the active cell",
+    "type": "string"
    },
    "replace": {
     "description": "replace the existing pivot table output in place",
@@ -4655,17 +4547,8 @@
   "description": "Sets a pivot table's report layout to compact, outline or tabular form.",
   "params": {
    "pivot": {
-    "description": "default: the pivot table at the active cell",
-    "oneOf": [
-     {
-      "description": "a pivot table name",
-      "type": "string"
-     },
-     {
-      "description": "a pivot table id",
-      "type": "integer"
-     }
-    ]
+    "description": "the pivot table's id, such as \"pivot:1:1\", as sheet_inspect (`workbook.sheets[].pivots[].id`) lists it; default: the pivot table at the active cell",
+    "type": "string"
    }
   }
  },
@@ -4677,17 +4560,8 @@
     "type": "string"
    },
    "pivot": {
-    "description": "default: the pivot table at the active cell",
-    "oneOf": [
-     {
-      "description": "a pivot table name",
-      "type": "string"
-     },
-     {
-      "description": "a pivot table id",
-      "type": "integer"
-     }
-    ]
+    "description": "the pivot table's id, such as \"pivot:1:1\", as sheet_inspect (`workbook.sheets[].pivots[].id`) lists it; default: the pivot table at the active cell",
+    "type": "string"
    },
    "replace": {
     "description": "replace the existing pivot table output in place",
@@ -4699,17 +4573,8 @@
   "description": "Applies a pivot table style such as PivotStyleMedium9.",
   "params": {
    "pivot": {
-    "description": "default: the pivot table at the active cell",
-    "oneOf": [
-     {
-      "description": "a pivot table name",
-      "type": "string"
-     },
-     {
-      "description": "a pivot table id",
-      "type": "integer"
-     }
-    ]
+    "description": "the pivot table's id, such as \"pivot:1:1\", as sheet_inspect (`workbook.sheets[].pivots[].id`) lists it; default: the pivot table at the active cell",
+    "type": "string"
    }
   }
  },
@@ -4717,17 +4582,8 @@
   "description": "Shows a pivot table's subtotals at the top or bottom of each group, or hides them.",
   "params": {
    "pivot": {
-    "description": "default: the pivot table at the active cell",
-    "oneOf": [
-     {
-      "description": "a pivot table name",
-      "type": "string"
-     },
-     {
-      "description": "a pivot table id",
-      "type": "integer"
-     }
-    ]
+    "description": "the pivot table's id, such as \"pivot:1:1\", as sheet_inspect (`workbook.sheets[].pivots[].id`) lists it; default: the pivot table at the active cell",
+    "type": "string"
    }
   }
  },
@@ -4746,17 +4602,8 @@
     "type": "string"
    },
    "pivot": {
-    "description": "default: the pivot table at the active cell",
-    "oneOf": [
-     {
-      "description": "a pivot table name",
-      "type": "string"
-     },
-     {
-      "description": "a pivot table id",
-      "type": "integer"
-     }
-    ]
+    "description": "the pivot table's id, such as \"pivot:1:1\", as sheet_inspect (`workbook.sheets[].pivots[].id`) lists it; default: the pivot table at the active cell",
+    "type": "string"
    },
    "replace": {
     "description": "replace the existing pivot table output in place",
@@ -5383,7 +5230,7 @@
     "type": "boolean"
    },
    "table": {
-    "description": "a table name; default: the table at the active cell",
+    "description": "the table's id, such as \"table:1:1\", as sheet_inspect (`workbook.sheets[].tables[].id`) lists it; default: the table at the active cell",
     "type": "string"
    }
   }
@@ -5396,7 +5243,7 @@
     "type": "boolean"
    },
    "table": {
-    "description": "a table name; default: the table at the active cell",
+    "description": "the table's id, such as \"table:1:1\", as sheet_inspect (`workbook.sheets[].tables[].id`) lists it; default: the table at the active cell",
     "type": "string"
    }
   }
@@ -5405,7 +5252,7 @@
   "description": "Converts a table back to a normal range, keeping its values and formatting.",
   "params": {
    "table": {
-    "description": "a table name; default: the table at the active cell",
+    "description": "the table's id, such as \"table:1:1\", as sheet_inspect (`workbook.sheets[].tables[].id`) lists it; default: the table at the active cell",
     "type": "string"
    }
   }
@@ -5418,7 +5265,7 @@
     "type": "boolean"
    },
    "table": {
-    "description": "a table name; default: the table at the active cell",
+    "description": "the table's id, such as \"table:1:1\", as sheet_inspect (`workbook.sheets[].tables[].id`) lists it; default: the table at the active cell",
     "type": "string"
    }
   }
@@ -5431,7 +5278,7 @@
     "type": "boolean"
    },
    "table": {
-    "description": "a table name; default: the table at the active cell",
+    "description": "the table's id, such as \"table:1:1\", as sheet_inspect (`workbook.sheets[].tables[].id`) lists it; default: the table at the active cell",
     "type": "string"
    }
   }
@@ -5444,7 +5291,7 @@
     "type": "boolean"
    },
    "table": {
-    "description": "a table name; default: the table at the active cell",
+    "description": "the table's id, such as \"table:1:1\", as sheet_inspect (`workbook.sheets[].tables[].id`) lists it; default: the table at the active cell",
     "type": "string"
    }
   }
@@ -5458,7 +5305,7 @@
     "description": "Absolute column letters or zero-based offsets from the table's first column."
    },
    "table": {
-    "description": "a table name; default: the table at the active cell",
+    "description": "the table's id, such as \"table:1:1\", as sheet_inspect (`workbook.sheets[].tables[].id`) lists it; default: the table at the active cell",
     "type": "string"
    }
   }
@@ -5467,7 +5314,7 @@
   "description": "Renames a table; structured references to it follow the new name.",
   "params": {
    "table": {
-    "description": "a table name; default: the table at the active cell",
+    "description": "the table's id, such as \"table:1:1\", as sheet_inspect (`workbook.sheets[].tables[].id`) lists it; default: the table at the active cell",
     "type": "string"
    }
   }
@@ -5476,7 +5323,7 @@
   "description": "Resizes a table to a new range that keeps the same header row.",
   "params": {
    "table": {
-    "description": "a table name; default: the table at the active cell",
+    "description": "the table's id, such as \"table:1:1\", as sheet_inspect (`workbook.sheets[].tables[].id`) lists it; default: the table at the active cell",
     "type": "string"
    }
   }
@@ -5489,7 +5336,7 @@
     "type": "boolean"
    },
    "table": {
-    "description": "a table name; default: the table at the active cell",
+    "description": "the table's id, such as \"table:1:1\", as sheet_inspect (`workbook.sheets[].tables[].id`) lists it; default: the table at the active cell",
     "type": "string"
    }
   }
@@ -5506,7 +5353,7 @@
     "type": "json"
    },
    "replace": {
-    "description": "the name of the workbook's style to modify",
+    "description": "the workbook's style to modify, by its id (`style:table:…`), as sheet_query lists it",
     "type": "string"
    },
    "default": {
@@ -5519,7 +5366,7 @@
   "description": "Deletes a table style the workbook defines; tables that used it take the default style.",
   "params": {
    "name": {
-    "description": "the style's name",
+    "description": "the style to delete, by its id (`style:table:…`), as sheet_query lists it",
     "type": "string"
    }
   }
@@ -5528,7 +5375,7 @@
   "description": "Makes a table style the workbook's default, the one Format as Table and new tables take (\"\" goes back to Kition Sheet's).",
   "params": {
    "name": {
-    "description": "a table style name, or \"\"",
+    "description": "a built-in table style by its name, such as TableStyleMedium2, one the workbook defines by its id (`style:table:…`), as sheet_query lists it, or \"\"",
     "type": "string"
    }
   }
@@ -5573,10 +5420,10 @@
   }
  },
  "table.style": {
-  "description": "Applies a table style to a table: a built-in one (TableStyleLight1\u202621, TableStyleMedium1\u202628, TableStyleDark1\u202611), one the workbook defines, or None for no style.",
+  "description": "Applies a table style to a table: a built-in one (TableStyleLight1\u202621, TableStyleMedium1\u202628, TableStyleDark1\u202611) by its name, one the workbook defines by its id (`style:table:…`), as sheet_query lists it, or None for no style.",
   "params": {
    "table": {
-    "description": "a table name; default: the table at the active cell",
+    "description": "the table's id, such as \"table:1:1\", as sheet_inspect (`workbook.sheets[].tables[].id`) lists it; default: the table at the active cell",
     "type": "string"
    }
   }
@@ -5589,7 +5436,7 @@
     "type": "string"
    },
    "table": {
-    "description": "a table name; default: the table at the active cell",
+    "description": "the table's id, such as \"table:1:1\", as sheet_inspect (`workbook.sheets[].tables[].id`) lists it; default: the table at the active cell",
     "type": "string"
    }
   }
@@ -5601,7 +5448,7 @@
     "type": "string"
    },
    "table": {
-    "description": "a table name; default: the table at the active cell",
+    "description": "the table's id, such as \"table:1:1\", as sheet_inspect (`workbook.sheets[].tables[].id`) lists it; default: the table at the active cell",
     "type": "string"
    }
   }
@@ -5610,7 +5457,7 @@
   "description": "Shows or hides the total row of a table (default: the table at the active cell).",
   "params": {
    "table": {
-    "description": "a table name; default: the table at the active cell",
+    "description": "the table's id, such as \"table:1:1\", as sheet_inspect (`workbook.sheets[].tables[].id`) lists it; default: the table at the active cell",
     "type": "string"
    }
   }
@@ -5632,14 +5479,14 @@
   "description": "Freezes the columns left of a cell (default: the active cell) of a sheet (`sheet`, default the active sheet) and no rows, replacing any frozen panes (Freeze to Column). Fails on the first column."
  },
  "view.gridlineColor": {
-  "description": "Sets the colour of a sheet's gridlines (`sheet`, default the active sheet) on screen and on printed pages, an RGB colour object ({\"rgb\": \"#3366FF\"}), or back to the automatic grey with {\"auto\": true}. Saved with the sheet.",
+  "description": "Sets the colour of a sheet's gridlines (`sheet`, default the active sheet) on screen and on printed pages, an RGB colour object ({\"rgb\": \"#3366FF\"}), or back to the automatic grey with {\"auto\": true}. Saved with the sheet: a .ksheet file keeps the colour itself, an .xlsx file the nearest of the few it has for gridlines, which the answer names (`xlsxColor`) when it is another colour.",
   "params": {
    "color": { "description": "{\"rgb\": \"#RRGGBB\"}, or {\"auto\": true}", "type": "object", "additionalProperties": true }
   },
   "output": {
    "type": "object",
    "additionalProperties": false,
-   "properties": { "color": { "type": "object", "additionalProperties": true, "description": "the colour as written back: {\"rgb\": \"#RRGGBB\"} or {\"auto\": true}" } }
+   "properties": { "color": { "type": "object", "additionalProperties": true, "description": "the colour as written back: {\"rgb\": \"#RRGGBB\"} or {\"auto\": true}" }, "xlsxColor": { "type": "object", "additionalProperties": true, "description": "the colour an .xlsx file keeps, when it is another one" } }
   }
  },
  "view.focusCell": {
@@ -5658,7 +5505,7 @@
   "description": "Freezes the first column of a sheet (`sheet`, default the active sheet) so it stays visible while scrolling."
  },
  "view.freezePanes": {
-  "description": "Freezes the rows above and the columns to the left of a cell (default: the active cell) of a sheet (`sheet`, default the active sheet) so they stay visible while scrolling."
+  "description": "Freezes the rows above and the columns to the left of `cell` of a sheet (`sheet`, default the active sheet) so they stay visible while scrolling. Without `cell` it takes the frozen panes away when the sheet has some, and freezes at the active cell when it has none. `top` is the top-left cell of the whole view, where the frozen rows and columns start, not where the part below them is scrolled to; where it is not above, or not left of, `cell`, the sheet's first row, or column, is used instead. Answers the rows and columns frozen (`freeze`) and the view's top-left cell (`top`)."
  },
  "view.freezeTopRow": {
   "description": "Freezes the first row of a sheet (`sheet`, default the active sheet) so it stays visible while scrolling."

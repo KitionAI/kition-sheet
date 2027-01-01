@@ -127,13 +127,13 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `table.styles` (reads): Answers the table style gallery: the theme colours (Text 1, Accent 1–6), the built-in styles in light, medium and dark groups for one of them with a 5×5 preview each, the workbook's own styles, the default style, the active table's style, and the range Format as Table would take.
   - `slot` integer, the gallery's theme colour: 0 Text 1, 1–6 Accent 1–6; default: the active table's, else Accent 1
 - `table.deleteStyle` (writes): Deletes a table style the workbook defines; tables that used it take the default style.
-  - `name` string, required, the style's name
+  - `name` string, required, the style to delete, by its id (`style:table:…`), as sheet_query lists it
 - `table.setDefaultStyle` (writes): Makes a table style the workbook's default, the one Format as Table and new tables take ("" goes back to Kition Sheet's).
-  - `name` string, required, a table style name, or ""
+  - `name` string, required, a built-in table style by its name, such as TableStyleMedium2, one the workbook defines by its id (`style:table:…`), as sheet_query lists it, or ""
 - `table.totalFunction` (writes): Sets the function shown in a table column's total row (sum, average, count, max, min…) or removes it with none.
   - `column` string, required, like Sales
   - `function` string
-  - `table` string, a table name; default: the table at the active cell
+  - `table` string, the table's id, such as "table:1:1", as sheet_inspect (`workbook.sheets[].tables[].id`) lists it; default: the table at the active cell
 - `object.setAnchorMode` (writes): Sets how a chart, image or shape follows its cells: move and size with them, move only, or stay fixed.
   - `id` integer or string, required, an id
   - `kind` string, required, one of `chart` | `image` | `shape`
@@ -273,37 +273,37 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `to` string, required, what replaces it
   - `word` string, required, the misspelled word, as the cell has it
 - `pivot.fields` (reads): Answers a pivot table's source fields (name, numeric, date, sample values) and its current layout; select a cell in the pivot table or name it.
-  - `pivot` string or integer, default: the pivot table at the active cell
+  - `pivot` string, the pivot table's id, such as "pivot:1:1", as sheet_inspect (`workbook.sheets[].pivots[].id`) lists it; default: the pivot table at the active cell
 - `pivot.list` (reads): Lists every pivot table in the workbook with its name, sheet, location and source. No parameters.
 - `pivot.addField` (writes): Adds a source field to a pivot table's rows, columns, values or filters, with the summary function for values.
   - `area` string, required, one of `rows` | `columns` | `values` | `filters`
   - `field` string, required, a source field name or a value field caption
   - `function` string
   - `name` string
-  - `pivot` string or integer, default: the pivot table at the active cell
+  - `pivot` string, the pivot table's id, such as "pivot:1:1", as sheet_inspect (`workbook.sheets[].pivots[].id`) lists it; default: the pivot table at the active cell
   - `position` integer, a position counted from 0 (the first is 0)
   - `replace` boolean, replace the existing pivot table output in place
 - `pivot.removeField` (writes): Removes a field (or a value caption) from a pivot table area.
   - `area` string, one of `rows` | `columns` | `values` | `filters`
   - `field` string, required, a source field name or a value field caption
-  - `pivot` string or integer, default: the pivot table at the active cell
+  - `pivot` string, the pivot table's id, such as "pivot:1:1", as sheet_inspect (`workbook.sheets[].pivots[].id`) lists it; default: the pivot table at the active cell
   - `replace` boolean, replace the existing pivot table output in place
 - `pivot.moveField` (writes): Moves a field between pivot table areas or to a position within one.
   - `field` string, required, a source field name or a value field caption
   - `from` string, required, one of `rows` | `columns` | `values` | `filters`
-  - `pivot` string or integer, default: the pivot table at the active cell
+  - `pivot` string, the pivot table's id, such as "pivot:1:1", as sheet_inspect (`workbook.sheets[].pivots[].id`) lists it; default: the pivot table at the active cell
   - `position` integer, a position counted from 0 (the first is 0)
   - `replace` boolean, replace the existing pivot table output in place
   - `to` string, required, one of `rows` | `columns` | `values` | `filters`
 - `pivot.filter` (writes): Shows only the chosen items of a pivot table field, or all items with null.
   - `field` string, required, a source field name or a value field caption
-  - `pivot` string or integer, default: the pivot table at the active cell
+  - `pivot` string, the pivot table's id, such as "pivot:1:1", as sheet_inspect (`workbook.sheets[].pivots[].id`) lists it; default: the pivot table at the active cell
   - `replace` boolean, replace the existing pivot table output in place
   - `selected` array or null
 - `pivot.sort` (writes): Sorts a pivot table field's items ascending or descending, or back to source order.
   - `field` string, required, a source field name or a value field caption
   - `order` string, one of `asc` | `desc` | `none`
-  - `pivot` string or integer, default: the pivot table at the active cell
+  - `pivot` string, the pivot table's id, such as "pivot:1:1", as sheet_inspect (`workbook.sheets[].pivots[].id`) lists it; default: the pivot table at the active cell
   - `replace` boolean, replace the existing pivot table output in place
 - `data.scenarioAdd` (writes): Saves a what-if scenario: a name, up to 32 changing cells and their values (default: the current values).
   - `changing` string, required, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1)
@@ -551,48 +551,48 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `default` boolean, make it the workbook's default table style
   - `elements` json, by part (wholeTable, headerRow, totalRow, firstColumn, lastColumn, firstRowStripe, secondRowStripe, firstColumnStripe, secondColumnStripe): {fill, color, bold, italic, border, lines, size}, colours as colour objects ({"rgb": "#123456"}, {"theme": "accent1"}), as table.styles reads them back
   - `name` string, required, the style's name
-  - `replace` string, the name of the workbook's style to modify
+  - `replace` string, the workbook's style to modify, by its id (`style:table:…`), as sheet_query lists it
 
 ### Table > Table Style Options
 
 - `table.totalRow` (writes): Shows or hides the total row of a table (default: the table at the active cell).
-  - `table` string, a table name; default: the table at the active cell
+  - `table` string, the table's id, such as "table:1:1", as sheet_inspect (`workbook.sheets[].tables[].id`) lists it; default: the table at the active cell
   - `totalRow` boolean
 - `table.bandedRows` (writes): Turns banded (striped) rows on or off for a table.
   - `bandedRows` boolean, true turns it on, false off; left out, it toggles
-  - `table` string, a table name; default: the table at the active cell
+  - `table` string, the table's id, such as "table:1:1", as sheet_inspect (`workbook.sheets[].tables[].id`) lists it; default: the table at the active cell
 - `table.bandedColumns` (writes): Turns banded columns on or off for a table.
   - `bandedColumns` boolean, true turns it on, false off; left out, it toggles
-  - `table` string, a table name; default: the table at the active cell
+  - `table` string, the table's id, such as "table:1:1", as sheet_inspect (`workbook.sheets[].tables[].id`) lists it; default: the table at the active cell
 - `table.headerRow` (writes): Shows or hides the header row of a table: hidden, the header's cells leave the table; shown again, the row above the data takes the column names.
   - `headerRow` boolean, true turns it on, false off; left out, it toggles
-  - `table` string, a table name; default: the table at the active cell
+  - `table` string, the table's id, such as "table:1:1", as sheet_inspect (`workbook.sheets[].tables[].id`) lists it; default: the table at the active cell
 - `table.filterButton` (writes): Shows or hides the filter buttons in a table's header row.
   - `filterButton` boolean, true turns it on, false off; left out, it toggles
-  - `table` string, a table name; default: the table at the active cell
+  - `table` string, the table's id, such as "table:1:1", as sheet_inspect (`workbook.sheets[].tables[].id`) lists it; default: the table at the active cell
 - `table.firstColumn` (writes): Turns special formatting of a table's first column on or off.
   - `firstColumn` boolean, true turns it on, false off; left out, it toggles
-  - `table` string, a table name; default: the table at the active cell
+  - `table` string, the table's id, such as "table:1:1", as sheet_inspect (`workbook.sheets[].tables[].id`) lists it; default: the table at the active cell
 - `table.lastColumn` (writes): Turns special formatting of a table's last column on or off.
   - `lastColumn` boolean, true turns it on, false off; left out, it toggles
-  - `table` string, a table name; default: the table at the active cell
+  - `table` string, the table's id, such as "table:1:1", as sheet_inspect (`workbook.sheets[].tables[].id`) lists it; default: the table at the active cell
 
 ### Table > Table Styles
 
-- `table.style` (writes): Applies a table style to a table: a built-in one (TableStyleLight1…21, TableStyleMedium1…28, TableStyleDark1…11), one the workbook defines, or None for no style.
+- `table.style` (writes): Applies a table style to a table: a built-in one (TableStyleLight1…21, TableStyleMedium1…28, TableStyleDark1…11) by its name, one the workbook defines by its id (`style:table:…`), as sheet_query lists it, or None for no style.
   - `style` json, "TableStyleMedium2" | a style the workbook defines | "None" (no style); no style
-  - `table` string, a table name; default: the table at the active cell
+  - `table` string, the table's id, such as "table:1:1", as sheet_inspect (`workbook.sheets[].tables[].id`) lists it; default: the table at the active cell
 
 ### Table > Properties
 
 - `table.rename` (writes): Renames a table; structured references to it follow the new name.
   - `name` string, required
-  - `table` string, a table name; default: the table at the active cell
+  - `table` string, the table's id, such as "table:1:1", as sheet_inspect (`workbook.sheets[].tables[].id`) lists it; default: the table at the active cell
 
 ### Table > Tools
 
 - `table.convertToRange` (writes): Converts a table back to a normal range, keeping its values and formatting.
-  - `table` string, a table name; default: the table at the active cell
+  - `table` string, the table's id, such as "table:1:1", as sheet_inspect (`workbook.sheets[].tables[].id`) lists it; default: the table at the active cell
 
 ### Insert > Charts
 
@@ -762,7 +762,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 ### Data > Outline
 
-- `data.group` (writes): Groups rows (2:5) or columns (B:C) into an outline level that can be collapsed.
+- `data.group` (writes): Groups rows (2:5) or columns (B:C) into an outline level that can be collapsed; rows and columns are two calls.
   - `cols` string, like B:C; one of several alternative parameters
   - `rows` string, a row span such as 2:5 or Data!2:5; default: the selection's rows
   - `sheet` json
@@ -852,7 +852,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 ### View > Window > Freeze Panes
 
-- `view.freezePanes` (writes): Freezes the rows above and the columns to the left of a cell (default: the active cell) of a sheet (`sheet`, default the active sheet) so they stay visible while scrolling.
+- `view.freezePanes` (writes): Freezes the rows above and the columns to the left of `cell` of a sheet (`sheet`, default the active sheet) so they stay visible while scrolling. Without `cell` it takes the frozen panes away when the sheet has some, and freezes at the active cell when it has none. `top` is the top-left cell of the whole view, where the frozen rows and columns start, not where the part below them is scrolled to; where it is not above, or not left of, `cell`, the sheet's first row, or column, is used instead. Answers the rows and columns frozen (`freeze`) and the view's top-left cell (`top`).
   - `cell` string, like B2; rows above and columns left of it freeze
   - `sheet` json
   - `top` string, like A11; the view's top-left cell: the panes start there, rows above and columns left of it stay out of view, as a scrolled view freezes
@@ -864,7 +864,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `view.gridlines` (writes): Shows or hides the cell gridlines of a sheet (`sheet`, default the active sheet) on screen; use page.printGridlines for printing.
   - `sheet` json
   - `showGridlines` boolean, true turns it on, false off; left out, it toggles
-- `view.gridlineColor` (writes): Sets the colour of a sheet's gridlines (`sheet`, default the active sheet) on screen and on printed pages, an RGB colour object ({"rgb": "#3366FF"}), or back to the automatic grey with {"auto": true}. Saved with the sheet.
+- `view.gridlineColor` (writes): Sets the colour of a sheet's gridlines (`sheet`, default the active sheet) on screen and on printed pages, an RGB colour object ({"rgb": "#3366FF"}), or back to the automatic grey with {"auto": true}. Saved with the sheet: a .ksheet file keeps the colour itself, an .xlsx file the nearest of the few it has for gridlines, which the answer names (`xlsxColor`) when it is another colour.
   - `color` object, required, {"rgb": "#RRGGBB"}, or {"auto": true}
   - `sheet` json
 - `view.headings` (writes): Shows or hides the row and column headings of a sheet (`sheet`, default the active sheet).
@@ -946,7 +946,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 - `table.resize` (writes): Resizes a table to a new range that keeps the same header row.
   - `range` string, required, like A1:F20
-  - `table` string, a table name; default: the table at the active cell
+  - `table` string, the table's id, such as "table:1:1", as sheet_inspect (`workbook.sheets[].tables[].id`) lists it; default: the table at the active cell
 
 ### Data > Import Data
 
@@ -1022,14 +1022,14 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `index` integer, one of several alternative parameters
   - `name` string
   - `numberFormat` string, a number format code such as #,##0
-  - `pivot` string or integer, default: the pivot table at the active cell
+  - `pivot` string, the pivot table's id, such as "pivot:1:1", as sheet_inspect (`workbook.sheets[].pivots[].id`) lists it; default: the pivot table at the active cell
   - `replace` boolean, replace the existing pivot table output in place
   - `showAs` string, one of `normal` | `percentOfGrandTotal` | `percentOfColumnTotal` | `percentOfRowTotal` | `runningTotal` | `rank`
 - `pivot.collapse` (writes): Collapses or expands items of a pivot table field (default: all items).
   - `collapse` boolean, default `true`
   - `field` string, required, a source field name or a value field caption
   - `items` json[], [labels] (default: all); default: all
-  - `pivot` string or integer, default: the pivot table at the active cell
+  - `pivot` string, the pivot table's id, such as "pivot:1:1", as sheet_inspect (`workbook.sheets[].pivots[].id`) lists it; default: the pivot table at the active cell
   - `replace` boolean, replace the existing pivot table output in place
 
 ### Pivot Table Analyze > Group
@@ -1037,7 +1037,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `pivot.group` (writes): Groups a pivot table date field by years, quarters, months or days, or ungroups it.
   - `by` string, one of `years` | `quarters` | `months` | `days` | `none`
   - `field` string, required, a source field name or a value field caption
-  - `pivot` string or integer, default: the pivot table at the active cell
+  - `pivot` string, the pivot table's id, such as "pivot:1:1", as sheet_inspect (`workbook.sheets[].pivots[].id`) lists it; default: the pivot table at the active cell
   - `replace` boolean, replace the existing pivot table output in place
 
 ### Pivot Table Design > Layout
@@ -1046,7 +1046,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `grandTotalsColumns` boolean
   - `grandTotalsRows` boolean
   - `layout` string, one of `compact` | `outline` | `tabular`
-  - `pivot` string or integer, default: the pivot table at the active cell
+  - `pivot` string, the pivot table's id, such as "pivot:1:1", as sheet_inspect (`workbook.sheets[].pivots[].id`) lists it; default: the pivot table at the active cell
   - `replace` boolean, replace the existing pivot table output in place
   - `showHeaders` boolean
   - `style` string, like PivotStyleLight16
@@ -1055,17 +1055,17 @@ Defaults the engine states in its schemas (other defaults are named in the param
 ### Pivot Table Analyze > Data
 
 - `pivot.refresh` (writes): Recalculates a pivot table from its source data.
-  - `pivot` string or integer, default: the pivot table at the active cell
+  - `pivot` string, the pivot table's id, such as "pivot:1:1", as sheet_inspect (`workbook.sheets[].pivots[].id`) lists it; default: the pivot table at the active cell
   - `replace` boolean, replace the existing pivot table output in place
 - `pivot.changeSource` (writes): Points a pivot table at a new source range or table; fields missing from the new source are removed.
-  - `pivot` string or integer, default: the pivot table at the active cell
+  - `pivot` string, the pivot table's id, such as "pivot:1:1", as sheet_inspect (`workbook.sheets[].pivots[].id`) lists it; default: the pivot table at the active cell
   - `replace` boolean, replace the existing pivot table output in place
   - `source` string, required, a range in A1 notation such as Sheet1!$A$1:$E$200, or a table name
 
 ### Pivot Table Analyze > Actions
 
 - `pivot.delete` (writes): Deletes a pivot table and clears the cells it occupied.
-  - `pivot` string or integer, default: the pivot table at the active cell
+  - `pivot` string, the pivot table's id, such as "pivot:1:1", as sheet_inspect (`workbook.sheets[].pivots[].id`) lists it; default: the pivot table at the active cell
 
 ### Data > Forecast > What-If Analysis
 

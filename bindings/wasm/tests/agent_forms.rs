@@ -104,3 +104,21 @@ fn an_agents_sort_key_with_a_member_it_does_not_have_is_refused() {
     doc.execute_as("data.sort", params, &agent).unwrap();
     assert_eq!(doc.execute("cell.get", json!({ "cell": "A1" })).unwrap()["input"], json!("3"));
 }
+
+/// Find All of a text no cell holds: an agent reads that no cell matches, as without `all`; the
+/// person's Find All is told in words.
+#[test]
+fn an_agent_that_finds_nothing_reads_that_no_cell_matches() {
+    let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
+    doc.execute("range.setValues", json!({ "range": "A1:B2", "values": [["North", 1], ["South", 2]] })).unwrap();
+    let agent = Origin::agent("agent:test");
+    for within in ["sheet", "workbook"] {
+        let nowhere = json!({ "text": "nowhere", "all": true, "within": within });
+        assert_eq!(doc.execute_as("edit.find", nowhere.clone(), &agent).unwrap(), json!({ "count": 0, "results": [] }), "{within}");
+        assert_eq!(doc.execute("edit.find", nowhere).unwrap_err(), "We couldn't find what you were looking for: nowhere", "{within}");
+    }
+    let found = doc.execute_as("edit.find", json!({ "text": "North", "all": true }), &agent).unwrap();
+    assert_eq!((&found["count"], &found["results"][0]["cell"]), (&json!(1), &json!("A1")));
+    // A search that cannot run is still refused.
+    assert!(doc.execute_as("edit.find", json!({ "text": "", "all": true }), &agent).is_err());
+}

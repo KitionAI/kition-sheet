@@ -1041,7 +1041,7 @@ features:
     paths: [crates/engine/engine/src/cmd/edit.rs, web/src/ribbon/HomeTab.tsx, crates/engine/engine/src/cmd/spelling.rs]
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
-    cases: [sheet.edit.find-replace/save-reopen]
+    cases: [sheet.edit.find-replace/save-reopen, regressions/issue-find-all-without-a-match]
     since: "2026-11-17"
   - id: sheet.format.font
     title: "Font, size, colour, fill, borders and character styles"
@@ -1283,7 +1283,7 @@ features:
     paths: [crates/engine/engine/src/cmd/data.rs, crates/engine/engine/src/cmd/whatif.rs]
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
-    cases: [regressions/issue-8, regressions/issue-validation-number-bounds, regressions/issue-54, sheet.data.tools/save-reopen, regressions/issue-list-validation-unquoted, regressions/issue-list-of-a-sheet-name-or-a-function, regressions/issue-validation-of-each-cell, regressions/issue-subtotal-columns, regressions/issue-detail-without-group, regressions/issue-subtotal-data-rows, regressions/issue-subtotal-all-its-rows, regressions/issue-subtotal-beside-the-list, regressions/issue-subtotal-rows-shown, regressions/issue-57]
+    cases: [regressions/issue-8, regressions/issue-validation-number-bounds, regressions/issue-54, sheet.data.tools/save-reopen, regressions/issue-list-validation-unquoted, regressions/issue-list-of-a-sheet-name-or-a-function, regressions/issue-validation-of-each-cell, regressions/issue-subtotal-columns, regressions/issue-detail-without-group, regressions/issue-subtotal-data-rows, regressions/issue-subtotal-all-its-rows, regressions/issue-subtotal-beside-the-list, regressions/issue-subtotal-rows-shown, regressions/issue-57, regressions/issue-rows-and-columns-in-one-group]
     since: "2026-11-17"
   - id: sheet.data.import
     title: "Import from text and CSV, tables and ranges; queries and refresh"
@@ -1408,7 +1408,7 @@ features:
     paths: [crates/engine/engine/src/cmd/extra.rs, crates/engine/engine/src/cmd/view.rs, bindings/wasm/src/describe.rs, bindings/wasm/src/lib.rs]
     target: "Excel"
     gap: Save and reopen as .xlsx is proven by command for freezing panes and hiding gridlines; the feature's other commands are covered by engine tests only.
-    cases: [sheet.view.window/save-reopen]
+    cases: [sheet.view.window/save-reopen, regressions/issue-gridline-colour-in-xlsx]
     since: "2026-11-17"
   - id: sheet.page.setup
     title: "Orientation, size, margins, print area and titles, scaling, breaks, header and footer"

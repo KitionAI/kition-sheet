@@ -2556,7 +2556,7 @@ fn find(s: &mut Session, p: &Json) -> Result<Json> {
     let all = bool_param(p, "all").unwrap_or(false);
     if all {
         if hits.is_empty() {
-            return Err(EngineError::Other(format!("We couldn't find what you were looking for: {}", q.text)));
+            return Err(EngineError::NothingFound(format!("We couldn't find what you were looking for: {}", q.text)));
         }
         let list: Vec<Json> =
             hits.iter().map(|(si, c, t)| json!({"sheet": d.wb.sheet(*si).map(|s| s.name.clone()), "cell": c.a1(), "value": t})).collect();

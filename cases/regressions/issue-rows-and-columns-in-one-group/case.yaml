@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-rows-and-columns-in-one-group
+feature: sheet.data.tools
+intent: >-
+  Group, Ungroup, Hide Detail and Show Detail given rows and columns in one call are refused and change nothing,
+  instead of taking the rows alone.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/outline_answers.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: outline_answers
+      filter: rows_and_columns_in_one_call_
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2027-01-01"

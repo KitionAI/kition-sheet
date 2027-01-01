@@ -40,6 +40,14 @@ fn each_freeze_choice_replaces_the_frozen_panes() {
 }
 
 #[test]
+fn panes_taken_away_answer_where_the_view_is() {
+    let mut s = session();
+    run(&mut s, "view.freezePanes", json!({"cell": "C14", "top": "B11"}));
+    assert_eq!(run(&mut s, "view.freezePanes", json!({})), json!({"freeze": null, "top": "B11"}));
+    assert_eq!(freeze(&s), None);
+}
+
+#[test]
 fn nothing_to_freeze_above_or_left_of_the_first_cell() {
     let mut s = session();
     run(&mut s, "select.set", json!({"range": "A1"}));
@@ -99,4 +107,23 @@ fn the_highlight_is_the_persons_and_never_the_workbooks() {
     let d = s.doc().unwrap();
     assert!(!d.is_dirty(), "turning it on and choosing colours changes nothing in the workbook");
     assert_eq!(d.undo.len(), undo);
+}
+
+/// An .xlsx file keeps gridlines in one of the colours of its palette: setting another one says
+/// which, and a .ksheet keeps the colour itself.
+#[test]
+fn a_gridline_colour_answers_what_the_xlsx_file_keeps() {
+    let mut s = session();
+    for (given, kept) in [(0x3367FE, Some(0x3366FF)), (0x112233, Some(0x333333)), (0x3366FF, None)] {
+        let rgb = |color: u32| json!({"rgb": format!("#{color:06X}")});
+        let mut answer = json!({"color": rgb(given)});
+        if let Some(kept) = kept {
+            answer["xlsxColor"] = rgb(kept);
+        }
+        assert_eq!(run(&mut s, "view.gridlineColor", json!({"color": rgb(given)})), answer);
+        let opened = |name: &str, bytes: &[u8]| open_bytes(name, bytes).unwrap().0.active().unwrap().grid_color;
+        assert_eq!(opened("Grid.ksheet", &s.ksheet_bytes().unwrap()), Some(given));
+        assert_eq!(opened("Grid.xlsx", &save_bytes(&s.doc().unwrap().wb, "Grid.xlsx").unwrap()), Some(kept.unwrap_or(given)));
+    }
+    assert_eq!(run(&mut s, "view.gridlineColor", json!({"color": {"auto": true}})), json!({"color": {"auto": true}}));
 }

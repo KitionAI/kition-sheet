@@ -677,7 +677,11 @@ impl SheetDocument {
         let told = self.in_listed_form(command, &params);
         let params = if told { agent::complete(&self.session, command, params) } else { params };
         let mut lacks = None;
-        let result = self.session.execute(command, params).map_err(engine_error);
+        let result = match self.session.execute(command, params) {
+            // The person reads that nothing was found; such a call reads how many cells match, none.
+            Err(EngineError::NothingFound(_)) if told => Ok(json!({ "count": 0, "results": [] })),
+            other => other.map_err(engine_error),
+        };
         if result.is_ok()
             && matches!(command, "view.zoom" | "view.zoomToSelection" | "view.zoomIn" | "view.zoomOut" | "view.zoomToFit" | "view.zoomToActual")
         {
