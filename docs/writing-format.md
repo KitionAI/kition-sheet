@@ -1075,7 +1075,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `to` number, required
 - `data.scenarioManager` (reads): Lists the what-if scenarios of the active sheet (or every sheet with *) with their changing cells and values.
   - `sheet` integer or string
-- `data.dataTable` (writes): Fills a one- or two-variable data table: formulas evaluated for each input value down a column or across a row.
+- `data.dataTable` (writes): Fills the data table `range` with the results of its formulas for each input value. With columnInput the values are down its first column and the formulas in its first row, from the second column (D1:F4: values D2:D4, formulas E1 and F1); with rowInput the values are across its first row and the formulas in its first column, from the second row (D2); with both, the one formula is in its top-left cell (D1). Refused without a formula there; the answer's withoutFormula names the cells among them without one: an empty one's line stays as it is, a value is every result of its line.
   - `columnInput` string, like B2
   - `range` string, required, like D2:E10
   - `rowInput` string, like B1

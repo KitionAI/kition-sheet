@@ -61,7 +61,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Data Table…",
             ["Data", "Forecast", "What-If Analysis"],
             None,
-            "{range: \"D2:E10\", rowInput?: \"B1\", columnInput?: \"B2\"} one-variable (values down the first column with columnInput, or across the top row with rowInput; formulas in the other edge) or two-variable (formula in the top-left corner). Computes every result by substitution and writes static values (a snapshot, not a live {=TABLE()}); ≤100,000 cells.",
+            "{range: \"D2:E10\", rowInput?: \"B1\", columnInput?: \"B2\"} one-variable (columnInput: values down the first column, formulas in the first row from the second column, E2; rowInput: values across the first row, formulas in the first column from the second row, D3) or two-variable (both: formula in the top-left cell, D2). Computes every result by substitution and writes static values (a snapshot, not a live {=TABLE()}); ≤100,000 cells.",
             has_doc,
             data_table
         ),
@@ -650,28 +650,42 @@ fn data_table(s: &mut Session, p: &Json) -> Result<Json> {
     let d = s.doc()?;
     let sh = d.wb.sheet(si).ok_or(EngineError::NoDocument)?;
     let (r0, c0) = (r.start.row, r.start.col);
+    // Where the formulas are: above the results, beside them, or in the corner.
+    let (formulas, place): (Vec<CellRef>, &str) = match (row_in, col_in) {
+        (None, _) => {
+            ((c0 + 1..=r.end.col).map(|c| CellRef::new(r0, c)).collect(), "with `columnInput`, in the first row of `range` from its second column")
+        }
+        (Some(_), None) => {
+            ((r0 + 1..=r.end.row).map(|row| CellRef::new(row, c0)).collect(), "with `rowInput`, in the first column of `range` from its second row")
+        }
+        (Some(_), Some(_)) => (vec![r.start], "with both `rowInput` and `columnInput`, in the top-left cell of `range`"),
+    };
+    let has_formula = |c: &CellRef| sh.cell(*c).is_some_and(|cell| cell.formula.is_some()) || sh.spill.contains_key(c);
+    if !formulas.iter().any(has_formula) {
+        let at = RangeRef::new(formulas.first().copied().unwrap_or(r.start), formulas.last().copied().unwrap_or(r.start)).a1();
+        return Err(bad(CMD, format!("no formula to calculate in {at}: a data table has its formulas there ({place}), nothing was written")));
+    }
+    let without: Vec<String> = formulas.iter().filter(|c| !has_formula(c)).map(CellRef::a1).collect();
+    // A value there is every result of its line; an empty cell has none, and its line stays as it is.
+    let formulas: Vec<CellRef> = formulas.into_iter().filter(|c| has_formula(c) || !sh.value(*c).is_empty()).collect();
     let mut trial = Trial::new(d);
     let mut out: Vec<(CellRef, Value)> = Vec::with_capacity(body.count() as usize);
     let mode = match (row_in, col_in) {
         (None, Some((isi, ic))) => {
-            let reads: Vec<(usize, CellRef)> = (c0 + 1..=r.end.col).map(|c| (si, CellRef::new(r0, c))).collect();
+            let reads: Vec<(usize, CellRef)> = formulas.iter().map(|c| (si, *c)).collect();
             for row in r0 + 1..=r.end.row {
                 let v = sh.value(CellRef::new(row, c0));
                 let vals = trial.run(&[(isi, ic, v)], &reads);
-                for (k, val) in vals.into_iter().enumerate() {
-                    out.push((CellRef::new(row, c0 + 1 + k as u32), val));
-                }
+                out.extend(formulas.iter().zip(vals).map(|(c, val)| (CellRef::new(row, c.col), val)));
             }
             "column"
         }
         (Some((isi, ic)), None) => {
-            let reads: Vec<(usize, CellRef)> = (r0 + 1..=r.end.row).map(|row| (si, CellRef::new(row, c0))).collect();
+            let reads: Vec<(usize, CellRef)> = formulas.iter().map(|c| (si, *c)).collect();
             for col in c0 + 1..=r.end.col {
                 let v = sh.value(CellRef::new(r0, col));
                 let vals = trial.run(&[(isi, ic, v)], &reads);
-                for (k, val) in vals.into_iter().enumerate() {
-                    out.push((CellRef::new(r0 + 1 + k as u32, col), val));
-                }
+                out.extend(formulas.iter().zip(vals).map(|(c, val)| (CellRef::new(c.row, col), val)));
             }
             "row"
         }
@@ -699,7 +713,11 @@ fn data_table(s: &mut Session, p: &Json) -> Result<Json> {
         }
         Ok(())
     })?;
-    Ok(json!({"range": body.a1(), "cells": n, "mode": mode, "static": true}))
+    let mut answer = json!({"range": body.a1(), "cells": n, "mode": mode, "static": true});
+    if !without.is_empty() {
+        answer["withoutFormula"] = json!(without);
+    }
+    Ok(answer)
 }
 
 // ---------------------------------------------------------------- advanced filter

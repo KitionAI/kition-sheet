@@ -1305,7 +1305,7 @@ features:
     paths: [crates/engine/engine/src/cmd/whatif.rs]
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
-    cases: [sheet.data.what-if/save-reopen]
+    cases: [sheet.data.what-if/save-reopen, regressions/issue-data-table-without-formula]
     since: "2026-11-17"
   - id: sheet.formulas.functions
     title: "AutoSum, function library and recently used functions"

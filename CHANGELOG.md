@@ -131,6 +131,8 @@
 - An icon is described, moved, formatted and deleted by the id `icon.insert` answers, as a shape is. Words given with
   `drawing.text`, or typed on it, are written on it. Bold, a font or a colour while a shape's text is typed keeps what was
   typed.
+- `data.dataTable` without a formula where its formulas belong is refused and says which cells they go in. One with some of
+  them names the others (`withoutFormula`) and leaves their lines as they are.
 
 ## 0.2.2026123020
 

@@ -359,6 +359,16 @@ fn blind_paths_have_distinct_invocations_and_report_unreached_samples() {
         let key = format!("{}|{}|{}", row.family, row.command, row.params);
         assert!(keys.insert(key.clone()), "duplicate blind path {key}");
         let (mut doc, params) = fixture(&row);
+        if row.command == "data.dataTable" {
+            // A data table calculates the formula above its results, beside them, or in its corner.
+            let place = match (params.get("rowInput").is_some(), params.get("columnInput").is_some()) {
+                (true, true) => "D2",
+                (true, false) => "D3",
+                _ => "Sheet2!E2",
+            };
+            run(&mut doc, "cell.set", json!({"cell":place,"input":"=Sheet1!B2*2"}));
+            doc.version().unwrap();
+        }
         let command = doc.commands().into_iter().find(|command| command.id == row.command).unwrap();
         let count = counts.entry(row.family).or_default();
         count[0] += 1;
