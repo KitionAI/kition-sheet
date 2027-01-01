@@ -875,6 +875,10 @@ fn advanced_filter(s: &mut Session, p: &Json) -> Result<Json> {
         }
         let mut rows_out: Vec<u32> = vec![list.start.row];
         rows_out.extend(keep.iter().filter(|(_, k)| *k).map(|(r, _)| *r));
+        let end = dest
+            .offset(rows_out.len() as i64 - 1, i64::from(list.width() - 1))
+            .ok_or_else(|| bad(CMD, format!("the result does not fit on the sheet from {}", dest.a1())))?;
+        let out_range = RangeRef::new(dest, end);
         let places: Vec<(CellRef, CellRef)> = rows_out
             .iter()
             .enumerate()
@@ -886,7 +890,6 @@ fn advanced_filter(s: &mut Session, p: &Json) -> Result<Json> {
         let cells: Vec<(CellRef, Cell)> =
             places.iter().map(|(src, to)| (*to, Cell { value: sh.value(*src), formula: None, style: sh.style_id(*src), rich: None })).collect();
         let pictures: Vec<_> = places.iter().filter_map(|(src, to)| Some((*to, sh.cell_pictures.get(src)?.clone()))).collect();
-        let out_range = RangeRef::new(dest, dest.offset_clamped(rows_out.len() as i64 - 1, list.width() as i64 - 1));
         edit(s, |cx| {
             let shm = cx.sheet_mut(dsi)?;
             let old: Vec<CellRef> = shm.cells.iter_range(extract).map(|(c, _)| c).collect();

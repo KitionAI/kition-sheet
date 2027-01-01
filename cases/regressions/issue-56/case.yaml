@@ -1,0 +1,19 @@
+format: 1
+id: regressions/issue-56
+feature: sheet.data.sort-filter
+intent: >-
+  A filter copy must fit the header and all matched rows or leave the destination unchanged.
+layer: gate
+dimension: data-safety
+source:
+  kind: issue
+  from: https://github.com/KitionAI/kition-sheet/issues/56
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: filter_extract }
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2027-01-01"
