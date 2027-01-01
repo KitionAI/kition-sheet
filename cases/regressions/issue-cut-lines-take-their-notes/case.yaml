@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-cut-lines-take-their-notes
+feature: sheet.edit.clipboard
+intent: >-
+  Whole rows or columns that are cut and pasted take the comments and links past their last value along, also turned or
+  to another sheet, and undo brings them back. Where one would land past the edge of the sheet nothing is moved.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/comment_rules.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: comment_rules
+      filter: notes_past_the_values
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2027-01-01"

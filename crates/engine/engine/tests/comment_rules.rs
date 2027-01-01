@@ -343,3 +343,109 @@ fn dragging_over_a_thread_moves_it_once() {
     assert_eq!(comment(&s, "A2"), Some(vec!["second".to_owned()]));
     assert_eq!(comment(&s, "A3"), None);
 }
+
+/// The workbook without the ids its objects have in the KDM state, which an undo leaves to that.
+fn bare(s: &Session) -> kition_sheet_model::Workbook {
+    let mut wb = (*s.doc().unwrap().wb).clone();
+    wb.identities = Default::default();
+    for sheet in &mut wb.sheets {
+        std::sync::Arc::make_mut(sheet).identities = Default::default();
+    }
+    wb
+}
+
+/// Whole rows and columns that are cut go with all that is on their cells, also past the last value: notes,
+/// threads with the cells they are about, and links (`regressions/issue-cut-lines-take-their-notes`).
+#[test]
+fn whole_lines_that_are_cut_take_the_notes_past_the_values_along() {
+    let links = |s: &Session, sheet: usize| -> Vec<(String, String)> {
+        s.doc().unwrap().wb.sheets[sheet].hyperlinks.iter().map(|(at, link)| (at.a1(), link.target.clone())).collect()
+    };
+    let notes = |s: &Session, sheet: usize| -> Vec<(String, String, Option<String>)> {
+        s.doc().unwrap().wb.sheets[sheet].comments.iter().map(|(at, c)| (at.a1(), c.text.clone(), c.range.map(|r| r.a1()))).collect()
+    };
+    for (lines, values, note, thread, about, link, to, lands) in [
+        ("1:2", "A1:B2", "F1", "H2", "H2:J2", "L1", "A4", ["F4", "H5", "H5:J5", "L4"]),
+        ("A:B", "A1:B2", "A6", "B8", "B8:B9", "B12", "D1", ["D6", "E8", "E8:E9", "E12"]),
+    ] {
+        for elsewhere in [false, true] {
+            let mut s = session();
+            run(&mut s, "range.setValues", json!({"range": values, "values": [[1, 2], [3, 4]]}));
+            run(&mut s, "comment.addNote", json!({"cell": note, "body": "past the values"}));
+            run(&mut s, "comment.add", json!({"body": "about these", "author": "Ann", "anchor": {"label": format!("Sheet1!{about}")}}));
+            run(&mut s, "link.insert", json!({"cell": link, "target": "https://example.org/guide", "text": "Guide"}));
+            // The link alone, on a cell without a value or a format.
+            run(&mut s, "edit.clearContents", json!({"range": link}));
+            run(&mut s, "edit.clearFormats", json!({"range": link}));
+            assert_eq!(s.doc().unwrap().wb.sheets[0].used_range().unwrap().a1(), values);
+            run(&mut s, "comment.addNote", json!({"cell": "M20", "body": "stays"}));
+            assert!(comment(&s, thread).is_some() && links(&s, 0).len() == 1, "{lines}");
+            let sheet = usize::from(elsewhere);
+            if elsewhere {
+                run(&mut s, "sheet.insert", json!({"name": "Sheet2"}));
+            }
+            // The one where the note lands gives way, as where a single cell lands.
+            run(&mut s, "comment.addNote", json!({"cell": lands[0], "body": "gives way"}));
+            run(&mut s, "sheet.activate", json!({"sheet": "Sheet1"}));
+            let before = bare(&s).sheets;
+            run(&mut s, "edit.cut", json!({"range": lines}));
+            run(&mut s, "sheet.activate", json!({"sheet": if elsewhere { "Sheet2" } else { "Sheet1" }}));
+            run(&mut s, "edit.paste", json!({"at": to}));
+            let mut moved: Vec<_> = notes(&s, 0);
+            if elsewhere {
+                assert_eq!(moved, [("M20".into(), "stays".into(), None)], "{lines}: nothing stays behind");
+                moved = notes(&s, sheet);
+            }
+            for one in [(lands[0], "past the values", None), (lands[1], "about these", Some(lands[2].to_owned()))] {
+                assert!(moved.contains(&(one.0.into(), one.1.into(), one.2.clone())), "{lines} to {to}: {moved:?}");
+            }
+            assert_eq!(moved.len(), if elsewhere { 2 } else { 3 }, "{lines}: {moved:?}");
+            assert_eq!(links(&s, sheet), [(lands[3].to_owned(), "https://example.org/guide".to_owned())], "{lines}");
+            run(&mut s, "edit.undo", json!({}));
+            assert!(bare(&s).sheets == before, "{lines}, undone");
+        }
+    }
+}
+
+/// Turned, a note lands where its cell would; and where it would land past the edge of the sheet nothing is moved.
+#[test]
+fn notes_past_the_values_land_turned_and_never_off_the_sheet() {
+    let start = |lines: &str, note: &str| {
+        let mut s = session();
+        run(&mut s, "cell.set", json!({"cell": "A1", "input": "1"}));
+        run(&mut s, "comment.addNote", json!({"cell": note, "body": "past the values"}));
+        run(&mut s, "edit.cut", json!({"range": lines}));
+        s
+    };
+    for (lines, note, lands) in [("1:1", "F1", "C9"), ("A:A", "A6", "H4")] {
+        let mut s = start(lines, note);
+        run(&mut s, "edit.pasteSpecial", json!({"at": "C4", "what": "all", "transpose": true}));
+        assert_eq!((comment(&s, note), comment(&s, lands)), (None, Some(vec!["past the values".to_owned()])), "{lines}");
+    }
+    for (lines, note, at, transpose) in
+        [("1:1", "F1", "XFA4", false), ("A:A", "A6", "C1048574", false), ("1:1", "F1", "C1048574", true), ("A:A", "A20000", "C4", true)]
+    {
+        let mut s = start(lines, note);
+        let before = s.doc().unwrap().wb.clone();
+        let refused = s.execute("edit.pasteSpecial", json!({"at": at, "what": "all", "transpose": transpose})).unwrap_err().to_string();
+        assert!(refused.contains("past the edge of the sheet"), "{lines} to {at}: {refused}");
+        assert!(s.doc().unwrap().wb == before, "{lines} to {at}");
+    }
+}
+
+/// Whoever asks where a paste writes is told of these cells too: where the notes were, and where they land.
+#[test]
+fn a_paste_names_the_cells_of_notes_past_the_values() {
+    use kition_sheet_engine::cmd::edit::paste_areas;
+    let mut s = session();
+    run(&mut s, "cell.set", json!({"cell": "A1", "input": "1"}));
+    run(&mut s, "comment.addNote", json!({"cell": "F1", "body": "past the values"}));
+    let asked = |s: &Session| -> Vec<String> {
+        paste_areas(s, s.clipboard.as_ref(), &json!({"at": "A4"}), true).unwrap().into_iter().map(|(_, area)| area.a1()).collect()
+    };
+    run(&mut s, "edit.cut", json!({"range": "1:1"}));
+    assert_eq!(asked(&s), ["A4", "A1", "F4", "F1"]);
+    // A copy of the row is one of its values.
+    run(&mut s, "edit.copy", json!({"range": "1:1"}));
+    assert_eq!(asked(&s), ["A4"]);
+}

@@ -31,6 +31,7 @@
 - Lines and areas stacked to 100% in an `.xlsx` file are drawn so and saved so, alone and in a combination; they became
   stacked ones. `chart.insert` and `chart.changeType` take `stacked100` for a line and an area chart too, and `drawing.chart`
   takes `percentStacked`.
+- Whole rows or columns that are cut and pasted take the comments and links past their last value along. They stayed behind.
 
 ## 0.2.2027010100
 

@@ -1235,6 +1235,11 @@ pub fn paste_reach(s: &Session, clipboard: Option<&Clipboard>, p: &Json, normal:
     ranges.extend(merges.iter().filter(|m| !dest.contains_range(m)).map(|m| (dest_sheet, *m)));
     if moves {
         ranges.extend(brought.iter().filter(|m| !src.contains_range(m)).map(|m| (clip.sheet, *m)));
+        // So can their notes and links.
+        for cell in clip.wb.sheet(clip.sheet).map(|sheet| past_the_values(clip, sheet)).unwrap_or_default() {
+            ranges.extend(landing(src.start, at, transpose, cell).map(|to| (dest_sheet, RangeRef::cell(to))));
+            ranges.push((clip.sheet, RangeRef::cell(cell)));
+        }
     }
     Ok((ranges, merges))
 }
@@ -1777,6 +1782,8 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool, came: &[RangeRef]) ->
         return Err(EngineError::Other("Paste Link needs a destination outside the cut cells.".into()));
     }
     let cut_move = cut && !link;
+    // Of whole rows and columns that were cut, what is on their cells past the last value goes too.
+    let taken = if take_along { clip.whole } else { src };
     let there = s.doc()?.wb.clone();
     let covering = match s.doc()?.wb.sheet(dest_sheet) {
         Some(sheet) if what == What::Formats => sheet.merges.clone(),
@@ -1799,11 +1806,7 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool, came: &[RangeRef]) ->
         src_sheet.cell_pictures.iter().filter(|(c, _)| src.contains(**c)).map(|(c, picture)| (*c, here(picture))).collect();
     // A cut takes the cells away, so all of them must land.
     if cut_move && let Some(sheet) = s.doc()?.wb.sheet(clip.sheet) {
-        let lost = |c: &CellRef| {
-            let (dr, dc) = (i64::from(c.row) - i64::from(src.start.row), i64::from(c.col) - i64::from(src.start.col));
-            let (dr, dc) = if transpose { (dc, dr) } else { (dr, dc) };
-            src.contains(*c) && at.offset(dr, dc).is_none()
-        };
+        let lost = |c: &CellRef| taken.contains(*c) && landing(src.start, at, transpose, *c).is_none();
         let lost_area =
             |m: &RangeRef| at.offset(i64::from(m.end.row) - i64::from(src.start.row), i64::from(m.end.col) - i64::from(src.start.col)).is_none();
         if sheet.cells.iter_range(src).any(|(c, cell)| (cell.formula.is_some() || !cell.value.is_empty()) && lost(&c))
@@ -1848,23 +1851,22 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool, came: &[RangeRef]) ->
             moved_pictures = source.cell_pictures.iter().filter(|(c, _)| src.contains(**c)).map(|(c, p)| (*c, p.clone())).collect();
             if take_along {
                 let kept = std::mem::take(&mut source.comments);
-                (moved_comments, source.comments) = kept.into_iter().partition(|(c, _)| src.contains(*c));
+                (moved_comments, source.comments) = kept.into_iter().partition(|(c, _)| taken.contains(*c));
                 let kept = std::mem::take(&mut source.hyperlinks);
-                (moved_links, source.hyperlinks) = kept.into_iter().partition(|(c, _)| src.contains(*c));
+                (moved_links, source.hyperlinks) = kept.into_iter().partition(|(c, _)| taken.contains(*c));
                 if !transpose {
                     source.merges.retain(|m| !clip.whole.contains_range(m));
                 }
             }
-            let taken = source.take_cells(src);
-            for (c, _) in &taken {
+            moved_formulas = source.take_cells(src);
+            for (c, _) in &moved_formulas {
                 cx.touch(clip.sheet, *c);
             }
-            moved_formulas = taken;
         }
         // A thread about a range lands with it as far as its cell moved, when the whole range went
         // and was not turned; otherwise it keeps only its cell.
         let land = |cm: Comment, sc: CellRef, dest: CellRef| {
-            let whole = !transpose && cm.range.is_some_and(|r| src.contains(r.start) && src.contains(r.end));
+            let whole = !transpose && cm.range.is_some_and(|r| taken.contains_range(&r));
             cm.moved(i64::from(dest.row) - i64::from(sc.row), i64::from(dest.col) - i64::from(sc.col), whole)
         };
         for tr in 0..tiles_r {
@@ -2084,6 +2086,13 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool, came: &[RangeRef]) ->
                     }
                 }
             }
+        }
+        // What was past the last value of whole rows and columns lands beside the cells pasted.
+        if cut_move {
+            let past = |c: &CellRef| landing(src.start, at, transpose, *c).filter(|_| !src.contains(*c));
+            let sh = cx.sheet_mut(dest_sheet)?;
+            sh.comments.extend(moved_comments.into_iter().filter_map(|(c, cm)| past(&c).map(|dest| (dest, land(cm, c, dest)))));
+            sh.hyperlinks.extend(moved_links.into_iter().filter_map(|(c, link)| Some((past(&c)?, link))));
         }
         // The cells that were cut are empty now: all that they held must have landed.
         if let Some((from, kept)) = left_for.iter().find(|(from, _)| !landed_from.contains(*from)) {
@@ -2987,6 +2996,20 @@ fn tiles(clip: &Clipboard, sel: RangeRef, h: u32, w: u32, brought: &[RangeRef]) 
 fn brought_merges(clip: &Clipboard) -> Vec<RangeRef> {
     let merges = clip.wb.sheet(clip.sheet).map_or(&[][..], |sheet| &sheet.merges);
     merges.iter().filter(|m| clip.whole.contains_range(m)).copied().collect()
+}
+
+/// The cells past the last value of the whole rows or columns that `clip` took from `sheet` which have a note, a
+/// thread or a link: cut, they move with the others.
+fn past_the_values(clip: &Clipboard, sheet: &kition_sheet_model::Sheet) -> std::collections::BTreeSet<CellRef> {
+    let past = |c: &CellRef| clip.whole.contains(*c) && !clip.range.contains(*c);
+    sheet.comments.keys().chain(sheet.hyperlinks.keys()).copied().filter(past).collect()
+}
+
+/// Where `cell` lands when the cell at `from` is pasted at `to`, turned with `transpose`; `None` past the edge of
+/// the sheet.
+fn landing(from: CellRef, to: CellRef, transpose: bool, cell: CellRef) -> Option<CellRef> {
+    let (rows, cols) = (i64::from(cell.row) - i64::from(from.row), i64::from(cell.col) - i64::from(from.col));
+    if transpose { to.offset(cols, rows) } else { to.offset(rows, cols) }
 }
 
 /// The most merged areas one paste repeats; past it only the first repeat has them.
