@@ -187,7 +187,7 @@ fn what_one_chart_cannot_hold_is_refused_and_changes_nothing() {
     // Columns of two groupings on the same axes, a grouping the type has not, every series secondary.
     let mut s = combination("column", json!([{ "index": 2, "kind": "line", "secondary": true }]));
     refused(&mut s, json!({ "seriesFormat": [{ "index": 1, "kind": "column", "grouping": "stacked" }] }), "one `grouping`");
-    refused(&mut s, json!({ "seriesFormat": [{ "index": 2, "grouping": "percentStacked" }] }), "a line series is not percentStacked");
+    refused(&mut s, json!({ "seriesFormat": [{ "index": 2, "kind": "scatter", "grouping": "stacked" }] }), "a scatter series is not stacked");
     refused(&mut s, json!({ "seriesFormat": [{ "index": 0, "secondary": true }, { "index": 1, "secondary": true }] }), "leave one on the main axes");
     // No series left to take the chart's type.
     let all = json!([{ "index": 0, "kind": "area" }, { "index": 1, "kind": "area" }]);
@@ -620,4 +620,30 @@ fn a_chart_is_made_of_lines_or_areas_stacked_to_100_percent() {
     let areas: Vec<Json> = [1, 2].iter().map(|i| json!({ "index": i, "kind": "area", "grouping": "percentStacked" })).collect();
     change(&mut s, json!({ "seriesFormat": areas })).unwrap();
     assert!(groups(&saved(&mut s).0).contains(&"areaChart percentStacked 1,2 1,2".to_string()), "{:?}", groups(&saved(&mut s).0));
+}
+
+#[test]
+fn one_line_of_a_combination_is_stacked_to_100_percent() {
+    for (secondary, axes) in [(true, "3,4"), (false, "1,2")] {
+        let own = |grouping: Option<&str>| {
+            let mut line = json!({ "kind": "line" });
+            if secondary {
+                line["secondary"] = json!(true);
+            }
+            if let Some(grouping) = grouping {
+                line["grouping"] = json!(grouping);
+            }
+            line
+        };
+        let mut line = own(None);
+        line["index"] = json!(2);
+        kept(
+            "column",
+            json!([line]),
+            json!({ "seriesFormat": [{ "index": 2, "grouping": "percentStacked" }] }),
+            json!({ "kind": "column" }),
+            [json!({}), json!({}), own(Some("percentStacked"))],
+            &["barChart col clustered 1,2 0,1", &format!("lineChart percentStacked {axes} 2")],
+        );
+    }
 }

@@ -226,15 +226,12 @@ pub fn write_back(sheet: &Sheet, c: &mut Chart, before: &DrawingObject, after: &
         let types: Vec<(Kind, Grouping)> = now.series.iter().zip(&was.series).map(own).collect();
         let combo = types.iter().any(|t| *t != (now.kind.clone(), now.grouping));
         if combo {
-            for ((k, grouping), (a, b)) in types.iter().zip(now.series.iter().zip(&was.series)) {
+            for (k, grouping) in &types {
                 if k.is_pie() || *k == Kind::Radar {
                     return Err(DrawingError::unsupported("chart.series.kind", "a combination mixes column, bar, line, area and scatter series"));
                 }
                 type_of(k, *grouping).ok_or_else(|| DrawingError::unsupported("chart.series.kind", "this type is not one a series changes to"))?;
-                // A line is stacked to 100% with the chart, not alone; what a file brings stays as it is.
-                let alone = given(a, b) && (k, *grouping) != (&now.kind, now.grouping);
-                let percent_line = alone && (k, *grouping) == (&Kind::Line, Grouping::PercentStacked);
-                if !grouping.is_clustered() && (percent_line || !k.stacks() || insert_type(k, *grouping).is_none()) {
+                if !grouping.is_clustered() && (!k.stacks() || insert_type(k, *grouping).is_none()) {
                     return Err(DrawingError::unsupported("chart.series.grouping", format!("a {} series is not {}", kind_name(k), grouping.name())));
                 }
             }

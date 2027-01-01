@@ -30,7 +30,7 @@
   apart, or push something off the sheet, no table is made and the answer says why.
 - Lines and areas stacked to 100% in an `.xlsx` file are drawn so and saved so, alone and in a combination; they became
   stacked ones. `chart.insert` and `chart.changeType` take `stacked100` for a line and an area chart too, and `drawing.chart`
-  takes `percentStacked`.
+  takes `percentStacked`, for one line of a combination as well.
 - Whole rows or columns that are cut and pasted take the comments and links past their last value along. They stayed behind.
 - On a protected sheet `row.setHeight`, `row.autofitHeight`, `row.hide` and `row.show` are refused unless the protection has
   `formatRows`, and `column.setWidth`, `column.autofitWidth`, `column.setDefaultWidth`, `column.hide` and `column.show` unless
