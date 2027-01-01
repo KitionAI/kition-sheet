@@ -32,6 +32,8 @@
   stacked ones. `chart.insert` and `chart.changeType` take `stacked100` for a line and an area chart too, and `drawing.chart`
   takes `percentStacked`.
 - Whole rows or columns that are cut and pasted take the comments and links past their last value along. They stayed behind.
+- On a protected sheet the commands that size, hide or show rows and columns, `column.setDefaultWidth` among them, are refused
+  unless the protection has `formatRows` or `formatColumns`.
 
 ## 0.2.2027010100
 

@@ -1515,7 +1515,7 @@ fn paste_table(s: &mut Session, p: &Json, table: &crate::html_table::HtmlTable) 
         let sh = cx.sheet_mut(sheet)?;
         // The cells are what is pasted. Where a protected sheet keeps its columns as they are, the
         // widths the table came with stay out.
-        let widths = if keeps_columns(sh) { &[][..] } else { &table.widths[..] };
+        let widths = if format::keeps_lines(sh, false) { &[][..] } else { &table.widths[..] };
         for (i, width) in widths.iter().enumerate() {
             if let (Some(width), Some(col)) = (width, at.col.checked_add(i as u32).filter(|c| *c < MAX_COLS)) {
                 let line = sh.cols.entry(col).or_default();
@@ -1527,11 +1527,6 @@ fn paste_table(s: &mut Session, p: &Json, table: &crate::html_table::HtmlTable) 
         Ok(())
     })?;
     Ok(json!({"rows": table.rows, "cols": table.cols, "merges": table.cells.iter().filter(|c| c.rows > 1 || c.cols > 1).count()}))
-}
-
-/// The sheet is protected and its columns may not be formatted.
-fn keeps_columns(sheet: &kition_sheet_model::Sheet) -> bool {
-    sheet.protection.as_ref().is_some_and(|protection| !protection.format_columns)
 }
 
 /// A pasted HTML cell's formatting over the workbook's default style.
@@ -1759,7 +1754,7 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool, came: &[RangeRef]) ->
     let src = clip.range;
     let (h, w) = if transpose { (src.width(), src.height()) } else { (src.height(), src.width()) };
     let with_merges = take_along && matches!(what, What::All | What::Formats) && !transpose;
-    if what == What::ColumnWidths && s.doc()?.wb.sheet(dest_sheet).is_some_and(keeps_columns) {
+    if what == What::ColumnWidths && s.doc()?.wb.sheet(dest_sheet).is_some_and(|sheet| format::keeps_lines(sheet, false)) {
         return Err(EngineError::Other(super::PROTECTED.into()));
     }
     // Tile the copy over a larger destination that is a multiple of its size.

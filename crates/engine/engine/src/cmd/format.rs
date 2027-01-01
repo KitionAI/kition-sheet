@@ -1386,6 +1386,20 @@ fn line_sheet(s: &Session, p: &Json) -> Result<usize> {
     }
 }
 
+/// The sheet is protected and its rows (columns when `rows` is false) may not be formatted: they keep their size, and
+/// stay hidden or shown.
+pub(super) fn keeps_lines(sheet: &Sheet, rows: bool) -> bool {
+    sheet.protection.as_ref().is_some_and(|may| !if rows { may.format_rows } else { may.format_columns })
+}
+
+/// Refuses a command that sizes, hides or shows rows (or columns) of a sheet that keeps them.
+fn check_lines(s: &Session, sheet: usize, rows: bool) -> Result<()> {
+    match s.doc()?.wb.sheet(sheet) {
+        Some(sheet) if keeps_lines(sheet, rows) => Err(EngineError::Other(super::PROTECTED.into())),
+        _ => Ok(()),
+    }
+}
+
 /// The most a row's height and a column's width may be, in points.
 const MAX_ROW_HEIGHT: f64 = 409.5;
 const MAX_COL_WIDTH: f64 = 1350.0;
@@ -1400,6 +1414,7 @@ fn row_height(s: &mut Session, p: &Json) -> Result<Json> {
     let h = kition_sheet_model::forms::pt_to_px(pt);
     let si = line_sheet(s, p)?;
     let lines = line_targets(s, p, true)?;
+    check_lines(s, si, true)?;
     edit(s, |cx| {
         let sh = cx.sheet_mut(si)?;
         let mut turned = false;
@@ -1427,6 +1442,7 @@ fn col_width(s: &mut Session, p: &Json) -> Result<Json> {
     let w = kition_sheet_model::forms::pt_to_px(pt);
     let si = line_sheet(s, p)?;
     let lines = line_targets(s, p, false)?;
+    check_lines(s, si, false)?;
     edit(s, |cx| {
         let sh = cx.sheet_mut(si)?;
         for (a, b) in lines {
@@ -1478,6 +1494,7 @@ pub fn approx_text_width(text: &str, size: f32, bold: bool) -> f32 {
 fn autofit_cols(s: &mut Session, p: &Json) -> Result<Json> {
     let si = line_sheet(s, p)?;
     let lines = line_targets(s, p, false)?;
+    check_lines(s, si, false)?;
     edit(s, |cx| {
         let Some(sh) = cx.wb.sheet(si) else { return Ok(Json::Null) };
         let mut widths = Vec::new();
@@ -1515,6 +1532,7 @@ fn autofit_cols(s: &mut Session, p: &Json) -> Result<Json> {
 fn autofit_rows(s: &mut Session, p: &Json) -> Result<Json> {
     let si = line_sheet(s, p)?;
     let lines = line_targets(s, p, true)?;
+    check_lines(s, si, true)?;
     edit(s, |cx| {
         for (a, b) in lines {
             let b = b.min(a + 100_000);
@@ -1540,6 +1558,7 @@ fn default_width(s: &mut Session, p: &Json) -> Result<Json> {
     if !(0.0..=MAX_COL_WIDTH).contains(&pt) {
         return Err(EngineError::Other(format!("Column width must be between 0 and {MAX_COL_WIDTH} points.")));
     }
+    check_lines(s, s.doc()?.wb.active_sheet, false)?;
     edit(s, |cx| {
         let si = cx.sheet_index();
         cx.sheet_mut(si)?.default_col_width = kition_sheet_model::forms::pt_to_px(pt);
@@ -1550,6 +1569,7 @@ fn default_width(s: &mut Session, p: &Json) -> Result<Json> {
 fn hide(s: &mut Session, p: &Json, rows: bool, on: bool) -> Result<Json> {
     let si = line_sheet(s, p)?;
     let lines = line_targets(s, p, rows)?;
+    check_lines(s, si, rows)?;
     edit(s, |cx| {
         let sh = cx.sheet_mut(si)?;
         for (a, b) in lines {

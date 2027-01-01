@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-protected-sheet-line-sizes
+feature: sheet.cells.rows-columns
+intent: >-
+  On a protected sheet the height, width, hiding and showing of rows and columns change only where its protection lets
+  rows or columns be formatted. Without that the command is refused and nothing changes.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/protected_line_sizes.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: protected_line_sizes
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2027-01-01"
