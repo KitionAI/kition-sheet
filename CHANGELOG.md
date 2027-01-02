@@ -47,6 +47,7 @@
   went from 1900 to 3799. Series on a whole column or row goes to its stop value, and asks for one.
 - `formula.tracePrecedents` and `formula.traceDependents` follow names called as functions (a LAMBDA) and the cells an array
   fills (`D1#`).
+- The window for a new scenario's values has the keyboard.
 
 ## 0.2.2027010117
 

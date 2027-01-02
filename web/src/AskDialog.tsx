@@ -53,6 +53,7 @@ export function AskDialog() {
   const [values, setValues] = useState<Record<string, string>>({})
   const [why, setWhy] = useState('')
   const busy = useRef(false)
+  const shown = useRef(false)
   const body = useRef<HTMLDivElement>(null)
   useEffect(() => {
     listeners.add(setAsk)
@@ -60,10 +61,23 @@ export function AskDialog() {
       listeners.delete(setAsk)
     }
   }, [])
+  /** The keyboard goes to the field the window starts with, its text selected. */
+  const begin = (asked: Ask) => {
+    const typed = [...(body.current?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input[data-field], textarea[data-field]') ?? [])]
+    const first = typed.find((field) => (asked.start ? field.dataset.field === asked.start : !field.value)) ?? typed[0]
+    first?.select()
+    ;(first ?? body.current?.querySelector<HTMLElement>('[data-field]'))?.focus()
+  }
   useEffect(() => {
+    const replaces = shown.current
+    shown.current = ask != null
     if (!ask) return
     setValues(Object.fromEntries(ask.fields.map((field) => [field.key, field.value ?? (field.kind === 'choice' ? (field.choices?.[0]?.value ?? '') : '')])))
     setWhy('')
+    // One that takes the place of another (a scenario's values, after its name) is not opened anew.
+    if (!replaces) return
+    const frame = window.requestAnimationFrame(() => begin(ask))
+    return () => window.cancelAnimationFrame(frame)
   }, [ask])
   if (!ask) return null
   const close = () => show(null)
@@ -108,12 +122,7 @@ export function AskDialog() {
         aria-describedby={undefined}
         onOpenAutoFocus={(event) => {
           event.preventDefault()
-          window.requestAnimationFrame(() => {
-            const typed = [...(body.current?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input[data-field], textarea[data-field]') ?? [])]
-            const first = typed.find((field) => (ask.start ? field.dataset.field === ask.start : !field.value)) ?? typed[0]
-            first?.select()
-            ;(first ?? body.current?.querySelector<HTMLElement>('[data-field]'))?.focus()
-          })
+          window.requestAnimationFrame(() => begin(ask))
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault()

@@ -647,6 +647,25 @@ const list = [
     assert.deepEqual(await rows(e, 'sheet-scenarios'), ['Low B1 = 1, B2 = 3'])
     await close(e, 'sheet-scenarios')
   }],
+  ['scenario-keys', async (e) => {
+    await sheet(e, 'Typed', [[2], [3]])
+    await choose(e, 'A1', 'A2')
+    await openScenarios(e, (menuName, name, window) => pressRow(e, 'data', menuName, name, window))
+    await e.kit.getByTestId('sheet-scenarios-add').click()
+    await e.until(async () => (await e.active()) === 'input.kui-input', 30)
+    // From the keyboard alone: the name, then the values, in the window that takes its place.
+    await e.page.keyboard.type('Quick')
+    await e.page.keyboard.press('Enter')
+    await e.until(() => e.kit.getByTestId('sheet-scenario-values').isVisible(), 30)
+    await e.until(async () => (await e.active()) === 'input.kui-input', 20)
+    await e.page.keyboard.type('8')
+    await e.page.keyboard.press('Tab')
+    await e.page.keyboard.type('9')
+    await e.page.keyboard.press('Enter')
+    await gone(e, 'sheet-scenario-values')
+    const made = (await e.ask('data.scenarioManager')).scenarios.find((item) => item.name === 'Quick')
+    assert.deepEqual(made?.values.map(String), ['8', '9'], 'the values typed')
+  }],
   ['rules', async (e) => {
     await sheet(e, 'Coloured', [[5], [15], [25]])
     await pressRow(e, 'home', 'Conditional Formatting', 'Manage Rules', 'sheet-rules')
