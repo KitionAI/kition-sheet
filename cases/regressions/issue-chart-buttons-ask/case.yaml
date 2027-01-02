@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-chart-buttons-ask
+feature: sheet.editor.ribbon-answers
+intent: >-
+  Select Data, Change Colors and Move Chart ask with the cells and the place the chart has now. They were refused for
+  a missing value, or changed nothing without a word.
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/tests/hand/ribbon-answers.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/ribbon-answers.mjs, chromium, chart-asks]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 240
+since: "2027-01-02"

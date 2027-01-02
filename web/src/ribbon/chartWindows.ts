@@ -1,5 +1,47 @@
 import { openAsk } from '../AskDialog'
+import { chartCells, placed } from './answers'
 import type { WindowTools } from './useRibbonWindows'
+
+type Shown = { name: string; charts: Array<{ id: number; at: string; values: Array<{ ref?: string }> }> }
+
+/** Chart Design's Select Data, Change Colors and Move Chart, for the chart selected. */
+export function chartWindows({ state, t, title, answer, does, cellsField, badCells }: WindowTools): Record<string, () => unknown> {
+  const held = async () => {
+    const book = await answer<{ sheets: Shown[] }>('file.inspect')
+    const id = Number(/\d+$/.exec(state.chart ?? '')?.[0])
+    return book?.sheets.find((sheet) => sheet.name === state.sheet)?.charts.find((chart) => chart.id === id)
+  }
+  return {
+    'chart.selectData': async () => {
+      const chart = await held()
+      if (!chart) return
+      openAsk({
+        title: title('chart.selectData'),
+        testId: 'sheet-chart-cells',
+        about: t('chartCellsAbout'),
+        fields: [cellsField('range', chartCells(chart.values.flatMap(({ ref }) => (ref ? [ref] : []))))],
+        onOk: async ({ range }) => badCells({ range }, [], ['range']) ?? does('chart.selectData', { range: range.includes('!') ? range : placed(state.sheet, range) }),
+      })
+    },
+    'chart.changeColors': () =>
+      openAsk({
+        title: title('chart.changeColors'),
+        testId: 'sheet-chart-colours',
+        fields: [{ key: 'palette', kind: 'choice', label: t('chartPalette'), choices: ['colorful', 'monochrome', ...[1, 2, 3, 4, 5, 6].map((n) => `accent${n}`)].map((value) => ({ value, label: value.startsWith('accent') ? t('chartPalette:accent', { n: value.slice(6) }) : t(`chartPalette:${value}`) })) }],
+        onOk: ({ palette }) => does('chart.changeColors', { palette }),
+      }),
+    'chart.move': async () => {
+      const chart = await held()
+      if (!chart) return
+      openAsk({
+        title: title('chart.move'),
+        testId: 'sheet-chart-move',
+        fields: [{ key: 'sheet', kind: 'choice', label: t('chartMoveTo'), value: state.sheet, choices: state.sheets.map((sheet) => ({ value: sheet, label: sheet })) }, { ...cellsField('at', chart.at), label: t('chartMoveAt') }],
+        onOk: async ({ sheet, at }) => badCells({ at }, ['at']) ?? does('chart.move', { sheet, at }),
+      })
+    },
+  }
+}
 
 type Editor = WindowTools['editor']
 type Series = { name: string; values: Array<number | null> }

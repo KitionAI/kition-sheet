@@ -5,6 +5,7 @@ import { openAsk, type AskField } from '../AskDialog'
 import { openInsertFunction } from '../InsertFunction'
 import { tell } from '../SheetDialogs'
 import { backToGrid, type SheetInfo } from '../sheet'
+import { chartWindows } from './chartWindows'
 import { dataWindows } from './dataWindows'
 import { editWindows } from './editWindows'
 import { pageWindows } from './pageWindows'
@@ -335,6 +336,7 @@ function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInf
   const tools: WindowTools = { editor, state, t, title, answer, does, may, goTo, cellsField, badCells, several }
 
   return {
+    ...chartWindows(tools),
     ...dataWindows(tools),
     ...editWindows(tools),
     ...pageWindows(tools),

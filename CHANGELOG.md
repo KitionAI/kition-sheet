@@ -72,6 +72,7 @@
   refused.
 - Orientation, Size, Margins, Scale to Fit, Page Setup, Print Area, Print Titles, Breaks and Header & Footer open a window
   with what the sheet has now. They changed the sheet without a word, or nothing at all.
+- Select Data, Change Colors and Move Chart ask for the cells, the colours and the place.
 
 ## 0.2.2027010117
 

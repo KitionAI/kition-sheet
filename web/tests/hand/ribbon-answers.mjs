@@ -1088,6 +1088,31 @@ const list = [
     await e.page.keyboard.press('Escape')
     await gone(e, 'sheet-header-footer')
   }],
+  ['chart-asks', async (e) => {
+    await sheet(e, 'Plotted', [['Region', 'May', 'June'], ['North', 3, 5], ['South', 4, 6]])
+    await e.agent([{ command: 'chart.insert', params: { kind: 'column', range: 'A1:C3', at: 'E2' } }])
+    const chart = async () => (await e.ask('file.inspect')).sheets.find((one) => one.name === 'Plotted').charts[0]
+    await e.click('F5')
+    await e.kit.getByTestId('ribbon-tab-chartDesign').waitFor()
+    await press(e, 'chartDesign', 'Select Data', 'sheet-chart-cells')
+    assert.equal(await e.kit.getByTestId('sheet-chart-cells-range').inputValue(), 'Plotted!A1:C3')
+    await fill(e, 'sheet-chart-cells', { range: 'A1:B3' })
+    await e.kit.getByTestId('sheet-chart-cells-ok').click()
+    await gone(e, 'sheet-chart-cells')
+    await e.until(async () => (await chart()).values.length === 1, 30)
+    assert.equal((await chart()).values.length, 1, 'the chart shows one series')
+    await press(e, 'chartDesign', 'Change Colors', 'sheet-chart-colours')
+    await e.kit.getByTestId('sheet-chart-colours-palette').selectOption('accent3')
+    await e.kit.getByTestId('sheet-chart-colours-ok').click()
+    await gone(e, 'sheet-chart-colours')
+    await press(e, 'chartDesign', 'Move Chart', 'sheet-chart-move')
+    assert.equal(await e.kit.getByTestId('sheet-chart-move-at').inputValue(), 'E2')
+    await fill(e, 'sheet-chart-move', { at: 'D8' })
+    await e.kit.getByTestId('sheet-chart-move-ok').click()
+    await gone(e, 'sheet-chart-move')
+    await e.until(async () => (await chart()).at === 'D8', 30)
+    assert.equal((await chart()).at, 'D8')
+  }],
   ['one-series', async (e) => {
     await sheet(e, 'Shares', [['Region', 'May', 'June'], ['North', 3, 5], ['South', 4, 6]])
     await e.agent([{ command: 'chart.insert', params: { kind: 'column', range: 'A1:C3', at: 'E2' } }])
