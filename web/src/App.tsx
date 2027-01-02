@@ -51,6 +51,7 @@ import { FormulaErrorNote, ValidationAlert, ValidationDialog, ValidationOverlay,
 import { FormatCellsDialog, openFormatCells } from './FormatCells'
 import { TableDesignTab, TableStyleDialogs } from './TableStyles'
 import { HomeTab } from './ribbon/HomeTab'
+import { OFF_RIBBON } from './ribbon/offRibbon'
 import { useRibbonWindows } from './ribbon/useRibbonWindows'
 import { ViewTab } from './ribbon/ViewTab'
 import { InsertFunctionDialog, openInsertFunction } from './InsertFunction'
@@ -178,9 +179,12 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
     return { ...base, run }
   }, [opened, owed, phrase, t])
   // A command refused says why in the editor's language (the engine's messages are English).
-  const editor = useKitEditorState(session, host, t, 'sheet', phrase, undefined, {
+  const whole = useKitEditorState(session, host, t, 'sheet', phrase, undefined, {
     report: (title, error) => toast('error', title, localizeError(phrase, t, error)),
   })
+  // The ribbon, the menus, the palette and the shortcuts list these; an agent is offered its own list.
+  const listed = useMemo(() => whole.commands.filter((command) => !OFF_RIBBON.has(command.id)), [whole.commands])
+  const editor = { ...whole, commands: listed }
   const { byId, enabled, opens, run, setDialog } = editor
   useEffect(() => opens('edit.goTo', openGoTo), [opens])
   useEffect(() => opens('edit.findOptions', () => void run('edit.find')), [opens, run])

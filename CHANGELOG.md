@@ -9,6 +9,10 @@
   Note, Sparklines, Goal Seek, Data Table, Use in Formula, Define Name and Align. Column Width and Row Height ask for the size
   alone, with the present one in it. Bring Forward, Send Backward, Rotate, Align and Group are grey until the objects they
   need are selected, and act on those.
+- Ribbon buttons that did nothing to be seen show what they found: the function categories, Name Manager, Trace Precedents and
+  Dependents, Recommended Pivot Tables, Circle Invalid Data, Custom Views, Selection Pane, Workbook Statistics and Check
+  Accessibility. Watch Window, Remove Arrows, Thesaurus, Queries & Connections and the View tab's Hide and Unhide, which have
+  nothing behind them in the editor, are off the ribbon; an agent still runs their commands.
 
 ## 0.2.2027010117
 

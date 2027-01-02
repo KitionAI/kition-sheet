@@ -1,0 +1,30 @@
+format: 1
+id: regressions/issue-arrange-needs-objects
+feature: sheet.drawing.objects
+intent: >-
+  Bring Forward, Send Backward, Rotate, Align and Group are grey until the objects they need are selected, and then do
+  it to the selected ones; they used to be offered and fail for a missing value. The Selection Pane lists the objects of
+  the sheet and selects one, also one that lies under another.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/chosen_objects.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      test: chosen_objects
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/ribbon-answers.mjs, chromium, objects]
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 240
+since: "2027-01-01"

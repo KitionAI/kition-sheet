@@ -1,0 +1,26 @@
+format: 1
+id: regressions/issue-buttons-show-their-answer
+feature: sheet.editor.ribbon-answers
+intent: >-
+  A ribbon button whose command finds something shows it in a window, or says that there is nothing: the function
+  categories open Insert Function there, Name Manager lists the names, Trace Precedents and Dependents the cells,
+  Workbook Statistics the counts and Check Accessibility what it found, Recommended Pivot Tables the tables it can make,
+  Circle Invalid Data selects and names the cells, Custom Views shows, adds and deletes views. Each used to do nothing
+  that a person could see.
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/tests/hand/ribbon-answers.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/ribbon-answers.mjs, chromium, function-categories, name-manager, trace, review, pivot-suggestions, invalid-cells, custom-views]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 240
+since: "2027-01-01"

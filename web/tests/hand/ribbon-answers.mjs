@@ -53,6 +53,17 @@ const choose = async (e, from, to) => {
 }
 
 const list = [
+  ['function-categories', async (e) => {
+    await sheet(e, 'Functions', [['One', 2]])
+    await e.click('C1')
+    for (const [name, category] of [['Financial', 'financial'], ['Logical', 'logical'], ['Text', 'text'], ['Date & Time', 'dateTime'], ['Lookup & Reference', 'lookup'], ['Math & Trig', 'mathTrig'], ['More Functions', 'statistical']]) {
+      await press(e, 'formulas', name, 'sheet-insert-function')
+      assert.equal(await e.kit.getByTestId('sheet-insert-function-category').inputValue(), category, `${name} shows its functions`)
+      assert((await e.kit.getByTestId('sheet-insert-function').getByRole('option').count()) > 3)
+      await e.page.keyboard.press('Escape')
+      await gone(e, 'sheet-insert-function')
+    }
+  }],
   ['define-name', async (e) => {
     await sheet(e, 'Named', [['North', 3], ['South', 4]])
     // Define Name takes the selected cells.
@@ -76,6 +87,67 @@ const list = [
     assert.match(`${shown.editText ?? ''}${shown.content ?? ''}`, /Regions/)
     await e.page.keyboard.press('Escape')
     await e.page.keyboard.press('Escape')
+  }],
+  ['name-manager', async (e) => {
+    await sheet(e, 'Managed', [['East', 3], ['West', 4]])
+    await e.click('D4')
+    const none = await press(e, 'formulas', 'Name Manager', 'sheet-names')
+    if (!(await none.getByTestId('sheet-names-list').count())) assert.match(await none.innerText(), /no names yet/)
+    await e.kit.getByTestId('sheet-names-new').click()
+    await e.until(() => e.kit.getByTestId('sheet-define-name').isVisible(), 30)
+    await e.page.keyboard.press('Escape')
+    await gone(e, 'sheet-define-name')
+    // It lists the names, and goes to the one chosen.
+    await e.agent([{ command: 'name.define', params: { name: 'Sides', refersTo: '=Managed!B1:B2' } }])
+    const row = () => e.kit.getByTestId('sheet-names-list').getByRole('option').filter({ hasText: 'Sides' })
+    await press(e, 'formulas', 'Name Manager', 'sheet-names')
+    assert.match((await rows(e, 'sheet-names')).find((text) => text.startsWith('Sides')) ?? '', /^Sides =Managed!\$?B\$?1:\$?B\$?2 · Workbook/)
+    await row().click()
+    await e.kit.getByTestId('sheet-names-go').click()
+    await gone(e, 'sheet-names')
+    await e.until(async () => (await e.details()).selection === 'B1:B2', 30)
+    assert.equal((await e.details()).selection, 'B1:B2')
+    // Deleted there, it is gone from the list.
+    await press(e, 'formulas', 'Name Manager', 'sheet-names')
+    await row().click()
+    await e.kit.getByTestId('sheet-names-delete').click()
+    await e.until(async () => !(await e.ask('name.manage')).some((item) => item.name === 'Sides'), 30)
+    assert(!(await e.ask('name.manage')).some((item) => item.name === 'Sides'))
+    await e.until(async () => !(await e.kit.getByTestId('sheet-names').innerText()).includes('Sides'), 30)
+    await close(e, 'sheet-names')
+  }],
+  ['trace', async (e) => {
+    await sheet(e, 'Traced', [[1, 2], [3, 4]])
+    await e.agent([{ command: 'cell.set', params: { cell: 'D1', input: '=SUM(A1:B2)' } }])
+    await e.click('D1')
+    await press(e, 'formulas', 'Trace Precedents', 'sheet-precedents')
+    assert.deepEqual(await rows(e, 'sheet-precedents'), ['A1:B2'])
+    await e.kit.getByTestId('sheet-precedents-go').click()
+    await e.until(async () => (await e.details()).selection === 'A1:B2', 30)
+    assert.equal((await e.details()).selection, 'A1:B2', 'Go To goes there')
+    await e.click('A1')
+    // Its list has the keyboard: Enter goes to the row.
+    await press(e, 'formulas', 'Trace Dependents', 'sheet-dependents')
+    assert.deepEqual(await rows(e, 'sheet-dependents'), ['D1'])
+    await e.page.keyboard.press('Enter')
+    await gone(e, 'sheet-dependents')
+    await e.until(async () => (await e.details()).active === 'D1', 30)
+    assert.equal((await e.details()).active, 'D1')
+    await e.click('F8')
+    const none = await press(e, 'formulas', 'Trace Precedents', 'sheet-precedents')
+    assert.match(await none.innerText(), /F8 has no formula/)
+    await close(e, 'sheet-precedents')
+  }],
+  ['review', async (e) => {
+    await sheet(e, 'Checked', [['Item', 5], ['Pens', 6]])
+    await e.agent([{ command: 'cell.merge', params: { range: 'D1:E1' } }])
+    await e.click('B2')
+    await press(e, 'review', 'Workbook Statistics', 'sheet-statistics')
+    assert((await rows(e, 'sheet-statistics')).includes('Cells with data 4'), JSON.stringify(await rows(e, 'sheet-statistics')))
+    await close(e, 'sheet-statistics')
+    await press(e, 'review', 'Check Accessibility', 'sheet-accessibility')
+    assert((await rows(e, 'sheet-accessibility')).some((row) => /Merged cells: 1/.test(row)), JSON.stringify(await rows(e, 'sheet-accessibility')))
+    await close(e, 'sheet-accessibility')
   }],
   ['note', async (e) => {
     await sheet(e, 'Noted', [['Item', 5]])
@@ -166,6 +238,115 @@ const list = [
     const made = async () => JSON.stringify((await e.ask('file.inspect')).sheets.find((item) => item.name === 'Lines').sparklines ?? null)
     await e.until(async () => /E1/.test(await made()), 30)
     assert.match(await made(), /E1/)
+  }],
+  ['pivot-suggestions', async (e) => {
+    await sheet(e, 'Sales', [['Region', 'Product', 'Amount'], ['North', 'Pens', 4], ['South', 'Pens', 6], ['North', 'Ink', 3]])
+    await e.click('B2')
+    await press(e, 'insert', 'Recommended Pivot Tables', 'sheet-pivot-suggestions')
+    const first = (await rows(e, 'sheet-pivot-suggestions'))[0]
+    assert.match(first, /of Amount by /)
+    const sheets = (await e.details()).sheets.length
+    await e.kit.getByTestId('sheet-pivot-suggestions-insert').click()
+    await gone(e, 'sheet-pivot-suggestions')
+    await e.until(async () => (await e.details()).sheets.length === sheets + 1, 40)
+    assert.equal((await e.details()).sheets.length, sheets + 1, 'the table is on a new sheet')
+  }],
+  ['invalid-cells', async (e) => {
+    await sheet(e, 'Rules', [[1, 20, 3]])
+    await e.click('D1')
+    await press(e, 'data', 'Circle Invalid Data', 'sheet-invalid')
+    assert.match(await e.kit.getByTestId('sheet-invalid').innerText(), /No cell of Rules breaks/)
+    await e.page.keyboard.press('Escape')
+    await gone(e, 'sheet-invalid')
+    await e.agent([{ command: 'data.validation', params: { range: 'A1:C1', kind: 'whole', operator: 'between', value: '1', secondValue: '10' } }])
+    await press(e, 'data', 'Circle Invalid Data', 'sheet-invalid')
+    assert.match(await e.kit.getByTestId('sheet-invalid').innerText(), /now selected \(1\): B1/)
+    await e.page.keyboard.press('Escape')
+    await e.until(async () => (await e.details()).active === 'B1', 30)
+    assert.equal((await e.details()).active, 'B1')
+  }],
+  ['objects', async (e) => {
+    await sheet(e, 'Objects')
+    await e.click('H20')
+    await showTab(e, 'pageLayout')
+    for (const name of ['Bring Forward', 'Send Backward', 'Align', 'Rotate', 'Group']) assert(await button(e, name).isDisabled(), `${name} is grey with no object selected`)
+    const none = await press(e, 'pageLayout', 'Selection Pane', 'sheet-objects')
+    assert.match(await none.innerText(), /no charts, pictures or shapes/)
+    await close(e, 'sheet-objects')
+    await e.agent([
+      { command: 'shape.insert', params: { kind: 'rectangle', at: 'B2' } },
+      { command: 'shape.insert', params: { kind: 'ellipse', at: 'B2' } },
+      { command: 'shape.insert', params: { kind: 'rectangle', at: 'E9' } },
+      { command: 'select.set', params: { range: 'H20' } },
+    ])
+    const listed = async () => (await e.ask('arrange.selectionPane')).map((item) => String(item.id))
+    const [under, over, other] = await listed()
+    // The object under another is chosen in the list, and comes forward.
+    await press(e, 'pageLayout', 'Selection Pane', 'sheet-objects')
+    assert.equal((await rows(e, 'sheet-objects')).length, 3)
+    await e.kit.getByTestId('sheet-objects-list').getByRole('option').last().click()
+    await e.kit.getByTestId('sheet-objects-select').click()
+    await gone(e, 'sheet-objects')
+    await e.until(async () => (await e.details()).shapes?.[0] === under, 30)
+    assert.deepEqual((await e.details()).shapes, [under])
+    await showTab(e, 'pageLayout')
+    assert(await button(e, 'Align').isDisabled(), 'one object is not aligned')
+    await button(e, 'Bring Forward').click()
+    await e.until(async () => (await listed())[1] === under, 30)
+    assert.deepEqual(await listed(), [over, under, other])
+    await button(e, 'Send Backward').click()
+    await e.until(async () => (await listed())[0] === under, 30)
+    assert.deepEqual(await listed(), [under, over, other])
+    const object = async (id) => (await e.ask('drawing.describe', { ids: [id] })).objects[0]
+    await button(e, 'Rotate').click()
+    await e.until(async () => (await object(under)).frame.rotation === 90, 30)
+    assert.equal((await object(under)).frame.rotation, 90)
+    // Two are aligned.
+    await press(e, 'pageLayout', 'Selection Pane', 'sheet-objects')
+    await e.kit.getByTestId('sheet-objects-list').getByRole('option').nth(1).click()
+    await e.kit.getByTestId('sheet-objects-select').click()
+    await gone(e, 'sheet-objects')
+    const at = await e.cellPoint('E9', { fx: 0.5, fy: 1.5 })
+    await e.page.keyboard.down('Shift')
+    await e.page.mouse.click(at.x, at.y)
+    await e.page.keyboard.up('Shift')
+    await e.until(async () => (await e.details()).shapes?.length === 2, 30)
+    assert.deepEqual((await e.details()).shapes, [over, other])
+    await press(e, 'pageLayout', 'Align', 'sheet-align-objects')
+    await e.kit.getByTestId('sheet-align-objects-edge').selectOption('top')
+    await e.kit.getByTestId('sheet-align-objects-ok').click()
+    await gone(e, 'sheet-align-objects')
+    const top = async (id) => Math.round((await object(id)).frame.y)
+    await e.until(async () => (await top(over)) === (await top(other)), 30)
+    assert.equal(await top(over), await top(other))
+  }],
+  ['custom-views', async (e) => {
+    await sheet(e, 'Views', [['Kept', 1]])
+    await e.click('B1')
+    const none = await press(e, 'view', 'Custom Views', 'sheet-views')
+    assert.match(await none.innerText(), /No view is saved yet/)
+    await e.kit.getByTestId('sheet-views-add').click()
+    await e.until(async () => (await e.active()) === 'input.kui-input', 30)
+    assert.equal(await e.active(), 'input.kui-input', 'the window it opens has the keyboard')
+    await e.page.keyboard.type('Totals')
+    await e.page.keyboard.press('Enter')
+    await gone(e, 'sheet-view-add')
+    await e.click('D6')
+    await press(e, 'view', 'Custom Views', 'sheet-views')
+    assert.deepEqual(await rows(e, 'sheet-views'), ['Totals'])
+    await e.kit.getByTestId('sheet-views-show').click()
+    await gone(e, 'sheet-views')
+    await e.until(async () => (await e.details()).active === 'B1', 30)
+    assert.equal((await e.details()).active, 'B1', 'the view has its selection')
+  }],
+  ['off-the-ribbon', async (e) => {
+    for (const [tab, names] of [['formulas', ['Watch Window', 'Remove Arrows']], ['review', ['Thesaurus']], ['data', ['Queries & Connections']], ['view', ['Hide', 'Unhide…']]]) {
+      await showTab(e, tab)
+      assert((await body(e).getByRole('button').count()) > 3)
+      for (const name of names) assert.equal(await body(e).getByRole('button').filter({ hasText: name.replace('…', '') }).count(), 0, `${name} is not on ${tab}`)
+    }
+    // An agent still has them.
+    assert(Array.isArray(await e.ask('formula.watchWindow')))
   }],
 ]
 

@@ -7,9 +7,26 @@ import { tell } from '../SheetDialogs'
 import { backToGrid, type SheetInfo } from '../sheet'
 import { besides, isCell, isRange, placed, sizeOf } from './answers'
 
+/** The functions of each Function Library button, as Insert Function names their category. */
+const FUNCTION_BUTTONS: Record<string, string> = {
+  'formula.financial': 'financial',
+  'formula.logical': 'logical',
+  'formula.text': 'text',
+  'formula.dateTime': 'dateTime',
+  'formula.lookupReference': 'lookup',
+  'formula.mathTrig': 'mathTrig',
+  'formula.moreFunctions': 'statistical',
+}
+/** The most cells Circle Invalid Data selects, and names. */
+const MAX_SELECTED = 200
+const MAX_NAMED = 12
+
 type Editor = ReturnType<typeof useKitEditorState>
 type Values = Record<string, string>
 type Name = { name: string; refersTo: string; scope: string; comment?: string }
+type Suggestion = { index: number; rows: Field[]; columns: Field[]; values: Array<{ field: string; function: string }> }
+type Field = string | { field: string; group?: string }
+
 /**
  * The ribbon buttons (menu rows, palette entries) whose command needs values, or answers something a person should
  * read: each opens a window of the editor in its place. Run with its values, by these windows or by an agent, a
@@ -27,6 +44,17 @@ function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInf
   const does = async (id: string, params: Record<string, unknown>) => (await run(id, params)) != null
   const goTo = (reference: string) => run('edit.goTo', { reference })
   const ids = state.shapes
+
+  const insertFunction = (category: string, recent?: string[]) =>
+    openInsertFunction({
+      category,
+      recent,
+      onChoose: async (name) => {
+        await run('formula.insertFunction', { name })
+        backToGrid()
+      },
+      onCancel: backToGrid,
+    })
 
   /** One number for the selected columns (or rows): their width (height), shown when they share it. */
   const lineSize = async (rows: boolean) => {
@@ -59,6 +87,80 @@ function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInf
     })
   const nameRows = (names: Name[]): AnswerRow[] =>
     names.map((item, index) => ({ key: String(index), label: item.name, detail: `${item.refersTo} · ${item.scope === 'Workbook' ? t('nameWorkbook') : item.scope}${item.comment ? ` · ${item.comment}` : ''}` }))
+  const manageNames = async () => {
+    const names = await answer<Name[]>('name.manage')
+    if (!names) return
+    openAnswer({
+      title: title('name.manage'),
+      testId: 'sheet-names',
+      rows: nameRows(names),
+      none: t('namesNone'),
+      actions: [
+        ...(names.length ? [{ id: 'go', label: t('goToOk'), run: (key: string) => goTo(names[Number(key)].name) }] : []),
+        { id: 'new', label: t('nameNew'), always: true, run: defineName },
+        {
+          id: 'delete',
+          label: t('nameDelete'),
+          stays: true,
+          run: async (key) => {
+            const { name, scope } = names[Number(key)]
+            if (await does('name.delete', { name, scope })) await manageNames()
+          },
+        },
+      ],
+    })
+  }
+
+  const customViews = async () => {
+    const views = Object.keys((await answer<Record<string, unknown>>('view.customViews')) ?? {})
+    openAnswer({
+      title: title('view.customViews'),
+      testId: 'sheet-views',
+      about: t('viewsAbout'),
+      rows: views.map((name) => ({ key: name, label: name })),
+      none: t('viewsNone'),
+      actions: [
+        ...(views.length ? [{ id: 'show', label: t('viewsShow'), run: (show: string) => run('view.customViews', { show }) }] : []),
+        {
+          id: 'add',
+          label: t('viewsAdd'),
+          always: true,
+          run: () =>
+            openAsk({
+              title: t('viewsAddTitle'),
+              testId: 'sheet-view-add',
+              fields: [{ key: 'save', label: t('viewsName') }],
+              onOk: ({ save }) => (views.includes(save) ? Promise.resolve(t('viewsTaken', { name: save })) : does('view.customViews', { save })),
+            }),
+        },
+        {
+          id: 'delete',
+          label: t('nameDelete'),
+          stays: true,
+          run: async (name) => {
+            if (await does('view.customViews', { delete: name })) await customViews()
+          },
+        },
+      ],
+    })
+  }
+
+  /** The cells a formula reads, or whose formulas read a cell: a list to go to them from. */
+  const trace = async (id: 'formula.tracePrecedents' | 'formula.traceDependents') => {
+    const from = id === 'formula.tracePrecedents'
+    const places = await answer<Array<{ sheet: string | null; range?: string; cell?: string }>>(id)
+    if (!places) return
+    const found = [...new Set(places.map((place) => placed(place.sheet, place.range ?? place.cell ?? '', state.sheet)))]
+    openAnswer({
+      title: title(id),
+      testId: from ? 'sheet-precedents' : 'sheet-dependents',
+      about: t(from ? 'traceReads' : 'traceReadBy', { cell: state.active }),
+      rows: found.map((place) => ({ key: place, label: place })),
+      none: t(from ? (state.content.startsWith('=') ? 'traceReadsNone' : 'traceNoFormula') : 'traceReadByNone', { cell: state.active }),
+      actions: found.length ? [{ id: 'go', label: t('goToOk'), run: goTo }] : [],
+    })
+  }
+
   const align = async () => {
     const objects = await answer<Array<{ kind: string; id: number }>>('arrange.selectionPane')
     const kind = objects?.find((object) => ids.includes(String(object.id)))?.kind
@@ -70,6 +172,89 @@ function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInf
       fields: [{ key: 'edge', label: t('alignObjects'), kind: 'choice', choices: edges.map((edge) => ({ value: edge, label: t(`alignObjects:${edge}`) })) }],
       onOk: ({ edge }) => does('arrange.align', { kind, ids: ids.map(Number), ...(['left', 'center', 'right'].includes(edge) ? { horizontal: edge } : { vertical: edge === 'middle' ? 'center' : edge }) }),
     })
+  }
+
+  const objects = async () => {
+    type Listed = { kind: string; id: number; at: string; title?: string | null }
+    const listed = await answer<Listed[]>('arrange.selectionPane')
+    if (!listed) return
+    openAnswer({
+      title: title('arrange.selectionPane'),
+      testId: 'sheet-objects',
+      // The object in front of the others comes first.
+      rows: [...listed].reverse().map((object) => ({ key: String(object.id), label: object.title || t('objectName', { kind: t(`objectKind:${object.kind}`), id: object.id }), detail: t('objectAt', { cell: object.at }) })),
+      none: t('objectsNone'),
+      actions: listed.length
+        ? [
+            {
+              id: 'select',
+              label: t('objectSelect'),
+              run: async (id) => {
+                const object = listed.find((item) => String(item.id) === id)
+                if (object && (await does('select.set', { range: object.at }))) await run('select.gridPoints', { id })
+              },
+            },
+          ]
+        : [],
+    })
+  }
+
+  const suggestions = async () => {
+    const found = await answer<{ source: string; suggestions: Suggestion[] }>('pivot.recommended')
+    if (!found) return
+    const field = (item: Field) => (typeof item !== 'string' && item.group === 'quarters' ? t('pivotQuarters', { field: item.field }) : t('pivotField', { field: typeof item === 'string' ? item : item.field }))
+    const label = (item: Suggestion) => {
+      const values = item.values.map((value) => t(`pivotOf:${value.function}`, { field: value.field })).join(t('listAnd'))
+      const by = [...item.rows, ...item.columns].map(field).join(t('listAnd'))
+      return by ? t('pivotBy', { values, by }) : values
+    }
+    const shown = found.source.replaceAll('$', '')
+    openAnswer({
+      title: title('pivot.recommended'),
+      testId: 'sheet-pivot-suggestions',
+      about: t('pivotSuggestAbout', { source: shown }),
+      rows: found.suggestions.map((item) => ({ key: String(item.index), label: label(item) })),
+      none: t('pivotSuggestNone', { source: shown }),
+      actions: found.suggestions.length ? [{ id: 'insert', label: t('pivotSuggestInsert'), run: (index) => run('pivot.recommended', { source: found.source, apply: Number(index) }) }] : [],
+    })
+  }
+
+  const statistics = async () => {
+    type Counts = Record<string, number | string>
+    const found = await answer<{ sheet: Counts; workbook: Counts }>('workbook.statistics')
+    if (!found) return
+    const rows = (group: 'sheet' | 'workbook', keys: string[]) => keys.map((key) => ({ key: `${group}-${key}`, label: t(`count:${key}`), value: String(found[group][key] ?? 0), group }))
+    openAnswer({
+      title: title('workbook.statistics'),
+      testId: 'sheet-statistics',
+      groups: [
+        { key: 'sheet', label: t('countSheet', { sheet: state.sheet }) },
+        { key: 'workbook', label: t('nameWorkbook') },
+      ],
+      rows: [...rows('sheet', ['endOfSheet', 'cellsWithData', 'formulas', 'tables', 'charts', 'commentCount']), ...rows('workbook', ['sheets', 'cellsWithData', 'tables', 'charts', 'names'])],
+      none: '',
+    })
+  }
+
+  const accessibility = async () => {
+    const issues = await answer<Array<{ sheet: string; issue: string; object?: string; count?: number }>>('accessibility.check')
+    if (!issues) return
+    openAnswer({
+      title: title('accessibility.check'),
+      testId: 'sheet-accessibility',
+      about: t('accessibleAbout'),
+      rows: issues.map((item, index) => ({ key: String(index), label: t(`accessible:${item.issue}`, { count: item.count ?? 0 }), detail: t('countSheet', { sheet: item.sheet }) })),
+      none: t('accessibleNone'),
+      actions: issues.length ? [{ id: 'go', label: t('accessibleShow'), run: (key) => run('sheet.activate', { sheet: issues[Number(key)].sheet }) }] : [],
+    })
+  }
+
+  const circleInvalid = async () => {
+    const invalid = [...new Set((await answer<{ invalid: string[] }>('data.circleInvalid'))?.invalid ?? [])]
+    if (!invalid.length) return tell(title('data.circleInvalid'), t('invalidNone', { sheet: state.sheet }), 'sheet-invalid')
+    if (!(await does('select.set', { range: invalid.slice(0, MAX_SELECTED).join(',') }))) return
+    const cells = `${invalid.slice(0, MAX_NAMED).join(t('listComma'))}${invalid.length > MAX_NAMED ? '…' : ''}`
+    tell(title('data.circleInvalid'), t('invalidFound', { count: invalid.length, cells }), 'sheet-invalid')
   }
 
   const note = async () => {
@@ -95,6 +280,8 @@ function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInf
   }
 
   return {
+    ...Object.fromEntries(Object.entries(FUNCTION_BUTTONS).map(([id, category]) => [id, () => insertFunction(category)])),
+    'formula.recentlyUsed': async () => insertFunction('recent', (await answer<string[]>('formula.recentlyUsed')) ?? []),
     'formula.useInFormula': async () => {
       const names = await answer<Name[]>('name.manage')
       if (!names) return
@@ -108,8 +295,17 @@ function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInf
           : [{ id: 'new', label: t('nameNew'), always: true, run: defineName }],
       })
     },
+    'name.manage': manageNames,
     'name.define': defineName,
+    'formula.tracePrecedents': () => trace('formula.tracePrecedents'),
+    'formula.traceDependents': () => trace('formula.traceDependents'),
+    'workbook.statistics': statistics,
+    'accessibility.check': accessibility,
     'comment.addNote': note,
+    'view.customViews': customViews,
+    'pivot.recommended': suggestions,
+    'data.circleInvalid': circleInvalid,
+    'arrange.selectionPane': objects,
     'arrange.align': align,
     'arrange.bringForward': () => run('drawing.arrange', { ids, order: 'forward' }),
     'arrange.sendBackward': () => run('drawing.arrange', { ids, order: 'backward' }),

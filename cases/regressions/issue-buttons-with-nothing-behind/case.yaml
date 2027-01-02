@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-buttons-with-nothing-behind
+feature: sheet.editor.ribbon-answers
+intent: >-
+  Watch Window, Remove Arrows, Thesaurus, Queries & Connections and the View tab's Hide and Unhide are not on the
+  ribbon: the editor has nothing behind them and a press did nothing. An agent still runs their commands.
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/tests/hand/ribbon-answers.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/ribbon-answers.mjs, chromium, off-the-ribbon]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 240
+since: "2027-01-01"

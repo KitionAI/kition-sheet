@@ -741,7 +741,7 @@ features:
       - web/src/App.tsx
       - web/tests/gate-cleanup.mjs
     target: "WPS Office"
-    gap: "圈释无效数据 draws no circles in the editor (the command lists the cells); a list from another sheet's range follows the engine's evaluation, and whole-column sources are not refused."
+    gap: "圈释无效数据 draws no circles in the editor (it selects the cells and names them); a list from another sheet's range follows the engine's evaluation, and whole-column sources are not refused."
     cases: [sheet.editor.data-validation/gate-cleanup, sheet.editor.data-validation/validation-messages, regressions/issue-rule-given-to-some-of-its-cells]
     since: "2026-11-17"
   - id: sheet.editor.keyboard-and-zoom
@@ -870,10 +870,10 @@ features:
     priority: P2
     status: has
     commands: [name.define, name.manage, formula.useInFormula, formula.recentlyUsed, formula.tracePrecedents, formula.traceDependents, sparkline.insert, data.goalSeek, data.dataTable, comment.addNote, column.setWidth, row.setHeight, pivot.recommended, data.circleInvalid, view.customViews, arrange.selectionPane, workbook.statistics, accessibility.check]
-    paths: [web/src/ribbon/useRibbonWindows.ts, web/src/ribbon/answers.ts, web/src/AskDialog.tsx, web/src/AnswerDialog.tsx, web/src/App.tsx, web/src/strings.ts, web/src/app.css, web/tests/hand/ribbon-answers.mjs, bindings/wasm/src/objects.rs, bindings/wasm/src/live.rs]
+    paths: [web/src/ribbon/useRibbonWindows.ts, web/src/ribbon/answers.ts, web/src/ribbon/offRibbon.ts, web/src/AskDialog.tsx, web/src/AnswerDialog.tsx, web/src/InsertFunction.tsx, web/src/App.tsx, web/src/strings.ts, web/src/app.css, web/tests/hand/ribbon-answers.mjs, bindings/wasm/src/objects.rs, bindings/wasm/src/live.rs]
     target: "Excel"
     gap: "References are typed in these windows (no picking them on the grid). No arrows are drawn for traced cells and no circles round invalid ones: the cells are listed, and the invalid ones selected. Watch Window, Remove Arrows, Thesaurus, Queries & Connections and the View tab's Hide and Unhide have no button: nothing in the editor shows what their commands do, which are an agent's. Scenario Manager, Error Checking, Switch Windows and Arrange All still answer only an agent, and Advanced Filter and Consolidate still ask with the shared parameter form."
-    cases: [regressions/issue-buttons-ask-for-values]
+    cases: [regressions/issue-buttons-ask-for-values, regressions/issue-buttons-show-their-answer, regressions/issue-buttons-with-nothing-behind]
     since: "2027-01-01"
   - id: sheet.editor.edge-scroll
     title: "Scrolling at the grid's edge during a drag: past the bottom or the right edge (or the top and left while the view can go back) the view scrolls every frame with the pointer still, faster the further past (2.3 rows a second at 13 px, 5 at 43 px; 40 columns a second at 68 px), and the selection, the fill handle's cells, the block being moved and the reference pointed at for a formula reach the cells that come into view; on the grid nothing scrolls; a column or row being resized does not scroll back towards its start; a drag from the scrolled rows or columns into the frozen ones scrolls back, one that began in them selects the frozen cells and does not scroll, and frozen panes that fill the canvas scroll nothing"
@@ -1452,7 +1452,7 @@ features:
     paths: [crates/engine/engine/src/cmd/drawing.rs, bindings/wasm/src/objects.rs, crates/engine/engine/src/cmd/extra.rs, crates/engine/engine/src/cmd/ink.rs]
     target: "Excel"
     gap: "Few of these commands have a case that shows them working in the editor. A group of shapes that have others between them in the stack is saved in .xlsx in one place, so the order changes on reopening."
-    cases: [regressions/issue-objects-keep-their-size, regressions/issue-objects-grabbed-where-drawn, regressions/issue-objects-grabbed-at-every-zoom, regressions/issue-glued-line-one-undo-step, regressions/issue-placement-of-an-inserted-chart, sheet.drawing.objects/save-reopen, regressions/issue-table-is-cells, regressions/issue-insert-names-what-it-does-not-take]
+    cases: [regressions/issue-objects-keep-their-size, regressions/issue-objects-grabbed-where-drawn, regressions/issue-objects-grabbed-at-every-zoom, regressions/issue-glued-line-one-undo-step, regressions/issue-placement-of-an-inserted-chart, sheet.drawing.objects/save-reopen, regressions/issue-table-is-cells, regressions/issue-insert-names-what-it-does-not-take, regressions/issue-arrange-needs-objects]
     since: "2026-11-17"
   - id: sheet.insert.smart-graphic
     title: "Smart graphics in opened workbooks: kept on save, drawn in the editor (with empty nodes' prompts) and printed"

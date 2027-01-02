@@ -8,7 +8,14 @@ import { functionText } from './strings'
 type Listed = { name: string; category: string; signature: string; description: string }
 
 /** What the dialog does with the function chosen, and when it is closed without one. */
-type Request = { onChoose: (name: string) => void | Promise<void>; onCancel: () => void }
+type Request = {
+  onChoose: (name: string) => void | Promise<void>
+  onCancel: () => void
+  /** The category it opens at; the functions used most when unset. */
+  category?: string
+  /** The functions used last, newest first, listed as a category of their own (`recent`). */
+  recent?: string[]
+}
 
 let current: Request | null = null
 const listeners = new Set<(request: Request | null) => void>()
@@ -44,17 +51,17 @@ export function InsertFunctionDialog() {
   useEffect(() => {
     if (!request) return
     setSearch('')
-    setCategory('common')
+    setCategory(request.category ?? 'common')
     if (!all.length) void query<Listed[]>('formula.functions', {}).then((found) => setAll(Array.isArray(found) ? found : []))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per opening
   }, [request])
   const shown = useMemo(() => {
     const needle = search.trim().toLowerCase()
     if (needle) return all.filter((f) => f.name.toLowerCase().includes(needle) || functionText(t, f.name, f.description).toLowerCase().includes(needle))
-    if (category === 'common') return COMMON.map((name) => all.find((f) => f.name === name)).filter((f): f is Listed => f != null)
+    if (category === 'common' || category === 'recent') return (category === 'common' ? COMMON : (request?.recent ?? [])).map((name) => all.find((f) => f.name === name)).filter((f): f is Listed => f != null)
     if (category === 'all') return all
     return all.filter((f) => f.category === category)
-  }, [all, category, search, t])
+  }, [all, category, request, search, t])
   // The first function is chosen when the list changes.
   useEffect(() => {
     setChosen((was) => (was && shown.some((f) => f.name === was) ? was : (shown[0]?.name ?? null)))
@@ -108,7 +115,7 @@ export function InsertFunctionDialog() {
             <label className="sheet-function-row">
               <span>{t('functionCategory')}</span>
               <Select value={category} disabled={search.trim() !== ''} onChange={(event) => setCategory(event.target.value)} data-testid="sheet-insert-function-category">
-                {['common', 'all', ...CATEGORIES].map((id) => (
+                {[...(request.recent ? ['recent'] : []), 'common', 'all', ...CATEGORIES].map((id) => (
                   <option key={id} value={id}>
                     {t(`fnCategory:${id}`)}
                   </option>
@@ -124,7 +131,7 @@ export function InsertFunctionDialog() {
               selected={chosen ? [chosen] : []}
               onSelect={([name]) => name && setChosen(name)}
               onActivate={(name) => choose(name)}
-              empty={all.length ? t('functionNone') : undefined}
+              empty={all.length ? t(category === 'recent' && !search.trim() ? 'functionNoneRecent' : 'functionNone') : undefined}
               testId="sheet-insert-function-list"
             />
             <div className="sheet-function-about" data-testid="sheet-insert-function-about">
