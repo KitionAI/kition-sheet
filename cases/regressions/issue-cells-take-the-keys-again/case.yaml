@@ -1,0 +1,30 @@
+format: 1
+id: regressions/issue-cells-take-the-keys-again
+feature: sheet.drawing.objects
+intent: >-
+  After an object was deleted over the sheet, by this person or by someone else, the keys are for the cells again once
+  one is used: typed in with an input method or in the formula bar, pasted into, gone to by name or right-clicked, also
+  when it is the cell selected already. Until then, and after Undo, Delete and typing reach no cell.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/chosen_objects.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      test: chosen_objects
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/ribbon-answers.mjs, chromium, keys-after-objects]
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 300
+since: "2027-01-02"

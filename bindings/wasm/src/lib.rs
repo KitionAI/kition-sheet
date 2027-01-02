@@ -3040,7 +3040,7 @@ impl KitDocument for SheetDocument {
             // Before it runs: one that this command deletes is not lost.
             self.object_lost();
         }
-        let chosen = self.gone.and_then(|_| self.chosen_cells());
+        let before_it = (person && self.gone.is_some()).then(|| (self.chosen_cells(), params.clone()));
         let result = self.with_call_clipboard(|doc| doc.execute_step(command, params));
         // The person's copy (Cmd+C, Cmd+X, the menus): the grid marks it (`copying`).
         if result.is_ok() && matches!(command, "edit.copy" | "edit.cut") && person {
@@ -3051,8 +3051,9 @@ impl KitDocument for SheetDocument {
         }
         if person {
             self.drop_lost_objects();
-            // Cells chosen by it (the Name Box, a sheet's tab) take the keys again.
-            if chosen.is_some() && chosen != self.chosen_cells() {
+            if let Some((chosen, params)) = before_it
+                && self.used_cells(command, &params, result.as_ref().ok(), chosen)
+            {
                 self.gone = None;
             }
         }

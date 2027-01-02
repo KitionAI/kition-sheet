@@ -26,7 +26,8 @@ const HANDLE: [u8; 4] = [255, 255, 255, 255];
 /// Adjust handles are yellow.
 const ADJUST: [u8; 4] = [255, 214, 0, 255];
 
-/// An object that had the keyboard is gone, and the person chose nothing since: what they press next may be meant for it.
+/// An object that had the keyboard is gone, and the person used no cell since and chose nothing: what they press next may
+/// be meant for it. A command of theirs ends it where [`SheetDocument::used_cells`] says so.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum Gone {
@@ -199,6 +200,26 @@ impl SheetDocument {
     pub(crate) fn chosen_cells(&self) -> Option<(usize, Selection)> {
         let doc = self.session.doc().ok()?;
         Some((doc.wb.active_sheet, doc.selection.clone()))
+    }
+
+    /// Whether this person used the cells by `command`, which answered `answer` (`None` when refused), so that the keys are
+    /// for them again ([`Gone`]): other cells are selected than before it (`chosen`), one is being typed in, or it is a
+    /// command for cells, also for the ones selected already. Undo is none. Every command of theirs is asked here alone.
+    pub(crate) fn used_cells(&self, command: &str, params: &Json, answer: Option<&Json>, chosen: Option<(usize, Selection)>) -> bool {
+        if self.editing.is_some() || chosen != self.chosen_cells() {
+            return true;
+        }
+        let Some(answer) = answer else { return false };
+        match command {
+            // The formula bar, which also enters with one call (its tick); `peek` is the editor asking.
+            "editor.formula" => params.get("peek").and_then(Json::as_bool) != Some(true),
+            // Nothing was there to paste, or the press was on no cell.
+            "edit.paste" | "edit.pasteSpecial" => answer.get("pasted") != Some(&Json::Null),
+            "editor.contextMenu" => answer.get("target").is_some_and(Json::is_string),
+            "edit.find" => answer.get("cell").is_some(),
+            "edit.goTo" | "edit.goToSpecial" | "edit.selectAll" | "cell.set" => true,
+            _ => command.starts_with("select.") && command != "select.stats",
+        }
     }
 
     /// Whether a key (`Some`) or typed text is for an object that is gone, so for no cell; the person is told. Any other

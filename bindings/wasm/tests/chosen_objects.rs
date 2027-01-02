@@ -256,6 +256,141 @@ fn a_selected_object_that_is_gone_does_not_keep_the_others() {
     assert_eq!(run(&mut doc, "arrange.selectionPane", json!({})), json!([]));
 }
 
+/// An object deleted over `B2`, by this person or by someone else, and then `B2` used, which is selected all the time: the
+/// keys are for the cells again, whatever way it was used. What is pressed before that is for no cell.
+#[test]
+fn a_cell_used_after_an_object_went_takes_the_keys_again() {
+    type Way = (&'static str, fn(&mut SheetDocument));
+    fn escape_from_typing(doc: &mut SheetDocument) {
+        assert_eq!(doc.inspect().unwrap()["editing"], json!(true));
+        press(doc, "Escape");
+    }
+    let ways: [Way; 11] = [
+        ("text in the formula bar, then its tick", |doc| {
+            run(doc, "editor.formula", json!({ "text": "9", "start": 1, "end": 1 }));
+            run(doc, "editor.formula", json!({ "text": "9", "enter": "stay" }));
+        }),
+        ("the formula bar's tick, which brings the text", |doc| {
+            run(doc, "editor.formula", json!({ "text": "9", "enter": "stay" }));
+        }),
+        ("paste", |doc| {
+            run(doc, "edit.paste", json!({ "text": "9" }));
+        }),
+        ("paste special", |doc| {
+            run(doc, "edit.copy", json!({}));
+            run(doc, "edit.pasteSpecial", json!({ "what": "values" }));
+        }),
+        ("the Name Box or Go To", |doc| {
+            run(doc, "edit.goTo", json!({ "reference": "B2" }));
+        }),
+        ("find", |doc| {
+            assert_eq!(run(doc, "edit.find", json!({ "text": "7" }))["cell"], json!("B2"));
+        }),
+        ("select", |doc| {
+            run(doc, "select.set", json!({ "range": "B2" }));
+        }),
+        ("a right click", |doc| {
+            assert_eq!(run(doc, "editor.contextMenu", json!({ "x": 160, "y": 52 })), json!({ "target": "cell" }));
+        }),
+        ("a value from the cell's list", |doc| {
+            run(doc, "cell.set", json!({ "cell": "B2", "input": "9" }));
+        }),
+        ("F2", |doc| {
+            press(doc, "F2");
+            escape_from_typing(doc);
+        }),
+        ("a double click", |doc| {
+            let at = |action, clicks| ToolPointer {
+                action,
+                x: 160.0,
+                y: 52.0,
+                mods: ToolMods::default(),
+                pressure: 1.0,
+                zoom: 1.0,
+                button: PointerButton::default(),
+                clicks,
+            };
+            for (action, clicks) in [(PointerAction::Down, 1), (PointerAction::Up, 1), (PointerAction::DoubleClick, 2)] {
+                doc.pointer(&at(action, clicks)).unwrap();
+            }
+            escape_from_typing(doc);
+        }),
+    ];
+    let mut refused = Vec::new();
+    for by_another in [false, true] {
+        for (way, used) in &ways {
+            let case = format!("{way}, deleted by another: {by_another}");
+            let mut doc = over_b2(by_another);
+            for key in ["Delete", "Delete"] {
+                press(&mut doc, key);
+                assert_eq!(held(&mut doc), json!(7.0), "{case}: {key} before it");
+            }
+            used(&mut doc);
+            assert_eq!(doc.inspect().unwrap()["active"], json!("B2"), "{case}");
+            press(&mut doc, "Delete");
+            let cleared = held(&mut doc);
+            KitTools::text(&mut doc, "8", 1.0).unwrap();
+            press(&mut doc, "Enter");
+            if (cleared, held(&mut doc)) != (Value::Null, json!(8.0)) {
+                refused.push(case);
+            }
+        }
+    }
+    assert!(refused.is_empty(), "the keys are not for the cell after {refused:#?}");
+}
+
+/// A word from an input method is typed in the cell after a shape was deleted, and the next Delete is for the next cell.
+#[test]
+fn a_word_from_an_input_method_after_a_deleted_object_is_a_cell_used() {
+    let mut doc = over_b2(false);
+    for composed in ["t", "to", "total"] {
+        run(&mut doc, "editor.preedit", json!({ "text": composed }));
+    }
+    KitTools::text(&mut doc, "total", 1.0).unwrap();
+    press(&mut doc, "Enter");
+    assert_eq!((held(&mut doc), &doc.inspect().unwrap()["active"]), (json!("total"), &json!("B3")));
+    press(&mut doc, "Delete");
+    assert_eq!(run(&mut doc, "cell.get", json!({ "cell": "B3" }))["value"], Value::Null);
+}
+
+/// What asks without using a cell, and undo, leave it as it is: Delete is for no cell.
+#[test]
+fn what_uses_no_cell_leaves_the_keys_from_it() {
+    for by_another in [false, true] {
+        let mut doc = over_b2(by_another);
+        press(&mut doc, "Delete");
+        for (command, params) in [
+            ("editor.formula", json!({ "peek": true })),
+            ("editor.preedit", json!({ "text": "" })),
+            ("cell.get", json!({ "cell": "B2" })),
+            ("select.stats", json!({})),
+            ("edit.find", json!({ "text": "7", "all": true })),
+            ("editor.contextMenu", json!({ "x": -50, "y": -50 })),
+            ("edit.undo", json!({})),
+        ] {
+            let _ = doc.execute(command, params);
+            press(&mut doc, "Delete");
+            assert_eq!(held(&mut doc), json!(7.0), "after {command}, deleted by another: {by_another}");
+        }
+    }
+}
+
+/// `B2` holds 7, `B3` holds 5, `B2` is selected, and the shape that was selected over it is deleted.
+fn over_b2(by_another: bool) -> SheetDocument {
+    let mut doc = SheetDocument::create("Used.xlsx", 0, 0).unwrap();
+    run(&mut doc, "range.setValues", json!({ "range": "B2", "values": [[7], [5]] }));
+    run(&mut doc, "select.set", json!({ "range": "B2" }));
+    let shape = insert(&mut doc, "shape.insert", json!({ "kind": "rectangle", "at": "E2" }));
+    run(&mut doc, "select.gridPoints", json!({ "id": shape }));
+    if by_another {
+        deleted_by_another(&mut doc, &shape);
+    } else {
+        press(&mut doc, "Delete");
+    }
+    assert_eq!(run(&mut doc, "arrange.selectionPane", json!({})), json!([]));
+    doc
+}
+
 /// Someone else deletes the object `id`, and this editor takes their change in.
 fn deleted_by_another(doc: &mut SheetDocument, id: &str) {
     let mut other = SheetDocument::open_with_kdm_state("Gone.xlsx", &[], &doc.snapshot().unwrap(), &doc.blobs().unwrap()).unwrap();

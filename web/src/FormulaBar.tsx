@@ -281,6 +281,8 @@ export function FormulaBar({ info }: { info: SheetInfo }) {
             // The cell it shows is the one the grid is at (nothing was typed, or the same cell filled
             // in again, which is no change): the keyboard goes back to the grid all the same.
             event.preventDefault()
+            // That cell is chosen with it, also where the keys were not for the cells (an object just deleted).
+            if (!info.editing && place === info.active) void run('edit.goTo', { reference: place })
             setReference(null)
             if (!focusGrid()) event.currentTarget.blur()
           } else if (event.key === 'Enter' && reference) {

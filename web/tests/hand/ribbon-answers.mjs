@@ -916,6 +916,93 @@ const list = [
     await e.until(async () => (await e.value('B2')) === 8, 30)
     assert.equal(await e.value('B2'), 8)
   }],
+  // B2 is selected all the time, and the keys are for it again once it was used after an object over the sheet went.
+  ['keys-after-objects', async (e) => {
+    const primary = process.platform === 'darwin' ? 'Meta' : 'Control'
+    await sheet(e, 'After', [[9], [null, 7], [null, 5]])
+    await e.click('A1')
+    await e.page.keyboard.press(`${primary}+c`)
+    await e.wait(300)
+    const objects = async () => (await e.ask('arrange.selectionPane')).length
+    /** B2 with 7 over 5, and a shape selected and deleted, by this person's key or by someone else. */
+    const deleted = async (by) => {
+      const [{ id }] = await e.agent([
+        { command: 'shape.insert', params: { kind: 'rectangle', at: 'After!D4' } },
+        { command: 'range.setValues', params: { range: 'After!B2', values: [[7], [5]] } },
+      ])
+      await e.click('B2')
+      const point = await e.cellPoint('D5')
+      await e.page.mouse.click(point.x, point.y)
+      await e.until(async () => (await e.details()).shapes?.[0] === String(id), 30)
+      if (by === 'me') await e.page.keyboard.press('Delete')
+      else await e.agent([{ command: 'drawing.delete', params: { ids: [String(id)] } }])
+      await e.until(async () => (await objects()) === 0, 30)
+      assert.deepEqual([await objects(), (await e.details()).active, await e.value('B2')], [0, 'B2', 7])
+    }
+    const holds = async (ref, value, what) => {
+      await e.until(async () => (await e.value(ref)) === value, 30)
+      assert.equal(await e.value(ref), value, what)
+    }
+    await deleted('me')
+    await e.page.keyboard.press(`${primary}+v`)
+    await holds('B2', 9, 'pasted')
+    await e.page.keyboard.press('Delete')
+    await holds('B2', null, 'Delete after a paste')
+
+    await deleted('me')
+    await e.kit.getByTestId('sheet-formula').click()
+    await e.kit.getByTestId('sheet-formula').fill('12')
+    await e.kit.getByTestId('sheet-formula-enter').click()
+    await holds('B2', 12, 'entered in the formula bar')
+    await e.page.keyboard.press('Delete')
+    await holds('B2', null, "Delete after the formula bar's tick")
+
+    if (e.which === 'chromium') {
+      await deleted('me')
+      const method = await e.page.context().newCDPSession(e.page)
+      for (const text of ['t', 'to', 'total']) await method.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length })
+      await method.send('Input.insertText', { text: 'total' })
+      await e.until(async () => (await e.details()).editText === 'total', 30)
+      await e.page.keyboard.press('Enter')
+      await holds('B2', 'total', 'a word from an input method')
+      await e.until(async () => (await e.details()).active === 'B3', 30)
+      await e.page.keyboard.press('Delete')
+      await holds('B3', null, 'Delete in the next cell')
+    }
+
+    const goes = {
+      'the Name Box': async () => {
+        await e.kit.getByTestId('sheet-name-box').click()
+        await e.page.keyboard.type('b2')
+        await e.page.keyboard.press('Enter')
+      },
+      'Enter in the Name Box, which shows it': async () => {
+        await e.kit.getByTestId('sheet-name-box').click()
+        await e.page.keyboard.press('Enter')
+      },
+      'Go To': async () => {
+        await e.page.keyboard.press('F5')
+        await e.kit.getByTestId('sheet-goto-reference').fill('B2')
+        await e.kit.getByTestId('sheet-goto-ok').click()
+        await gone(e, 'sheet-goto')
+      },
+      'a right click': async () => {
+        const at = await e.cellPoint('B2')
+        await e.page.mouse.click(at.x, at.y, { button: 'right' })
+        await e.until(async () => (await e.kit.getByRole('menu').count()) > 0, 30)
+        await e.page.keyboard.press('Escape')
+        await e.until(async () => (await e.kit.getByRole('menu').count()) === 0, 30)
+      },
+    }
+    for (const [way, go] of Object.entries(goes)) {
+      await deleted('another')
+      await go()
+      await e.wait(200)
+      await e.page.keyboard.type('8')
+      await e.page.keyboard.press('Enter')
+      await holds('B2', 8, `typing after ${way}`)
+    }
+  }],
   ['off-the-ribbon', async (e) => {
     for (const [tab, names] of [['formulas', ['Watch Window', 'Remove Arrows']], ['review', ['Thesaurus']], ['data', ['Queries & Connections']], ['view', ['Hide', 'Unhide…']]]) {
       await showTab(e, tab)
