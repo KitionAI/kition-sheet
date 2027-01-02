@@ -42,6 +42,13 @@ const openScenarios = async (e, row) => {
   if (!(await button(e, 'Scenario Manager').count())) return row('What-If Analysis', 'Scenario Manager', 'sheet-scenarios')
   return press(e, 'data', 'Scenario Manager', 'sheet-scenarios')
 }
+/** Waits for a notice and closes it. */
+const said = async (e, pattern) => {
+  const toast = e.kit.locator('.kui-toast').filter({ hasText: pattern })
+  assert(await e.until(async () => (await toast.count()) > 0, 40), `${pattern} is said (${await e.kit.locator('.kui-toast').allInnerTexts()})`)
+  await toast.first().locator('.kui-toast-close').click()
+  await e.until(async () => (await toast.count()) === 0, 20)
+}
 const gone = async (e, window) => {
   await e.until(async () => (await e.kit.getByTestId(window).count()) === 0, 40)
   assert.equal(await e.kit.getByTestId(window).count(), 0, `${window} closes (${await e.kit.getByTestId(window).allInnerTexts()})`)
@@ -1087,6 +1094,44 @@ const list = [
     assert.equal(await e.kit.getByTestId('sheet-header-footer-headerText').inputValue(), 'For the board')
     await e.page.keyboard.press('Escape')
     await gone(e, 'sheet-header-footer')
+  }],
+  ['data-asks', async (e) => {
+    await sheet(e, 'Split', [['a;b'], ['c;d']])
+    await choose(e, 'A1', 'A2')
+    await press(e, 'data', 'Text to Columns', 'sheet-text-to-columns')
+    assert.equal(await e.kit.getByTestId('sheet-text-to-columns-range').inputValue(), 'A1:A2')
+    await e.kit.getByTestId('sheet-text-to-columns-by').selectOption('other')
+    await fill(e, 'sheet-text-to-columns', { other: ';;' })
+    await e.kit.getByTestId('sheet-text-to-columns-ok').click()
+    assert.match(await why(e, 'sheet-text-to-columns'), /one character/)
+    await e.kit.getByTestId('sheet-text-to-columns-by').selectOption('semicolon')
+    await e.kit.getByTestId('sheet-text-to-columns-ok').click()
+    await gone(e, 'sheet-text-to-columns')
+    await e.until(async () => (await e.value('B2')) === 'd', 30)
+    assert.deepEqual([await e.value('A1'), await e.value('B1'), await e.value('B2')], ['a', 'b', 'd'])
+    // A file is chosen in the host's own window; its text goes on a sheet of its own, which is named.
+    await e.page.evaluate(() => {
+      window.devHost.files.set('Visits.csv', { bytes: new TextEncoder().encode('Day,Visits\nMonday,20\n').buffer, version: 1 })
+      window.devHost.scriptHostPick(() => 'Visits.csv', () => null)
+    })
+    const sheets = async () => (await e.details()).workbook.sheets.map(({ name }) => name)
+    const before = await sheets()
+    await showTab(e, 'data')
+    await button(e, 'From Text/CSV').click()
+    await said(e, /The data are on the new sheet/)
+    const made = (await sheets()).filter((name) => !before.includes(name))
+    assert.equal(made.length, 1)
+    assert.equal((await e.ask('cell.get', { cell: `${made[0]}!B2` })).value, 20)
+    await button(e, 'From Text/CSV').click()
+    await e.wait(500)
+    assert.equal((await sheets()).length, before.length + 1, 'no file chosen, nothing read')
+    await press(e, 'formulas', 'Calculation Options', 'sheet-calculation')
+    assert.equal(await e.kit.getByTestId('sheet-calculation-mode').inputValue(), 'automatic')
+    await e.kit.getByTestId('sheet-calculation-mode').selectOption('manual')
+    await e.kit.getByTestId('sheet-calculation-ok').click()
+    await gone(e, 'sheet-calculation')
+    assert.equal((await e.ask('file.inspect')).calcMode.toLowerCase(), 'manual')
+    await e.ask('formula.calculationOptions', { mode: 'automatic' })
   }],
   ['chart-asks', async (e) => {
     await sheet(e, 'Plotted', [['Region', 'May', 'June'], ['North', 3, 5], ['South', 4, 6]])

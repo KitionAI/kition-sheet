@@ -1,3 +1,4 @@
+import { toast } from '@kition/base/editor'
 import { openAnswer } from '../AnswerDialog'
 import { openAsk } from '../AskDialog'
 import { tell } from '../SheetDialogs'
@@ -12,7 +13,7 @@ type Scenario = { name: string; changing: string; values: unknown[]; comment?: s
 type Value = string | number | boolean | null
 
 /** The Data tab's windows, and the rules of Conditional Formatting: lists to work on, and what a filter or a total is made from. */
-export function dataWindows({ editor: { run }, state, t, title, answer, does, may, goTo, cellsField, badCells, several }: WindowTools): Record<string, () => unknown> {
+export function dataWindows({ editor: { run, host }, state, t, title, answer, does, say, may, goTo, cellsField, badCells, several }: WindowTools): Record<string, () => unknown> {
   const advancedFilter = () =>
     openAsk({
       title: t('advancedTitle'),
@@ -55,6 +56,48 @@ export function dataWindows({ editor: { run }, state, t, title, answer, does, ma
         return badCells({ destination }, ['destination']) ?? does('data.consolidate', { sources: places, function: by, destination, topRow: topRow === 'true', leftColumn: leftColumn === 'true' })
       },
     })
+
+
+
+  const columns = () =>
+    openAsk({
+      title: title('data.textToColumns'),
+      testId: 'sheet-text-to-columns',
+      about: t('splitAbout'),
+      fields: [
+        cellsField('range', state.selection.split(',')[0]),
+        { key: 'by', kind: 'choice', label: t('splitBy'), choices: ['comma', 'tab', 'semicolon', 'space', 'other'].map((by) => ({ value: by, label: t(`splitBy:${by}`) })) },
+        { key: 'other', label: t('splitOther'), when: ({ by }) => by === 'other' },
+      ],
+      start: 'by',
+      onOk: async ({ range, by, other }) => {
+        const bad = badCells({ range }, [], ['range'])
+        if (bad) return bad
+        if (by === 'other' && [...other].length !== 1) return t('splitOneCharacter')
+        return does('data.textToColumns', { range, delimiters: [{ comma: ',', tab: '\t', semicolon: ';', space: ' ' }[by] ?? other] })
+      },
+    })
+
+  /** A text file of the person's, read into a new sheet. */
+  const fromFile = async (id: 'data.fromTextCsv' | 'data.getData', kinds: string[]) => {
+    try {
+      const path = await host.pick('import', kinds)
+      if (!path) return
+      const { bytes } = await host.files.read(path)
+      let text: string
+      try {
+        text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+      } catch {
+        // A file saved by an older Chinese spreadsheet.
+        text = new TextDecoder('gb18030').decode(bytes)
+      }
+      const made = await answer<{ sheet?: string; rows?: number }>(id, { text })
+      if (made?.sheet) say(id, t('imported', { sheet: made.sheet }))
+    } catch (error) {
+      toast('error', title(id), error instanceof Error ? error.message : String(error))
+    }
+  }
+
 
   /** A new scenario: its name and its cells, then the value each cell is to have in it. */
   const addScenario = (taken: string[]) =>
@@ -193,6 +236,9 @@ export function dataWindows({ editor: { run }, state, t, title, answer, does, ma
     'data.advancedFilter': advancedFilter,
     'data.consolidate': consolidate,
     'data.scenarioManager': scenarios,
+    'data.textToColumns': columns,
+    'data.fromTextCsv': () => fromFile('data.fromTextCsv', ['csv', 'tsv', 'txt']),
+    'data.getData': () => fromFile('data.getData', ['csv', 'tsv', 'txt', 'json']),
     'conditionalFormat.manageRules': () => rules(),
     'formula.errorChecking': errors,
   }

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import type { useKitEditorState } from '@kition/base/editor'
+import { toast, type useKitEditorState } from '@kition/base/editor'
 import { openAnswer, type AnswerRow } from '../AnswerDialog'
 import { openAsk, type AskField } from '../AskDialog'
 import { openInsertFunction } from '../InsertFunction'
@@ -39,6 +39,8 @@ export type WindowTools = {
   answer: <T>(id: string, params?: Record<string, unknown>) => Promise<T | null>
   /** Runs what a window's OK does; false (the window stays) when it was refused, which a notice says. */
   does: (id: string, params: Record<string, unknown>) => Promise<boolean>
+  /** Says in a notice what a command found or did, where the sheet does not show it. */
+  say: (id: string, text: string) => void
   /** Whether this person may run a command at all: a window shows a viewer no button that would be refused. */
   may: (id: string) => boolean
   goTo: (reference: string) => unknown
@@ -66,6 +68,7 @@ function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInf
     return text == null ? null : (JSON.parse(text) as T)
   }
   const does: WindowTools['does'] = async (id, params) => (await run(id, params)) != null
+  const say: WindowTools['say'] = (id, text) => toast('info', title(id), text)
   const may = (id: string) => editor.host.readOnly !== true && editor.enabled(id)
   const goTo = (reference: string) => run('edit.goTo', { reference })
   const ids = state.shapes
@@ -310,6 +313,26 @@ function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInf
     say(t(invalid.length > MAX_SELECTED ? 'invalidMany' : 'invalidFound', { count: invalid.length, selected: MAX_SELECTED, cells }))
   }
 
+  /** When formulas are calculated: by themselves, or when the person asks. */
+  const calculation = async () => {
+    const book = await answer<{ calcMode: string }>('file.inspect')
+    if (!book) return
+    openAsk({
+      title: title('formula.calculationOptions'),
+      testId: 'sheet-calculation',
+      fields: [
+        {
+          key: 'mode',
+          kind: 'choice',
+          label: t('calculation'),
+          value: `${book.calcMode[0].toLowerCase()}${book.calcMode.slice(1)}`,
+          choices: ['automatic', 'automaticExceptTables', 'manual'].map((mode) => ({ value: mode, label: t(`calculation:${mode}`) })),
+        },
+      ],
+      onOk: ({ mode }) => does('formula.calculationOptions', { mode }),
+    })
+  }
+
   const note = async () => {
     type Thread = { id: string; note?: boolean; anchor?: { label?: string }; comments?: Array<{ body?: string }> }
     const threads = await answer<Thread[]>('comment.list')
@@ -333,7 +356,7 @@ function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInf
     const bad = [...one.filter((key) => values[key] && !isCell(values[key])), ...many.filter((key) => values[key] && !isRange(values[key]))][0]
     return bad ? t(many.includes(bad) ? 'askNotRange' : 'askNotCell', { text: values[bad] }) : null
   }
-  const tools: WindowTools = { editor, state, t, title, answer, does, may, goTo, cellsField, badCells, several }
+  const tools: WindowTools = { editor, state, t, title, answer, does, say, may, goTo, cellsField, badCells, several }
 
   return {
     ...chartWindows(tools),
@@ -358,6 +381,7 @@ function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInf
       })
     },
     'name.manage': manageNames,
+    'formula.calculationOptions': calculation,
     'name.define': defineName,
     'formula.tracePrecedents': () => trace('formula.tracePrecedents'),
     'formula.traceDependents': () => trace('formula.traceDependents'),
