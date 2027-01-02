@@ -1,0 +1,18 @@
+format: 1
+id: regressions/issue-protected-structure-names-and-hiding
+feature: sheet.review.protect-proof
+intent: >-
+  While a workbook's structure is protected, no command renames, hides or shows a sheet, as none inserts, deletes or
+  moves one: sheet.rename, sheet.hide, sheet.unhide and a scenario summary on a sheet of its own all went through. The
+  refusal changes nothing and leaves no step to undo; cells, tab colours and the sheet in view are as free as before. A
+  rename, a hidden and a shown sheet rest on the protection, so a run made before another writer set it is refused.
+layer: gate
+dimension: data-safety
+source: { kind: synthetic, from: crates/engine/engine/tests/protected_structure.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: protected_structure }
+  - cargo-test: { package: kition-sheet, test: independent_edit, filter: sheet_names_and_hiding_declare_workbook_protection }
+expected:
+  - { actual: out:steps, compare: exit, value: 0 }
+since: "2027-01-02"

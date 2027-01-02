@@ -677,6 +677,9 @@ pub(crate) fn commit<R>(d: &mut DocState, f: impl FnOnce(&mut Ctx) -> Result<R>)
     wb.number_sheets();
     // A threaded comment the edit made without an id (a copy) gets one: comments are named by it.
     wb.number_comments();
+    if d.wb.protected_structure && wb.protected_structure {
+        check_structure(&d.wb, &wb)?;
+    }
     if !protection_checked {
         check_protection(&d.wb, &mut wb, sets_locks, structural)?;
     }
@@ -706,6 +709,17 @@ pub(crate) fn commit<R>(d: &mut DocState, f: impl FnOnce(&mut Ctx) -> Result<R>)
     d.selection = sel;
     d.structure.extend(structure);
     Ok(r)
+}
+
+/// The message for an edit of which sheets a workbook with a protected structure has.
+pub const PROTECTED_STRUCTURE: &str = "The workbook is protected and cannot be changed.";
+
+/// Refuses an edit that changed the sheets of a workbook whose structure is protected, whichever command made it:
+/// one added, deleted, moved, renamed, hidden or shown (ECMA-376 part 1, 18.2.29, `lockStructure`). What is on a
+/// sheet, and the colour of its tab, are not the structure.
+fn check_structure(old: &Workbook, new: &Workbook) -> Result<()> {
+    let sheets = |wb: &Workbook| wb.sheets.iter().map(|sheet| (sheet.sheet_id, sheet.visibility, sheet.name.clone())).collect::<Vec<_>>();
+    if sheets(old) == sheets(new) { Ok(()) } else { Err(EngineError::Other(PROTECTED_STRUCTURE.into())) }
 }
 
 /// The message for an edit of a locked cell on a protected sheet.

@@ -14,7 +14,7 @@ impl SheetDocument {
     /// Returns false when a source lies beyond materialized axes and needs the caller's
     /// conservative fallback. All positions here are before the insertion.
     pub(crate) fn add_edit_read_premises(&self, command: &str, params: &Value, si: usize, under: &mut Under) -> Result<bool, String> {
-        if matches!(command, "sheet.insert" | "sheet.delete" | "sheet.move") {
+        if matches!(command, "sheet.insert" | "sheet.delete" | "sheet.move" | "sheet.rename" | "sheet.hide" | "sheet.unhide") {
             under.premises.push(premise("workbook", ["props.protectedStructure"]));
         }
         let copy = command == "sheet.move" && params.get("copy").and_then(Value::as_bool) == Some(true);

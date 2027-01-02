@@ -943,7 +943,7 @@ pub(super) fn delete_cells(s: &mut Session, p: &Json) -> Result<Json> {
 
 fn insert_sheet(s: &mut Session, p: &Json) -> Result<Json> {
     if s.doc()?.wb.protected_structure {
-        return Err(EngineError::Other("The workbook is protected and cannot be changed.".into()));
+        return Err(EngineError::Other(super::PROTECTED_STRUCTURE.into()));
     }
     let name = match str_param(p, "name") {
         Some(n) => n.to_string(),
@@ -1023,7 +1023,7 @@ fn delete_sheet(s: &mut Session, p: &Json) -> Result<Json> {
     let i = target_sheet(s, p)?;
     let d = s.doc()?;
     if d.wb.protected_structure {
-        return Err(EngineError::Other("The workbook is protected and cannot be changed.".into()));
+        return Err(EngineError::Other(super::PROTECTED_STRUCTURE.into()));
     }
     // The last visible sheet stays; a hidden sheet can go as long as a visible one is left.
     let visible = |sh: &Arc<Sheet>| sh.visibility == Visibility::Visible;
@@ -1414,7 +1414,7 @@ fn move_sheet(s: &mut Session, p: &Json) -> Result<Json> {
     let to = p.get("to").and_then(Json::as_u64).map(|v| v as usize).ok_or_else(|| bad("sheet.move", "missing `to`"))?;
     let n = s.doc()?.wb.sheets.len();
     if s.doc()?.wb.protected_structure {
-        return Err(EngineError::Other("The workbook is protected and cannot be changed.".into()));
+        return Err(EngineError::Other(super::PROTECTED_STRUCTURE.into()));
     }
     if !copy && to.min(n.saturating_sub(1)) == i {
         return Ok(json!({"index": i}));

@@ -4766,7 +4766,7 @@
   }
  },
  "workbook.protect": {
-  "description": "Protects or unprotects the workbook's structure so sheets cannot be added, deleted, moved or renamed."
+  "description": "Protects or unprotects the workbook's structure: while it is protected, sheets cannot be added, deleted, moved, renamed, hidden or shown."
  },
  "comment.reply": {
   "description": "Adds a reply to the comment thread on a cell.",

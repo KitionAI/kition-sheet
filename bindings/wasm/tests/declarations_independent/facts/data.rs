@@ -594,7 +594,7 @@ fn trials(out: &mut Facts, command: &str, params: &Value, cx: &Context) {
                 let range = cx.range(params);
                 cx.entry(out, cx.sheet(params), range, false);
             } else {
-                out.add("workbook", ["~tabs", "props.defaultStyle"]);
+                out.add("workbook", ["~tabs", "props.defaultStyle", "props.protectedStructure"]);
             }
         }
         _ => panic!("unprojected trial {command}"),

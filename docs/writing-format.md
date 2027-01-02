@@ -843,7 +843,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `sheet.unprotect` (writes): Removes protection from the active sheet, with its password when it has one.
   - `password` string
   - `sheet` integer or string, read by the command beside its listed parameters
-- `workbook.protect` (writes): Protects or unprotects the workbook's structure so sheets cannot be added, deleted, moved or renamed.
+- `workbook.protect` (writes): Protects or unprotects the workbook's structure: while it is protected, sheets cannot be added, deleted, moved, renamed, hidden or shown.
   - `protectedStructure` boolean
 
 ### Review > Accessibility

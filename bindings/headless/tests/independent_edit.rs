@@ -113,6 +113,44 @@ async fn sheet_structure_commands_declare_workbook_protection() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// A name given, and a sheet hidden or shown, rest on the workbook's protection as an inserted sheet does: a run on
+/// what was read before another writer protected the workbook is refused, and one beside a change elsewhere is not.
+#[tokio::test(flavor = "multi_thread")]
+async fn sheet_names_and_hiding_declare_workbook_protection() {
+    let mut failures = Vec::new();
+    for (command, params) in [
+        ("sheet.rename", json!({"sheet":"Sheet2","name":"Renamed"})),
+        ("sheet.hide", json!({"sheet":"Sheet2"})),
+        ("sheet.unhide", json!({"sheet":"Sheet2","activate":false})),
+    ] {
+        for related in [true, false] {
+            let f = Fixture::new();
+            if command == "sheet.unhide" {
+                f.colleague(&[("sheet.hide", json!({"sheet":"Sheet2"}))]);
+            }
+            let basis = f.basis().await;
+            if related {
+                f.colleague(&[("workbook.protect", json!({"protectedStructure":true}))]);
+            } else {
+                f.colleague(&[("cell.set", json!({"cell":"Sheet1!D10","input":"unrelated"}))]);
+            }
+            let before = f.bytes();
+            let answer = f.run(basis, command, params.clone()).await;
+            if related {
+                if !answer.as_ref().is_err_and(|error| error.to_string().contains("conflict")) {
+                    failures.push(format!("{command}: changed workbook protection must conflict before dispatch: {answer:?}"));
+                } else {
+                    assert_eq!(f.bytes(), before);
+                }
+            } else if let Err(error) = answer {
+                failures.push(format!("{command}: unrelated first-sheet constant refused: {error}"));
+            }
+            f.shutdown().await;
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn inserted_rows_hold_the_conditional_format_boundary_they_extend() {
     let mut failures = Vec::new();

@@ -522,7 +522,7 @@ fn field_list(v: Option<&Json>) -> Vec<Json> {
 
 fn insert_pivot(s: &mut Session, p: &Json) -> Result<Json> {
     if s.doc()?.wb.protected_structure && matches!(str_param(p, "destination"), None | Some("new")) {
-        return Err(other("The workbook is protected and cannot be changed."));
+        return Err(other(super::PROTECTED_STRUCTURE));
     }
     let source = source_param(s, p)?;
     let active = s.doc()?.wb.active_sheet;

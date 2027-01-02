@@ -389,7 +389,7 @@ fn structure(out: &mut Facts, command: &str, params: &Value, cx: &Context, si: u
 fn sheets(out: &mut Facts, command: &str, params: &Value, cx: &Context, si: usize) {
     let sid = cx.sid(si);
     let copy = command == "sheet.move" && params.get("copy").and_then(Value::as_bool) == Some(true);
-    if matches!(command, "sheet.insert" | "sheet.delete" | "sheet.move") {
+    if matches!(command, "sheet.insert" | "sheet.delete" | "sheet.move" | "sheet.rename" | "sheet.hide" | "sheet.unhide") {
         out.add("workbook", ["props.protectedStructure"]);
     }
     if matches!(command, "sheet.insert" | "sheet.rename") || copy {

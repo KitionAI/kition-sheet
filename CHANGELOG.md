@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- While the workbook is protected, sheets are not renamed, hidden or shown, and a scenario summary adds no sheet: only
+  inserting, deleting and moving sheets was refused.
 - The text of an ellipse, an arrow, a callout and the other ready-made shapes is set in the area the shape has for it, on
   the sheet, in print and in PDF, mirrored and turned with the shape. A label wider than that area is centred over it.
 - Text in shapes starts no line with a closing mark and ends none with an opening one, and a word with another look in its
