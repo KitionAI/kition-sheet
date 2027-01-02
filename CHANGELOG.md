@@ -76,6 +76,8 @@
 - Text to Columns, Get Data, From Text/CSV and Calculation Options ask for what they need.
 - Remove Duplicates, Clear, Reapply, Refresh All, Ungroup, Create from Selection, Convert to Comments, Show/Hide Note, the two
   Print boxes and Sheet Right-to-Left say what they did or found.
+- Every function has its description in Chinese in a Chinese editor, and a search in Insert Function lists the function of that
+  name first.
 
 ## 0.2.2027010117
 

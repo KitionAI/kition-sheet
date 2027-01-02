@@ -107,3 +107,11 @@ test('the cells a chart shows, with the names and labels beside them', () => {
   assert.equal(chartCells(['One!B2:B3', 'Two!B2:B3']), '')
 })
 
+test('every function the engine has is described in Chinese', () => {
+  const engine = (path) => readFileSync(new URL(`../../../crates/engine/${path}`, import.meta.url), 'utf8')
+  const own = ['database', 'date', 'dynamic', 'engineering', 'financial', 'info', 'lookup', 'math', 'stat', 'text'].flatMap((file) => [...engine(`functions/src/${file}.rs`).matchAll(/f!\(\s*"([A-Z][A-Z0-9.]*)"/g)])
+  const commands = engine('engine/src/cmd/formulas.rs')
+  const names = [...own, ...commands.slice(commands.indexOf('let specials')).matchAll(/\(\s*"([A-Z][A-Z0-9.]*)",\s*"\w+",\s*"[A-Z]/g)].map(([, name]) => name)
+  assert.ok(names.length > 450, `${names.length} functions are found`)
+  assert.deepEqual(names.filter((name) => !/[\u4e00-\u9fff]/.test(CATALOGS['zh-CN'][`fn:${name}`] ?? '')), [])
+})

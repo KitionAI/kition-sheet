@@ -57,7 +57,14 @@ export function InsertFunctionDialog() {
   }, [request])
   const shown = useMemo(() => {
     const needle = search.trim().toLowerCase()
-    if (needle) return all.filter((f) => f.name.toLowerCase().includes(needle) || functionText(t, f.name, f.description).toLowerCase().includes(needle))
+    if (needle) {
+      // The function of that name, the names that begin with it, the others with it, then the descriptions.
+      const rank = (f: Listed) => {
+        const name = f.name.toLowerCase()
+        return name === needle ? 0 : name.startsWith(needle) ? 1 : name.includes(needle) ? 2 : functionText(t, f.name, f.description).toLowerCase().includes(needle) ? 3 : 4
+      }
+      return all.filter((f) => rank(f) < 4).sort((one, other) => rank(one) - rank(other))
+    }
     if (category === 'common' || category === 'recent') return (category === 'common' ? COMMON : (request?.recent ?? [])).map((name) => all.find((f) => f.name === name)).filter((f): f is Listed => f != null)
     if (category === 'all') return all
     return all.filter((f) => f.category === category)
