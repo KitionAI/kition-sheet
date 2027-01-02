@@ -959,7 +959,7 @@
   }
  },
  "chart.selectData": {
-  "description": "Changes the data range a chart plots, optionally with series by rows. Its series keep their looks, typed names, types and axes, in order, and a scatter chart its X values.",
+  "description": "Changes the data range a chart plots, optionally with series by rows. Its series keep their looks, types, axes and trendlines, in order, and a scatter chart its X values. A typed name, custom error bars and what was set for single points stay with a series only while its values start at the same cell and run in the same direction; otherwise its name comes from the header.",
   "params": {
    "chart": {
     "description": "a chart id from file.inspect; default: the selected chart",

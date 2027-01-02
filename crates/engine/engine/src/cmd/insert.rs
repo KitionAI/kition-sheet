@@ -1280,7 +1280,9 @@ pub fn chart_cells(chart: &Chart) -> Option<(String, bool)> {
 /// The series of `chart` once it shows the block `r` of `sh`. Cells that only end sooner or later
 /// than those it shows leave it its series, each of them longer or shorter; other cells make
 /// series as a new chart does, a scatter chart's with X values, and the one in a former one's place
-/// takes its looks: the name typed for it, its type, its axis, its paint, its trendlines.
+/// takes its looks: its type, its axis, its paint, its trendlines. What was made for the numbers
+/// themselves (the name typed for them, [`forget_points`], custom error amounts) it takes only
+/// while it shows the same ones: values from the same cell on, in the same direction.
 pub fn series_for(wb: &Workbook, sh: &Sheet, r: RangeRef, by_rows: bool, chart: &Chart) -> Vec<stored::Series> {
     if let Some(series) = series_ending_at(sh, r, by_rows, chart) {
         return series;
@@ -1295,14 +1297,61 @@ pub fn series_for(wb: &Workbook, sh: &Sheet, r: RangeRef, by_rows: bool, chart: 
         };
         series = series.chunks(2).filter_map(sized).collect();
     }
+    let slices = matches!(Plot::of(chart), Plot::Pie | Plot::Doughnut | Plot::Treemap | Plot::Sunburst);
+    let same = |new: Option<&stored::NumberData>, old: Option<&stored::NumberData>| {
+        let at = new.and_then(|cells| line_start(cells, by_rows));
+        at.is_some() && at == old.and_then(|cells| line_start(cells, chart.by_rows))
+    };
     for (new, old) in series.iter_mut().zip(was) {
         let data = std::mem::replace(new, old.clone());
-        if !matches!(&old.name, stored::SeriesName::Text(typed) if !typed.is_empty()) {
+        let same_values = same(Some(&data.values), Some(&old.values));
+        if !same_values {
+            forget_points(new, slices);
+            drop_custom_amounts(&mut new.error_bars, &mut new.more_error_bars);
+        }
+        if !same_values || !same(data.x_values.as_ref(), old.x_values.as_ref()) {
+            drop_custom_amounts(&mut new.x_error_bars, &mut new.more_x_error_bars);
+        }
+        if !same_values || !matches!(&old.name, stored::SeriesName::Text(typed) if !typed.is_empty()) {
             new.name = data.name;
         }
         (new.values, new.categories, new.x_values, new.sizes) = (data.values, data.categories, data.x_values, data.sizes);
     }
     series
+}
+
+/// The sheet and the cell the line of cells `data` starts at, and whether it is a row; one cell
+/// runs as its chart's series do (`by_rows`).
+fn line_start(data: &stored::NumberData, by_rows: bool) -> Option<(String, CellRef, bool)> {
+    let stored::NumberData::Ref(data) = data else { return None };
+    let Ok(kition_sheet_formula::Expr::Ref(cells)) = kition_sheet_formula::parse(&data.formula) else { return None };
+    let kition_sheet_formula::SheetSel::Named(sheet) = &cells.sheet else { return None };
+    let range = cells.range();
+    Some((sheet.to_lowercase(), range.start, if range.count() == 1 { by_rows } else { range.height() == 1 }))
+}
+
+/// Takes from `s` what was set for single points, by their number, and the names typed for its
+/// trendlines. `slices`: the chart paints each point as others paint a series, so the paint stays
+/// and only a slice pulled out goes back.
+fn forget_points(s: &mut stored::Series, slices: bool) {
+    if slices {
+        s.points.iter_mut().for_each(|point| point.explosion = None);
+    } else {
+        s.points.clear();
+    }
+    s.totals.clear();
+    if let Some(labels) = &mut s.labels {
+        labels.format.deleted.clear();
+        labels.format.points.clear();
+    }
+    s.trendline.iter_mut().chain(&mut s.more_trendlines).for_each(|line| line.name = None);
+}
+
+/// Takes from a series' sets of error bars those with an amount given for each point.
+fn drop_custom_amounts(first: &mut Option<stored::ErrorBars>, more: &mut Vec<stored::ErrorBars>) {
+    let mut kept = first.take().into_iter().chain(std::mem::take(more)).filter(|bars| bars.kind != chart_words::CUSTOM_ERROR_BARS);
+    *first = kept.next();
+    *more = kept.collect();
 }
 
 /// [`series_for`] when `r` differs from the cells `chart` shows at most in the end of each series.
