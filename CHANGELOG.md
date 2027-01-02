@@ -68,6 +68,8 @@
   turn it, which was refused.
 - Fill Up and Fill Left with one row or column selected take the one beside it, as Fill Down and Fill Right do. At the edge of
   the sheet they say that there is nothing to take from, and a whole row under or over the list is filled from it.
+- A chart of several series becomes a pie or a doughnut of the one chosen: the editor asks which, and an agent names it. It was
+  refused.
 
 ## 0.2.2027010117
 

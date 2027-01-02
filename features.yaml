@@ -1149,10 +1149,10 @@ features:
     priority: P1
     status: partial
     commands: [chart.set, chart.switchRowColumn, chart.delete, chart.addElement, chart.quickLayout, chart.changeColors, chart.selectData, chart.changeType, chart.move, chart.formatSelection, chart.shapeFill, chart.shapeOutline]
-    paths: [crates/engine/engine/src/cmd/extra.rs, crates/engine/engine/src/cmd/insert.rs, crates/engine/chart/src/*.rs, crates/formats/xlsx/src/chart*.rs]
+    paths: [crates/engine/engine/src/cmd/extra.rs, crates/engine/engine/src/cmd/insert.rs, crates/engine/chart/src/*.rs, crates/formats/xlsx/src/chart*.rs, crates/engine/engine/src/cmd/chart_spec.rs, web/src/ribbon/chartWindows.ts]
     target: "Excel"
     gap: "No case shows these commands working in the editor. In a combination, scatter series stand at their X values on axes without other kinds, and at the categories beside columns, lines or areas; bars of a file's second pair of axes beside columns on the first are drawn as columns, and saved as bars."
-    cases: [regressions/issue-2, regressions/issue-removed-chart-title, regressions/issue-label-number-format, regressions/issue-quotes-in-a-chart, regressions/issue-chart-trend-kinds, sheet.charts.design/save-reopen, regressions/issue-combination-chart-kept, regressions/issue-percent-stacked-lines]
+    cases: [regressions/issue-2, regressions/issue-removed-chart-title, regressions/issue-label-number-format, regressions/issue-quotes-in-a-chart, regressions/issue-chart-trend-kinds, sheet.charts.design/save-reopen, regressions/issue-combination-chart-kept, regressions/issue-percent-stacked-lines, regressions/issue-pie-of-series, regressions/issue-pie-asks-for-the-series]
     since: "2026-11-17"
   - id: sheet.pivot.tables
     title: "Pivot table fields, layout, totals, grouping, filtering, styles and refresh"

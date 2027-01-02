@@ -50,6 +50,7 @@ import { FilterMenu, openFilterMenu, type FilterAsk } from './FilterMenu'
 import { FormulaErrorNote, ValidationAlert, ValidationDialog, ValidationOverlay, askValidation, openValidationDialog, openValidationList, type ValidationAsk } from './Validation'
 import { FormatCellsDialog, openFormatCells } from './FormatCells'
 import { TableDesignTab, TableStyleDialogs } from './TableStyles'
+import { askingForSeries } from './ribbon/chartWindows'
 import { HomeTab } from './ribbon/HomeTab'
 import { OFF_RIBBON } from './ribbon/offRibbon'
 import { useRibbonWindows } from './ribbon/useRibbonWindows'
@@ -187,7 +188,8 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   // A picture is chosen in the host's own window: without one, Insert Picture is grey.
   const picks = host.init.capabilities.includes('pick-file')
   const offered = useCallback((id: string) => whole.enabled(id) && (picks || id !== 'image.insert'), [picks, whole.enabled])
-  const editor = { ...whole, commands: listed, enabled: offered }
+  const asking = useMemo(() => askingForSeries(whole.run, whole.query, t), [whole.run, whole.query, t])
+  const editor = { ...whole, commands: listed, enabled: offered, run: asking }
   const { byId, enabled, opens, run, setDialog } = editor
   useEffect(() => opens('edit.goTo', openGoTo), [opens])
   useEffect(() => opens('edit.findOptions', () => void run('edit.find')), [opens, run])

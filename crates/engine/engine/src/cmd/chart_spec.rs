@@ -155,6 +155,21 @@ pub fn write_back(sheet: &Sheet, c: &mut Chart, before: &DrawingObject, after: &
     if now.categories != was.categories {
         return Err(DrawingError::unsupported("chart.categories", "a chart shows the sheet's cells: edit the cells, or give it other ranges"));
     }
+    // A pie or doughnut shows one series: made of a chart of several, given one of them alone, it keeps that one.
+    let chosen = match now.series.as_slice() {
+        [one] if now.kind.is_pie() && was.series.len() > 1 => {
+            was.series.iter().position(|series| series.name == one.name && series.values == one.values)
+        }
+        _ => None,
+    };
+    let alone = chosen.map(|at| ChartSpec { series: vec![was.series[at].clone()], ..was.clone() });
+    if let Some(at) = chosen
+        && at < c.series.len()
+    {
+        c.series.swap(0, at);
+        c.series.truncate(1);
+    }
+    let was = alone.as_ref().unwrap_or(was);
     if now.series.len() != was.series.len() || now.series.iter().zip(&was.series).any(|(a, b)| a.name != b.name || a.values != b.values) {
         return Err(DrawingError::unsupported("chart.series", "a chart shows the sheet's cells: edit the cells, or give it other ranges"));
     }
@@ -175,7 +190,9 @@ pub fn write_back(sheet: &Sheet, c: &mut Chart, before: &DrawingObject, after: &
         }
         let k = type_of(&now.kind, now.grouping).ok_or_else(|| DrawingError::unsupported("chart.kind", "this type is not one a chart changes to"))?;
         if now.kind.is_pie() && c.series.len() > 1 {
-            return Err(DrawingError::invalid("a pie or doughnut chart shows one series: give it one range"));
+            return Err(DrawingError::invalid(
+                "a pie or doughnut chart shows one series: give it one range, or one of its series as drawing.describe reads it",
+            ));
         }
         if !now.series.is_empty() && now.series.iter().zip(&was.series).all(|s| own(s) != (now.kind.clone(), now.grouping)) {
             return Err(DrawingError::invalid(

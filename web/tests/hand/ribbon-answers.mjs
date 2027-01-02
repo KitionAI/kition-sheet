@@ -1016,6 +1016,39 @@ const list = [
       await holds('B2', 8, `typing after ${way}`)
     }
   }],
+  ['one-series', async (e) => {
+    await sheet(e, 'Shares', [['Region', 'May', 'June'], ['North', 3, 5], ['South', 4, 6]])
+    await e.agent([{ command: 'chart.insert', params: { kind: 'column', range: 'A1:C3', at: 'E2' } }])
+    const chart = async () => (await e.ask('file.inspect')).sheets.find((one) => one.name === 'Shares').charts[0]
+    const toPie = async (kind) => {
+      await showTab(e, 'chartDesign')
+      await e.kit.getByTestId('sheet-chart-type').click()
+      await e.kit.getByTestId(`sheet-chart-type-${kind}`).click()
+    }
+    await e.click('F5')
+    await e.kit.getByTestId('ribbon-tab-chartDesign').waitFor()
+    await toPie('pie')
+    const asks = e.kit.getByTestId('sheet-chart-series')
+    await asks.waitFor()
+    assert.match(await asks.innerText(), /has 2\. The others leave the chart; Undo brings them back/)
+    await e.page.keyboard.press('Escape')
+    await gone(e, 'sheet-chart-series')
+    assert.equal((await chart()).values.length, 2, 'nothing has changed')
+    await toPie('pie')
+    await asks.waitFor()
+    await e.kit.getByTestId('sheet-chart-series-series').selectOption({ label: 'June' })
+    await e.kit.getByTestId('sheet-chart-series-ok').click()
+    await gone(e, 'sheet-chart-series')
+    await e.until(async () => (await chart()).values.length === 1, 30)
+    assert.match((await chart()).values[0].ref, /\$?C\$?2:\$?C\$?3$/, 'the series chosen')
+    // With one series left there is nothing to ask.
+    await toPie('doughnut')
+    await e.until(async () => /doughnut/i.test((await chart()).kind), 30)
+    assert.equal(await asks.count(), 0)
+    await e.ask('edit.undo', { scope: 'person' })
+    await e.ask('edit.undo', { scope: 'person' })
+    assert.equal((await chart()).values.length, 2, 'both are back')
+  }],
   ['off-the-ribbon', async (e) => {
     for (const [tab, names] of [['formulas', ['Watch Window', 'Remove Arrows']], ['review', ['Thesaurus']], ['data', ['Queries & Connections']], ['view', ['Hide', 'Unhide…']]]) {
       await showTab(e, tab)

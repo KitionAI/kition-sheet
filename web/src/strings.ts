@@ -993,6 +993,10 @@ const enUS: Catalog = {
   seriesNoStart: '{cell} holds no number to go on from. Type the first number (or date) there first',
   commentsNone: 'This workbook has no comments.',
   notesNone: 'This workbook has no notes.',
+  chartOneSeries: 'Series to Show',
+  chartOneSeriesAbout: 'A pie or a doughnut shows one series, and this chart has {count}. The others leave the chart; Undo brings them back.',
+  chartOneSeriesField: 'Series',
+  chartSeriesN: 'Series {n}',
   errorNothingToFillFrom: 'Nothing was filled: there are no cells on that side to take from.',
   // Custom Sort (SortDialog.tsx) and Paste Special (PasteSpecial.tsx).
   sortTitle: 'Sort',
@@ -1946,6 +1950,10 @@ const zhCN: Catalog = {
   seriesNoStart: '{cell} 中没有可以开始的数字。请先在其中输入第一个数字（或日期）',
   commentsNone: '此工作簿中没有批注。',
   notesNone: '此工作簿中没有备注。',
+  chartOneSeries: '要显示的系列',
+  chartOneSeriesAbout: '饼图和圆环图只显示一个系列，而此图表有 {count} 个。其余系列会从图表中移除，撤销即可恢复。',
+  chartOneSeriesField: '系列',
+  chartSeriesN: '系列 {n}',
   errorNothingToFillFrom: '没有填充：那一侧没有可以取用的单元格。',
   // 自定义排序（SortDialog.tsx）和选择性粘贴（PasteSpecial.tsx）。
   sortTitle: '排序',

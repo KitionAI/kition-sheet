@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-pie-asks-for-the-series
+feature: sheet.charts.design
+intent: >-
+  Change Chart Type to a pie or a doughnut asks which of a chart's several series it shows, and says that the others
+  leave the chart.
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/tests/hand/ribbon-answers.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/ribbon-answers.mjs, chromium, one-series]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 240
+since: "2027-01-02"
