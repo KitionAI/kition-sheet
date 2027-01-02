@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-large-picture-every-step
+feature: sheet.drawing.objects
+intent: >-
+  What the editor asks after every step, the state of the selection and which buttons are grey, does not read or copy
+  the bytes of a selected picture, which took 80 ms for each step with one of 10 MB.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/chosen_objects.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      test: chosen_objects
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+requires: []
+timeout_s: 300
+since: "2027-01-01"

@@ -125,7 +125,7 @@ impl SheetDocument {
     /// the shared model describes them, their frames in the canvas's pixels.
     pub(crate) fn drawing_objects(&self) -> Vec<DrawingObject> {
         let Ok(doc) = self.session.doc() else { return Vec::new() };
-        kition_sheet_engine::cmd::drawing::objects(&doc.wb)
+        kition_sheet_engine::cmd::drawing::placed_objects(&doc.wb)
     }
 
     /// What a button that arranges the selected objects runs: a command and its values. `None` for the others.

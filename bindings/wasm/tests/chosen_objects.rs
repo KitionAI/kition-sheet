@@ -362,3 +362,29 @@ fn an_object_under_another_is_selected_by_its_id() {
     run(&mut doc, "sheet.insert", json!({ "name": "Other" }));
     assert!(doc.execute("select.gridPoints", json!({ "id": under })).is_err(), "it is on another sheet");
 }
+
+/// What the editor asks after every step (what is selected, which buttons are grey) does not go through the bytes of a
+/// selected picture: with one of 20 MB that took longer than the step.
+#[test]
+#[allow(clippy::disallowed_methods)] // a native test: the clock is read off wasm
+fn a_large_selected_picture_does_not_slow_every_step() {
+    use kition_sheet_engine::io::{base64_decode, base64_encode};
+    let mut bytes = base64_decode(PICTURE).unwrap();
+    bytes.resize(20 << 20, 7);
+    let mut doc = SheetDocument::create("Large.xlsx", 0, 0).unwrap();
+    let id = insert(&mut doc, "image.insert", json!({ "base64": base64_encode(&bytes), "at": "B2", "width": 60, "height": 45 }));
+    run(&mut doc, "select.gridPoints", json!({ "id": id }));
+    assert_eq!(doc.inspect().unwrap()["shapes"], json!([id]));
+    assert!(!offered(&doc).contains(&"arrange.rotate"), "a picture is not turned");
+
+    // Once through the bytes, as describing the picture goes.
+    let begun = std::time::Instant::now();
+    run(&mut doc, "drawing.describe", json!({ "ids": [id] }));
+    let once = begun.elapsed();
+    let begun = std::time::Instant::now();
+    for _ in 0..5 {
+        doc.inspect().unwrap();
+        doc.disabled_commands();
+    }
+    assert!(begun.elapsed() < once, "five steps took {:?}, the bytes once {once:?}", begun.elapsed());
+}

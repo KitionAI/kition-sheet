@@ -13,7 +13,7 @@ use kition_office_core::model::{self as dm, DrawingObject};
 use kition_office_core::ops::{DrawingError, DrawingOp};
 use kition_sheet_core::CellRef;
 use kition_sheet_model::stored::{self, ColorMod, ConvertError, Fill, Geom, Line, RectAlign, SchemeSlot, quant};
-use kition_sheet_model::{AnchorMode, Image, Shape, ShapeKind, Sheet, Workbook};
+use kition_sheet_model::{Anchor, AnchorMode, Image, Shape, ShapeKind, Sheet, Workbook};
 use serde_json::{Value as Json, json};
 
 use super::*;
@@ -121,6 +121,15 @@ fn object_ids(p: &Json) -> std::result::Result<Option<Vec<u32>>, DrawingError> {
 
 /// The active sheet's drawing objects, bottom to top: its shapes, then its charts (drawn over them).
 pub fn objects(wb: &Workbook) -> Vec<DrawingObject> {
+    described(wb, picture_object)
+}
+
+/// The [`objects`] without which pictures they show ([`placed_picture`]): what is asked at every step of the pointer.
+pub fn placed_objects(wb: &Workbook) -> Vec<DrawingObject> {
+    described(wb, placed_picture)
+}
+
+fn described(wb: &Workbook, picture: fn(&Sheet, &Image) -> DrawingObject) -> Vec<DrawingObject> {
     let si = wb.active_sheet;
     let Some(sheet) = wb.active() else { return Vec::new() };
     // A group stands where its first member is, in the members' place.
@@ -138,7 +147,7 @@ pub fn objects(wb: &Workbook) -> Vec<DrawingObject> {
             Some(_) => {}
         }
     }
-    out.extend(sheet.images.iter().map(|img| picture_object(sheet, img)));
+    out.extend(sheet.images.iter().map(|img| picture(sheet, img)));
     out.extend(sheet.charts.iter().map(|c| chart_spec::to_drawing(wb, si, sheet, c)));
     out
 }
@@ -147,6 +156,13 @@ pub fn objects(wb: &Workbook) -> Vec<DrawingObject> {
 /// anchor, its bytes by their `media` id (the asset reference they are stored under), its
 /// alternative text as `description`.
 pub fn picture_object(sheet: &Sheet, img: &Image) -> DrawingObject {
+    let mut object = placed_picture(sheet, img);
+    object.picture.get_or_insert_default().media = Some(img.media());
+    object
+}
+
+/// The [`picture_object`] without its `media`, which is worked out from all the bytes of the picture.
+fn placed_picture(sheet: &Sheet, img: &Image) -> DrawingObject {
     let a = &img.anchor;
     let mut placement = dm::Placement { kind: dm::PlacementKind::Cell, ..Default::default() };
     placement.extra.insert("mode".into(), json!(mode_name(a.mode)));
@@ -161,7 +177,7 @@ pub fn picture_object(sheet: &Sheet, img: &Image) -> DrawingObject {
             f64::from(a.height.max(0.0)),
         ),
         placement,
-        picture: Some(dm::PictureSpec { path: None, media: Some(img.media()), description: Some(img.alt.clone()).filter(|alt| !alt.is_empty()) }),
+        picture: Some(dm::PictureSpec { path: None, media: None, description: Some(img.alt.clone()).filter(|alt| !alt.is_empty()) }),
         ..Default::default()
     }
 }
@@ -510,7 +526,8 @@ struct Planned {
     sheet_index: usize,
     changes: Vec<Shape>,
     charts: Vec<kition_sheet_model::Chart>,
-    pictures: Vec<Image>,
+    /// A picture's place and its alternative text; its bytes stay as they are.
+    pictures: Vec<(u32, Anchor, String)>,
 }
 
 /// Works out what `cmd` (`op`, read from `p`) does, or why it is refused, and changes nothing.
@@ -564,11 +581,12 @@ fn planned(wb: &Workbook, cmd: &str, p: &Json, op: &DrawingOp) -> Result<Planned
             return Err(fail(cmd, DrawingError::unsupported("kind", format!("object {id} is not a chart"))));
         }
         if let Some(img) = sheet.images.iter().find(|img| img.id == *id) {
-            let before = picture_object(sheet, img);
+            // A new frame does not ask which picture it is.
+            let before = if matches!(op, DrawingOp::Transform(_)) { placed_picture(sheet, img) } else { picture_object(sheet, img) };
             let after = applied(&before)?;
-            let mut image = img.clone();
-            picture_back(sheet, &mut image, &before, &after).map_err(|e| fail(cmd, e))?;
-            pictures.push(image);
+            let (mut anchor, mut alt) = (img.anchor, img.alt.clone());
+            picture_back(sheet, &mut anchor, &mut alt, &before, &after).map_err(|e| fail(cmd, e))?;
+            pictures.push((img.id, anchor, alt));
             continue;
         }
         let sh = sheet.shapes.iter().find(|sh| sh.id == *id).ok_or_else(|| fail(cmd, DrawingError::not_found(&id.to_string())))?;
@@ -622,9 +640,9 @@ fn apply(s: &mut Session, cmd: &str, p: &Json) -> Result<Json> {
             sheet.images.retain(|img| !ids.contains(&img.id));
             return Ok(());
         }
-        for image in &pictures {
-            if let Some(slot) = sheet.images.iter_mut().find(|img| img.id == image.id) {
-                *slot = image.clone();
+        for (id, anchor, alt) in &pictures {
+            if let Some(slot) = sheet.images.iter_mut().find(|img| img.id == *id) {
+                (slot.anchor, slot.alt) = (*anchor, alt.clone());
             }
         }
         for shape in &changes {
@@ -944,7 +962,13 @@ pub fn to_drawing(sheet: &Sheet, sh: &Shape) -> DrawingObject {
 /// A picture changed from `before` to `after` (both as [`picture_object`] describes it): it moves
 /// and resizes, and its alternative text changes; it does not turn or flip, and has no fill, pen,
 /// geometry or text of its own.
-fn picture_back(sheet: &Sheet, img: &mut Image, before: &DrawingObject, after: &DrawingObject) -> std::result::Result<(), DrawingError> {
+fn picture_back(
+    sheet: &Sheet,
+    anchor: &mut Anchor,
+    alt: &mut String,
+    before: &DrawingObject,
+    after: &DrawingObject,
+) -> std::result::Result<(), DrawingError> {
     let (a, b) = (&after.frame, &before.frame);
     if (a.rotation, a.flip_h, a.flip_v) != (b.rotation, b.flip_h, b.flip_v) {
         return Err(DrawingError::unsupported("frame.rotation", "a picture on a sheet moves and resizes; it does not turn or flip"));
@@ -962,15 +986,15 @@ fn picture_back(sheet: &Sheet, img: &mut Image, before: &DrawingObject, after: &
             return Err(DrawingError::unsupported("placement.kind", "objects on a sheet are anchored to cells"));
         }
         if let Some(mode) = after.placement.extra.get("mode").and_then(Json::as_str) {
-            img.anchor.mode = anchor_mode(mode).ok_or_else(|| DrawingError::invalid("mode is moveAndSize, moveOnly or absolute"))?;
+            anchor.mode = anchor_mode(mode).ok_or_else(|| DrawingError::invalid("mode is moveAndSize, moveOnly or absolute"))?;
         }
     }
     if a != b {
         lengths::check_frame(a)?;
-        img.anchor = lengths::moved(sheet, img.anchor, b, a);
+        *anchor = lengths::moved(sheet, *anchor, b, a);
     }
     if now.description != was.description {
-        img.alt = now.description.unwrap_or_default();
+        *alt = now.description.unwrap_or_default();
     }
     Ok(())
 }
