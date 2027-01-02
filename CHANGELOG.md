@@ -92,6 +92,9 @@
 - Text to Columns asks before it writes over cells that hold something, and splits one column at a time.
   `data.textToColumns` answers how many it wrote over (`replaced`); with `overwrite: false` it does nothing when there are
   any, and answers `wouldReplace`.
+- An imported CSV file keeps what it says: dates, times, percentages and money have their number formats, a field with leading
+  zeros or more than 15 digits stays text, and so does one that only might be a date, like `1-2`. Its encoding is found out,
+  as it is for an opened file.
 
 ## 0.2.2027010117
 

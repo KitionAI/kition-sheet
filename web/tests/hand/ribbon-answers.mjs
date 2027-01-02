@@ -1290,6 +1290,22 @@ const list = [
     // An agent still has them.
     assert(Array.isArray((await e.ask('view.switchWindows')).windows ?? (await e.ask('view.switchWindows'))))
   }],
+  // A text file's fields are shown as they are written there, also those of a file saved in an older encoding.
+  ['csv-fields', async (e) => {
+    await e.page.evaluate(() => {
+      const bytes = Uint8Array.from('Day,At,Share,Account,Part,Place\n2026-03-04,10:30,12%,00123,1-2,Caf\u00e9\n', (letter) => letter.charCodeAt(0))
+      window.devHost.files.set('Fields.csv', { bytes: bytes.buffer, version: 1 })
+      window.devHost.scriptHostPick(() => 'Fields.csv')
+    })
+    const sheets = async () => (await e.details()).workbook.sheets.map(({ name }) => name)
+    const before = await sheets()
+    await showTab(e, 'data')
+    await button(e, 'From Text/CSV').click()
+    await said(e, /The data are on the new sheet/)
+    const made = (await sheets()).find((name) => !before.includes(name))
+    const shown = await Promise.all([...'ABCDEF'].map(async (column) => (await e.ask('cell.get', { cell: `${made}!${column}2` })).text))
+    assert.deepEqual(shown, ['2026-03-04', '10:30', '12%', '00123', '1-2', 'Caf\u00e9'])
+  }],
   // Clear and Reapply work on every filter of the sheet, wherever the cell is, and say so when no row changes.
   ['filters', async (e) => {
     await sheet(e, 'Filters', [['Region', 'Count', '', 'Region'], ['East', 1, '', 'East'], ['West', 2], ['East', 3], ['North', 4]])

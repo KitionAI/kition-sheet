@@ -951,7 +951,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 ### Data > Import Data
 
-- `data.fromTextCsv` (writes): Imports CSV or delimited text into a new sheet as a table: a file by its `path`, or the text itself in `text`.
+- `data.fromTextCsv` (writes): Imports CSV or delimited text into a new sheet as a table: a file by its `path`, or the text itself in `text`. Dates, times, percentages and money keep their number formats; a field with leading zeros or more than 15 digits, and one that only might be a date (`1-2`), stays text.
   - `delimiter` string, like ,
   - `path` file, one of several alternative parameters
   - `sheet` integer or string

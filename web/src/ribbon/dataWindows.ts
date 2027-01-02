@@ -1,4 +1,4 @@
-import { toast } from '@kition/base/editor'
+import { base64, toast } from '@kition/base/editor'
 import { openAnswer } from '../AnswerDialog'
 import { openAsk } from '../AskDialog'
 import { backToGrid } from '../sheet'
@@ -102,15 +102,8 @@ export function dataWindows({ editor: { run, enabled, host }, state, t, title, a
     try {
       const path = await host.pick('import', kinds)
       if (!path) return
-      const { bytes } = await host.files.read(path)
-      let text: string
-      try {
-        text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-      } catch {
-        // A file saved by an older Chinese spreadsheet.
-        text = new TextDecoder('gb18030').decode(bytes)
-      }
-      const made = await answer<{ sheet?: string; rows?: number }>(id, { text })
+      // The engine knows a text file's encoding, as when one is opened.
+      const made = await answer<{ sheet?: string }>('data.getData', { base64: base64((await host.files.read(path)).bytes) })
       if (made?.sheet) say(id, t('imported', { sheet: made.sheet }))
     } catch (error) {
       toast('error', title(id), error instanceof Error ? error.message : String(error))

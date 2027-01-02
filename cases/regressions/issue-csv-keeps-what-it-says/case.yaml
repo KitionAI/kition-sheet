@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-csv-keeps-what-it-says
+feature: sheet.data.import
+intent: >-
+  From Text/CSV keeps the format of a date, a time and a percentage, and as text what has zeros in front or more digits
+  than a number keeps, and what only might be a date (1-2): a date was shown as its number of days, and an account number
+  rounded. A file's letters are read in the encoding it was saved in: every file that is no UTF-8 was read as Chinese.
+layer: gate
+dimension: function
+source: { kind: probe, from: "crates/engine/engine/tests/csv_import_fields.rs, web/tests/hand/ribbon-answers.mjs", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: csv_import_fields }
+  - exec: { cmd: [pnpm, --dir, web, exec, node, tests/hand/ribbon-answers.mjs, chromium, csv-fields, quiet-work] }
+expected:
+  - { actual: out:cargo-test, compare: exit, value: 0 }
+  - { actual: out:exec, compare: exit, value: 0 }
+requires: [chromium]
+timeout_s: 420
+since: "2027-01-02"

@@ -1155,7 +1155,7 @@
   }
  },
  "data.fromTextCsv": {
-  "description": "Imports CSV or delimited text into a new sheet as a table: a file by its `path`, or the text itself in `text`.",
+  "description": "Imports CSV or delimited text into a new sheet as a table: a file by its `path`, or the text itself in `text`. Dates, times, percentages and money keep their number formats; a field with leading zeros or more than 15 digits, and one that only might be a date (`1-2`), stays text.",
   "params": {
    "sheet": {
     "oneOf": [

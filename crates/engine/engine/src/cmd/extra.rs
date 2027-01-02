@@ -155,7 +155,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Get Data",
             ["Data", "Import Data"],
             None,
-            "{path | text} (CSV/TSV/JSON array of objects) → new sheet table",
+            "{path | text | base64} (CSV/TSV/JSON array of objects) → new sheet table",
             has_doc,
             from_csv
         ),
@@ -911,16 +911,27 @@ fn table_remove_duplicates(s: &mut Session, p: &Json) -> Result<Json> {
     Ok(out)
 }
 
+/// A field of an imported text in its cell at `at`. What only might be a number, a date or a time (an
+/// account number with zeros in front or more digits than a number keeps, `1-2`) stays its text.
+fn imported_cell(field: &str, sheet: usize, at: CellRef, wb: &mut Workbook) -> Result<Option<Cell>> {
+    if super::edit::looks_like_code(field) || kition_sheet_core::parse::maybe_moment(field, wb.date_system) {
+        return Ok(Some(Cell::value(Value::text(field))));
+    }
+    super::edit::input_to_cell(field, sheet, at, wb)
+}
+
 fn from_csv(s: &mut Session, p: &Json) -> Result<Json> {
-    let bytes = if let Some(t) = str_param(p, "text") {
-        t.as_bytes().to_vec()
+    // A file's bytes are decoded as those of a CSV file that is opened are.
+    let text = if let Some(t) = str_param(p, "text") {
+        t.to_string()
+    } else if let Some(b) = str_param(p, "base64") {
+        kition_sheet_xlsx::decode_text(&crate::io::base64_decode(b).ok_or_else(|| bad("data.getData", "invalid base64"))?)
     } else if let Some(path) = str_param(p, "path") {
-        s.read_path(path)?
+        kition_sheet_xlsx::decode_text(&s.read_path(path)?)
     } else {
         s.ui_requests.push(crate::UiRequest::Dialog("open".into(), json!({})));
         return ok();
     };
-    let text = String::from_utf8_lossy(&bytes);
     // JSON array of objects → rows.
     let rows: Vec<Vec<Json>> =
         if text.trim_start().starts_with('[') {
@@ -944,23 +955,15 @@ fn from_csv(s: &mut Session, p: &Json) -> Result<Json> {
             let delim = str_param(p, "delimiter")
                 .and_then(|d| d.chars().next())
                 .unwrap_or(if text.lines().next().is_some_and(|l| l.contains('\t')) { '\t' } else { ',' });
-            // A date is a number of days from the workbook's own first day.
-            let opts = kition_sheet_xlsx::CsvOptions { delimiter: delim as u8, date_system: s.doc()?.wb.date_system, ..Default::default() };
-            let wb = kition_sheet_xlsx::read_csv(&bytes, &opts).map_err(|e| EngineError::Other(e.to_string()))?;
+            let opts = kition_sheet_xlsx::CsvOptions { delimiter: delim as u8, parse_values: false, ..Default::default() };
+            let wb = kition_sheet_xlsx::read_csv(text.as_bytes(), &opts).map_err(|e| EngineError::Other(e.to_string()))?;
             let sh = wb.sheet(0).ok_or(EngineError::NoDocument)?;
             let Some(u) = sh.used_range() else { return Err(EngineError::Other("The file is empty.".into())) };
-            (u.start.row..=u.end.row)
-                .map(|r| {
-                    (u.start.col..=u.end.col)
-                        .map(|c| match sh.value(CellRef::new(r, c)) {
-                            Value::Number(n) => json!(n),
-                            Value::Bool(b) => json!(b),
-                            Value::Empty => Json::Null,
-                            v => json!(v.display()),
-                        })
-                        .collect()
-                })
-                .collect()
+            let field = |r: u32, c: u32| match sh.value(CellRef::new(r, c)) {
+                Value::Empty => Json::Null,
+                v => json!(v.display()),
+            };
+            (u.start.row..=u.end.row).map(|r| (u.start.col..=u.end.col).map(|c| field(r, c)).collect()).collect()
         };
     if rows.is_empty() || rows.len() > 1_048_576 {
         return Err(EngineError::Other("Nothing to import.".into()));
@@ -985,7 +988,24 @@ fn from_csv(s: &mut Session, p: &Json) -> Result<Json> {
     }
     let r = s.execute("sheet.insert", json!({"name": name})).or_else(|_| s.execute("sheet.insert", json!({})))?;
     let w = rows.iter().map(Vec::len).max().unwrap_or(1).max(1);
-    s.execute("range.setValues", json!({"range": "A1", "values": rows}))?;
+    // The fields first, each read by itself; of a JSON array what is no string as it is given.
+    let others: Vec<Vec<Json>> = rows.iter().map(|row| row.iter().map(|v| if v.is_string() { Json::Null } else { v.clone() }).collect()).collect();
+    if others.iter().flatten().any(|v| !v.is_null()) {
+        s.execute("range.setValues", json!({"range": "A1", "values": others}))?;
+    }
+    let made = s.doc()?.wb.active_sheet;
+    edit(s, |cx| {
+        for (r, row) in rows.iter().enumerate() {
+            for (c, field) in row.iter().enumerate().filter_map(|(c, v)| v.as_str().map(|field| (c, field))) {
+                let at = CellRef::new(r as u32, c as u32);
+                if let Some(cell) = imported_cell(field, made, at, &mut cx.wb)? {
+                    cx.sheet_mut(made)?.set_cell(at, cell);
+                    cx.touch(made, at);
+                }
+            }
+        }
+        Ok(())
+    })?;
     let range = RangeRef::new(CellRef::new(0, 0), CellRef::new(rows.len() as u32 - 1, w as u32 - 1));
     let table = s.execute("table.insert", json!({"range": range.a1(), "header": true})).ok();
     let _ = s.execute("column.autofitWidth", json!({"cols": RangeRef::cols(0, w as u32 - 1).a1()}));

@@ -64,6 +64,32 @@ pub fn truncate_to_15_digits(s: &str) -> String {
     out
 }
 
+/// Whether `s`, a field of a text file, only might be the date or the time [`parse_input`] reads in
+/// it, and is the text it is: nobody typed it to have it read so. A date names its day, month and
+/// year, the year in four digits or, after slashes or a month's name, in two; with dots (`1.2.2026`)
+/// the day may come first. A time has its minutes in two digits. So `1-2`, `3/4`, `Mar-26`, `1-2-3`
+/// and `16:9` stay what they are.
+pub fn maybe_moment(s: &str, sys: DateSystem) -> bool {
+    parse_input(s, sys).format.is_some_and(|format| format.contains(['y', 'd', 'h'])) && !whole_moment(half_width(s).trim())
+}
+
+fn whole_moment(t: &str) -> bool {
+    let Some((before, after)) = t.split_once(':') else { return whole_date(t) };
+    let two = |part: &str| part.split('.').next().is_some_and(|part| part.len() == 2);
+    let clock = after.trim_end_matches(|c: char| c == ' ' || c.is_ascii_alphabetic());
+    clock.split(':').all(two) && before.rsplit_once(' ').is_none_or(|(date, _)| whole_date(date.trim()))
+}
+
+fn whole_date(t: &str) -> bool {
+    if t.contains('月') {
+        return t.contains('年') && t.ends_with('日');
+    }
+    let parts: Vec<&str> = t.split(['/', '-', '.', ' ', ',']).filter(|part| !part.is_empty()).collect();
+    let [first, _, last] = parts[..] else { return false };
+    let named = parts.iter().any(|part| part.starts_with(char::is_alphabetic));
+    first.len() == 4 || (!t.contains('.') && (last.len() == 4 || (last.len() == 2 && (named || t.contains('/')))))
+}
+
 /// Numeric text as arithmetic coerces it ("1,000", "50%", "$3", "1/2/2020", "10:00").
 pub fn parse_number_text(s: &str) -> Option<f64> {
     parse_numeric(half_width(s).trim(), DateSystem::D1900).map(|(n, _)| n)

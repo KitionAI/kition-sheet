@@ -445,7 +445,7 @@ fn digits(s: &str) -> bool {
 /// A General cell would lose the spelling of these identifiers. An explicit exponent
 /// sign or decimal point still requests scientific notation. Each value is told by itself:
 /// what a string becomes does not depend on the values written beside it.
-fn looks_like_code(text: &str) -> bool {
+pub(super) fn looks_like_code(text: &str) -> bool {
     let s = text.trim();
     if let Some((left, right)) = s.split_once(['E', 'e']) {
         return digits(left) && digits(right);
