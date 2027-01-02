@@ -1,0 +1,29 @@
+format: 1
+id: regressions/issue-series-step-below-one
+feature: sheet.editor.ribbon-answers
+intent: >-
+  A series by weekday, month or year with a step below 1 is refused with a reason before a cell is filled. Down a whole
+  column with a stop value it used to put the same date in a million cells.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/series_of_dates.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: series_of_dates
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/ribbon-answers.mjs, chromium, series-end]
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 300
+since: "2027-01-02"

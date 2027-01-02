@@ -2307,6 +2307,7 @@ export const PHRASES: Record<string, Record<string, string>> = {
     Window: '窗口',
     // Engine messages the editor shows (a command refused).
     'The series goes past the first or the last date there is. Give a smaller step or fewer cells.': '序列超出了可用的最早或最晚日期。请减小步长值，或减少要填充的单元格。',
+    'A step below 1 stays at the same weekday, month or year. Give a whole number, such as 1.': '步长值小于 1 时，日期会一直停在同一个工作日、同一个月或同一年。请填写整数，例如 1。',
     "You can't change part of an array.": '不能更改数组的某一部分。',
     'Another editor removed the object you were editing.': '正在编辑的内容已被他人删除。',
     "The object you had selected isn't there any more. To type in a cell, click the cell first.": '所选对象已不存在。要在单元格中输入，请先单击该单元格。',

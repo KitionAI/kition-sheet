@@ -46,7 +46,8 @@
   once a cell is used, by typing, a paste, Go To or a right click, the keys are for the cells again. When someone else deletes
   one of several selected objects, the others stay selected.
 - A series of dates that would leave the dates there are is refused with a reason; by weekday it never ended, and by year it
-  went from 1900 to 3799. Series on a whole column or row goes to its stop value, and asks for one.
+  went from 1900 to 3799. A step below 1 by weekday, month or year, which put the same date in every cell, is refused too.
+  Series on a whole column or row goes to its stop value, and asks for one.
 - `formula.tracePrecedents` and `formula.traceDependents` follow names called as functions (a LAMBDA) and the cells an array
   fills (`D1#`).
 - The window for a new scenario's values has the keyboard, Go To Special looks in each selected area and not between them,

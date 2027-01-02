@@ -876,6 +876,19 @@ const list = [
     assert((await e.kit.locator('.kui-toast').allInnerTexts()).some((text) => /The series goes past the first or the last date there is/.test(text)))
     await e.kit.getByTestId('sheet-series-cancel').click()
     assert.deepEqual(await read('A1:A3'), [[3], [5], [7]])
+    // Half a month down a whole column, with a stop value: a reason, and no column full of one date.
+    await e.kit.getByTestId('sheet-name-box').fill('A:A')
+    await e.page.keyboard.press('Enter')
+    await e.until(async () => (await e.details()).selection === 'A:A', 30)
+    await open('A:A', 'columns')
+    await e.kit.getByTestId('sheet-series-kind').selectOption('date')
+    await e.kit.getByTestId('sheet-series-dateUnit').selectOption('month')
+    await fill(e, 'sheet-series', { step: '0.5', stop: '50000' })
+    await ok()
+    await e.until(async () => (await e.kit.locator('.kui-toast').allInnerTexts()).some((text) => /Give a whole number/.test(text)), 50)
+    assert((await e.kit.locator('.kui-toast').allInnerTexts()).some((text) => /A step below 1 stays at the same weekday, month or year/.test(text)))
+    assert.deepEqual(await read('A1:A5'), [[3], [5], [7], [9], [null]])
+    await e.kit.getByTestId('sheet-series-cancel').click()
   }],
   ['keys-for-objects', async (e) => {
     await sheet(e, 'Keys', [[null, null], [null, 7]])

@@ -102,6 +102,27 @@ fn a_column_that_starts_with_no_date_does_not_stop_the_others() {
     }
 }
 
+/// Weekdays, months and years are counted whole. A step that leaves none of them would put the same date in every cell, a
+/// million of them down a column with a stop value: it is refused with a reason, and nothing is filled.
+#[test]
+fn a_step_of_less_than_one_month_is_refused_before_a_cell_is_filled() {
+    let today = day(2027, 1, 1);
+    for unit in ["weekday", "month", "year"] {
+        for (step, stop) in [(0.5, day(2030, 1, 1)), (-0.5, day(2000, 1, 1))] {
+            let (s, done) = filled(today, 1_048_576, json!({ "dateUnit": unit, "step": step, "stop": stop }));
+            let why = done.expect_err(&format!("{step} by {unit}"));
+            assert!(why.contains("Give a whole number"), "{step} by {unit}: {why}");
+            assert_eq!(column(&s), [today], "{step} by {unit}: nothing is filled");
+        }
+        let (s, done) = filled(today, 3, json!({ "dateUnit": unit, "step": 1.5 }));
+        done.unwrap();
+        assert_eq!(column(&s).len(), 3, "1.5 by {unit} goes on as before");
+    }
+    let (s, done) = filled(today, 3, json!({ "dateUnit": "day", "step": 0.5 }));
+    done.unwrap();
+    assert_eq!(column(&s), [today, today + 0.5, today + 1.0], "half a day is a time");
+}
+
 /// Every step from every day of a week is as many weekdays on, as counted one by one.
 #[test]
 fn weekdays_are_counted_one_by_one_whatever_the_step() {

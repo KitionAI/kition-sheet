@@ -389,6 +389,7 @@ fn split_num(t: &str) -> Option<(String, i64, String, usize)> {
 }
 
 const PAST_DATES: &str = "The series goes past the first or the last date there is. Give a smaller step or fewer cells.";
+const STEP_BELOW_ONE: &str = "A step below 1 stays at the same weekday, month or year. Give a whole number, such as 1.";
 
 /// Home › Fill › Series.
 pub fn series(cx: &mut Ctx, sheet: usize, r: RangeRef, rows: bool, kind: &str, step: f64, stop: Option<f64>, unit: &str) -> Result<()> {
@@ -403,6 +404,10 @@ pub fn series(cx: &mut Ctx, sheet: usize, r: RangeRef, rows: bool, kind: &str, s
         let style = sh.style_id(first_cell);
         // From a number that is no date, the step is added as in a linear series.
         let dated = kind == "date" && datetime_from_serial(sys, start).is_some();
+        // These count whole ones: what is left of a smaller step is none, the same date in every cell.
+        if dated && unit != "day" && step != 0.0 && step.abs() < 1.0 {
+            return Err(EngineError::Other(STEP_BELOW_ONE.into()));
+        }
         let mut v = start;
         for i in 1..len {
             v = match kind {
