@@ -72,7 +72,7 @@ import { FocusCellButton } from './ViewControls'
 import { usePendingToggle } from './pendingToggle'
 import { SymbolDialog, SymbolGroup } from './Symbols'
 import { useColorScheme } from './colorScheme'
-import { gridInput, takeKeyboardOnOpen, useKeyboardFallback } from './focus'
+import { gridInput, openWindow, takeKeyboardOnOpen, useKeyboardFallback } from './focus'
 import { pressKey, type KeyContext } from './keys'
 import { useCompositions, useInputAtCaret } from './inputMethod'
 import { MAX_ZOOM, MIN_ZOOM, steppedCanvas, stepZoom, zoomKeepingCorner } from './zoom'
@@ -413,6 +413,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   useEffect(() => {
     const inSink = (target: EventTarget | null) => target instanceof HTMLTextAreaElement && target.classList.contains('kui-text-sink')
     const onKey = (event: globalThis.KeyboardEvent) => {
+      if (openWindow()) return
       const command = event.metaKey || event.ctrlKey
       // ⌃⌘V is Paste Special's (keys.ts), not a paste. Typing in a cell, the paste is the text's.
       if (!command || (event.metaKey && event.ctrlKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== 'v') return
@@ -435,7 +436,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
     const ownField = (target: EventTarget | null) =>
       target instanceof HTMLElement && !inSink(target) && (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target.isContentEditable)
     const onPaste = (event: ClipboardEvent) => {
-      if (ownField(event.target) || !event.clipboardData) return
+      if (ownField(event.target) || openWindow() || !event.clipboardData) return
       event.preventDefault()
       // Typing in a cell: the clipboard's text goes in at the caret.
       if (latest.current.editing) {
@@ -883,6 +884,11 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
       }
     : null
   const keyDown = (event: KeyboardEvent<HTMLDivElement>) => pressKey(event, keyContext)
+  const saveKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!(event.metaKey || event.ctrlKey) || event.altKey || event.key.toLowerCase() !== 's') return
+    event.preventDefault()
+    if (!host.readOnly) void editor.save()
+  }
   // The keys taken before kit-editor sees them (keys.ts, `capture`): Shift+Space would type a
   // space into the cell, a Mac's Ctrl+Enter would fill the selection. Only from the grid.
   // A triple-click in the cell being typed selects its text (the engine's tool sees presses, not
@@ -1143,10 +1149,13 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
         {state ? (
             <SheetTabs info={state} />
         ) : null}
-        {state ? <SheetDialogs info={state} /> : null}
         {state ? <GridMenu info={state} onClipboard={(action) => void clipboard(action)} onPasteSpecial={pasteSpecial} pasteSpecialOff={pasteSpecialOff} /> : null}
-        <InsertFunctionDialog />
         {state ? <GoToDialog /> : null}
+      </EditorFrame>
+      {/* Beside the frame, not in it: a key pressed on a window's button (Delete, an arrow) would go on to the frame, and to the grid. Save saves from a window too. */}
+      <div style={{ display: 'contents' }} onKeyDown={saveKey}>
+        {state ? <SheetDialogs info={state} /> : null}
+        <InsertFunctionDialog />
         <AskDialog />
         <AnswerDialog />
         {state ? <SortDialog /> : null}
@@ -1156,7 +1165,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
         <SymbolDialog />
         {state ? <FormatCellsDialog info={state} /> : null}
         {state ? <TableStyleDialogs info={state} /> : null}
-      </EditorFrame>
+      </div>
     </KitEditorProvider>
   )
 }

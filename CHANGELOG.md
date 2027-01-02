@@ -101,6 +101,8 @@
 - Page Setup, Scale to Fit, Header & Footer, Row Height and Column Width change what was changed in them and nothing else: OK
   set margins shown in rounded centimetres to other widths, and a row that fits its text to a fixed height. A sheet can be
   fitted to 32767 pages. Asking for the page's settings is no longer a step to undo.
+- No key reaches the grid while a window is open: Escape closes it and the chart stays selected, and Delete does not clear the
+  cell behind it. Right after the window opened, or after a click beside its fields, the grid had them too.
 
 ## 0.2.2027010117
 

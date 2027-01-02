@@ -18,6 +18,28 @@ export function keyboardLost() {
   return !active || active === document.body || active === document.documentElement || !active.isConnected
 }
 
+/** The window open over the editor (the last, of several), which the keys are for; one on its way out takes none. */
+export function openWindow(): HTMLElement | null {
+  const open = document.querySelectorAll<HTMLElement>('.kui-modal:not([data-state="closed"]), [role="dialog"][aria-modal="true"]')
+  return open[open.length - 1] ?? null
+}
+
+/** `event` as it was pressed, for another element. */
+const sameKey = (event: KeyboardEvent) =>
+  new KeyboardEvent('keydown', {
+    key: event.key,
+    code: event.code,
+    location: event.location,
+    repeat: event.repeat,
+    shiftKey: event.shiftKey,
+    altKey: event.altKey,
+    ctrlKey: event.ctrlKey,
+    metaKey: event.metaKey,
+    bubbles: true,
+    cancelable: true,
+    composed: true,
+  })
+
 /** Gives the keyboard to the grid; answers whether it has it now. */
 export function focusGrid() {
   const input = gridInput()
@@ -92,31 +114,34 @@ export function useKeyboardFallback() {
       if (!input) return
       event.preventDefault()
       event.stopImmediatePropagation()
-      input.dispatchEvent(
-        new KeyboardEvent('keydown', {
-          key: event.key,
-          code: event.code,
-          location: event.location,
-          repeat: event.repeat,
-          shiftKey: event.shiftKey,
-          altKey: event.altKey,
-          ctrlKey: event.ctrlKey,
-          metaKey: event.metaKey,
-          bubbles: true,
-          cancelable: true,
-          composed: true,
-        }),
-      )
+      input.dispatchEvent(sameKey(event))
+    }
+    // No key reaches the editor behind an open window. Until a frame after the window opens, and
+    // wherever the focus is lost later, the page's body, the grid's input or the button pressed has
+    // the keyboard: Escape then also let go of the selected chart, and Delete deleted it. The window
+    // gets the keyboard, and the key.
+    const windowKey = (event: KeyboardEvent) => {
+      if (!event.isTrusted || !(event.target instanceof Element)) return
+      const inEditor = event.target.closest('.kui-app') != null && !event.target.closest('[role="dialog"], [role="menu"], [role="listbox"]')
+      if (!inEditor && event.target !== document.body && event.target !== document.documentElement) return
+      const open = openWindow()
+      if (!open) return
+      event.stopImmediatePropagation()
+      open.focus({ preventScroll: true })
+      if (typesText(event)) return
+      event.preventDefault()
+      open.dispatchEvent(sameKey(event))
     }
     const focusOut = (event: FocusEvent) => {
       if (event.relatedTarget !== null) return
       window.setTimeout(() => {
-        if (!pressed && keyboardLost() && document.hasFocus()) focusGrid()
+        if (!pressed && keyboardLost() && document.hasFocus() && !openWindow()) focusGrid()
       }, 0)
     }
     window.addEventListener('pointerdown', down, true)
     window.addEventListener('pointerup', up, true)
     window.addEventListener('pointercancel', up, true)
+    window.addEventListener('keydown', windowKey, true)
     document.addEventListener('keydown', keyDown, true)
     document.addEventListener('focusout', focusOut)
     return () => {
@@ -124,6 +149,7 @@ export function useKeyboardFallback() {
       window.removeEventListener('pointerup', up, true)
       window.removeEventListener('pointercancel', up, true)
       document.removeEventListener('focusin', modalFocus, true)
+      window.removeEventListener('keydown', windowKey, true)
       document.removeEventListener('keydown', keyDown, true)
       document.removeEventListener('focusout', focusOut)
     }

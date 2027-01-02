@@ -1,0 +1,18 @@
+format: 1
+id: regressions/issue-keys-stay-in-the-window
+feature: sheet.editor.keyboard-and-zoom
+intent: >-
+  While a window is open no key reaches the sheet behind it, whatever has the keyboard: for the moment before the window
+  has it, on the window's buttons, and once the focus is lost. Escape closes the window and the chart stays selected; it
+  also let go of the chart, and Delete deleted the chart or emptied the cells.
+layer: gate
+dimension: function
+source: { kind: probe, from: web/tests/hand/ribbon-answers.mjs, license: owned }
+input: []
+steps:
+  - exec: { cmd: [pnpm, --dir, web, exec, node, tests/hand/ribbon-answers.mjs, chromium, window-keys, one-series] }
+expected:
+  - { actual: out:exec, compare: exit, value: 0 }
+requires: [chromium]
+timeout_s: 420
+since: "2027-01-02"

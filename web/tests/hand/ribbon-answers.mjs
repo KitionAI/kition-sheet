@@ -1249,21 +1249,24 @@ const list = [
     await sheet(e, 'Shares', [['Region', 'May', 'June'], ['North', 3, 5], ['South', 4, 6]])
     await e.agent([{ command: 'chart.insert', params: { kind: 'column', range: 'A1:C3', at: 'E2' } }])
     const chart = async () => (await e.ask('file.inspect')).sheets.find((one) => one.name === 'Shares').charts[0]
-    const toPie = async (kind) => {
+    const toPie = async (kind, when) => {
+      const shown = await e.until(() => e.kit.getByTestId('ribbon-tab-chartDesign').isVisible(), 50)
+      const { chart: held, active, selection } = await e.details()
+      assert(shown, `${when}, the chart is selected: ${JSON.stringify({ held, active, selection })}, the keyboard on ${await e.active()}, notices ${await e.kit.locator('.kui-toast').allInnerTexts()}`)
       await showTab(e, 'chartDesign')
       await e.kit.getByTestId('sheet-chart-type').click()
       await e.kit.getByTestId(`sheet-chart-type-${kind}`).click()
     }
     await e.click('F5')
     await e.kit.getByTestId('ribbon-tab-chartDesign').waitFor()
-    await toPie('pie')
+    await toPie('pie', 'once it is clicked')
     const asks = e.kit.getByTestId('sheet-chart-series')
     await asks.waitFor()
     assert.match(await asks.innerText(), /has 2\. The others leave the chart; Undo brings them back/)
     await e.page.keyboard.press('Escape')
     await gone(e, 'sheet-chart-series')
     assert.equal((await chart()).values.length, 2, 'nothing has changed')
-    await toPie('pie')
+    await toPie('pie', 'after Escape closed the window')
     await asks.waitFor()
     await e.kit.getByTestId('sheet-chart-series-series').selectOption({ label: 'June' })
     await e.kit.getByTestId('sheet-chart-series-ok').click()
@@ -1271,12 +1274,85 @@ const list = [
     await e.until(async () => (await chart()).values.length === 1, 30)
     assert.match((await chart()).values[0].ref, /\$?C\$?2:\$?C\$?3$/, 'the series chosen')
     // With one series left there is nothing to ask.
-    await toPie('doughnut')
+    await toPie('doughnut', 'after the window did its work')
     await e.until(async () => /doughnut/i.test((await chart()).kind), 30)
     assert.equal(await asks.count(), 0)
     await e.ask('edit.undo', { scope: 'person' })
     await e.ask('edit.undo', { scope: 'person' })
     assert.equal((await chart()).values.length, 2, 'both are back')
+  }],
+  // A window's keys are the window's, wherever the keyboard is: also before the window has it, for a frame (long on a
+  // machine at work), on its buttons, and once the focus is lost. None lets go of the chart or changes a cell.
+  ['window-keys', async (e) => {
+    await sheet(e, 'Behind', [['Region', 'May'], ['North', 3], ['South', 4]])
+    await e.agent([{ command: 'chart.insert', params: { kind: 'column', range: 'A1:B3', at: 'D2' } }])
+    const state = async () => {
+      const { chart, active, selection } = await e.details()
+      const { charts } = (await e.ask('file.inspect')).sheets.find((one) => one.name === 'Behind')
+      return { chart, active, selection, charts: charts.length, values: [await e.value('B2'), await e.value('B3')] }
+    }
+    /** Holds the page's frames, as a machine at work does, or gives those held free. */
+    const hold = (held) =>
+      e.frame().evaluate((on) => {
+        window.__frame ??= window.requestAnimationFrame.bind(window)
+        window.__waiting ??= []
+        window.requestAnimationFrame = on ? (draw) => window.__waiting.push(draw) : window.__frame
+        if (!on) for (const draw of window.__waiting.splice(0)) window.__frame(draw)
+      }, held)
+    const blur = () => e.frame().evaluate(() => document.activeElement?.blur())
+    const check = async (tab, name, window) => {
+      const before = await state()
+      const shown = e.kit.getByTestId(window)
+      const open = () => shown.isVisible().catch(() => false)
+      for (const [place, key, closes] of [
+        ['at once', 'Escape', true],
+        ['at once', 'Delete', false],
+        ['at once', 'ArrowDown', false],
+        ['lost at once', 'Escape', true],
+        ['lost at once', 'Delete', false],
+        ['lost', 'Delete', false],
+        ['lost', 'Escape', true],
+        ['its button', 'Delete', false],
+        ['its button', 'ArrowDown', false],
+        ['its button', 'Escape', true],
+      ]) {
+        await showTab(e, tab)
+        const early = place.endsWith('at once')
+        if (early) await hold(true)
+        await button(e, name).click()
+        await shown.waitFor()
+        if (place.startsWith('lost')) await blur()
+        if (place === 'its button') await e.kit.getByTestId(`${window}-ok`).focus()
+        const holder = await e.active()
+        if (early) assert.equal(await shown.evaluate((element) => element.contains(document.activeElement)), false, `the window has no keyboard yet (${holder})`)
+        await e.page.keyboard.press(key)
+        if (closes) await e.until(async () => !(await open()), 30)
+        else await e.wait(300)
+        const now = { ...(await state()), open: await open() }
+        if (early) await hold(false)
+        assert.deepEqual(now, { ...before, open: !closes }, `${name}: ${key} with the keyboard on ${holder} (${place}): ${JSON.stringify(now)}`)
+        if (!closes) {
+          await e.kit.getByTestId(`${window}-cancel`).click()
+          await gone(e, window)
+        }
+        await e.wait(50)
+      }
+    }
+    await e.click('B2')
+    await check('formulas', 'Define Name', 'sheet-define-name')
+    await e.click('E5')
+    await e.kit.getByTestId('ribbon-tab-chartDesign').waitFor()
+    await check('chartDesign', 'Select Data', 'sheet-chart-cells')
+    // Enter is its OK.
+    await showTab(e, 'chartDesign')
+    await hold(true)
+    const before = await state()
+    await button(e, 'Select Data').click()
+    await e.kit.getByTestId('sheet-chart-cells').waitFor()
+    await e.page.keyboard.press('Enter')
+    await gone(e, 'sheet-chart-cells')
+    await hold(false)
+    assert.deepEqual(await state(), before, 'the cells it shows are no change')
   }],
   ['quiet-work', async (e) => {
     await sheet(e, 'Rows', [['Name', 'Count'], ['North', 3], ['South', 4], ['South', 4]])

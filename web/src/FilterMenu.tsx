@@ -296,146 +296,149 @@ export function FilterMenu({ views, pins }: { views: ViewStore; pins: Pins }) {
           </Button>
         </div>
       </div>
-      {custom ? (
-        <Modal open onOpenChange={(open) => (open ? undefined : setCustom(null))}>
-          <ModalContent size="sm" dismissible={false} aria-describedby={undefined} data-testid="sheet-filter-custom">
-            <ModalHeader>
-              <ModalTitle>{t('filterCustomTitle')}</ModalTitle>
-            </ModalHeader>
-            <ModalBody>
-              <p className="sheet-filter-custom-label">{t('filterShowRows', { column: column?.header || column?.column || '' })}</p>
-              <div className="sheet-filter-custom-row">
-                <Select value={custom.operator} onChange={(event) => setCustom({ ...custom, operator: event.target.value })} data-testid="sheet-filter-custom-op">
-                  {OPERATORS.map((op) => (
-                    <option key={op} value={op}>
-                      {t(OPERATOR_KEYS[op] ?? 'filterEquals')}
-                    </option>
-                  ))}
-                </Select>
-                <TextInput value={custom.value} onChange={(event) => setCustom({ ...custom, value: event.target.value })} autoFocus data-testid="sheet-filter-custom-value" />
-              </div>
-              <RadioGroup
-                label={t('filterJoin')}
-                orientation="horizontal"
-                value={custom.and ? 'and' : 'or'}
-                onChange={(join) => setCustom({ ...custom, and: join === 'and' })}
-                options={[
-                  { value: 'and', label: t('filterAnd'), testId: 'sheet-filter-custom-and' },
-                  { value: 'or', label: t('filterOr'), testId: 'sheet-filter-custom-or' },
-                ]}
-              />
-              <div className="sheet-filter-custom-row">
-                <Select value={custom.secondOperator} onChange={(event) => setCustom({ ...custom, secondOperator: event.target.value })} data-testid="sheet-filter-custom-op2">
-                  {OPERATORS.map((op) => (
-                    <option key={op} value={op}>
-                      {t(OPERATOR_KEYS[op] ?? 'filterEquals')}
-                    </option>
-                  ))}
-                </Select>
-                <TextInput value={custom.secondValue} onChange={(event) => setCustom({ ...custom, secondValue: event.target.value })} data-testid="sheet-filter-custom-value2" />
-              </div>
-            </ModalBody>
-            <ModalFooter className="sheet-dialog-actions">
-              <Button
-                variant="primary"
-                disabled={!custom.value.trim()}
-                onClick={() => {
-                  const second = custom.secondValue.trim() ? { secondOperator: custom.secondOperator, secondValue: custom.secondValue.trim() } : {}
-                  setCustom(null)
-                  void filterBy({ custom: { operator: custom.operator, value: custom.value.trim(), ...second, and: custom.and } })
-                }}
-                data-testid="sheet-filter-custom-ok"
-              >
-                {t('ok')}
-              </Button>
-              <Button variant="secondary" onClick={() => setCustom(null)} data-testid="sheet-filter-custom-cancel">
-                {t('cancel')}
-              </Button>
-            </ModalFooter>
-          </ModalContent>
-        </Modal>
-      ) : null}
-      {top ? (
-        <Modal open onOpenChange={(open) => (open ? undefined : setTop(null))}>
-          <ModalContent size="sm" dismissible={false} aria-describedby={undefined} data-testid="sheet-filter-top">
-            <ModalHeader>
-              <ModalTitle>{t('filterTopTitle')}</ModalTitle>
-            </ModalHeader>
-            <ModalBody>
-              <div className="sheet-filter-custom-row">
-                <Select value={top.bottom ? 'bottom' : 'top'} onChange={(event) => setTop({ ...top, bottom: event.target.value === 'bottom' })} data-testid="sheet-filter-top-which">
-                  <option value="top">{t('filterLargest')}</option>
-                  <option value="bottom">{t('filterSmallest')}</option>
-                </Select>
-                <TextInput value={top.count} inputMode="numeric" onChange={(event) => setTop({ ...top, count: event.target.value.replace(/[^0-9]/g, '') })} data-testid="sheet-filter-top-count" />
-                <Select value={top.percent ? 'percent' : 'items'} onChange={(event) => setTop({ ...top, percent: event.target.value === 'percent' })} data-testid="sheet-filter-top-unit">
-                  <option value="items">{t('filterItems')}</option>
-                  <option value="percent">{t('filterPercent')}</option>
-                </Select>
-              </div>
-            </ModalBody>
-            <ModalFooter className="sheet-dialog-actions">
-              <Button
-                variant="primary"
-                disabled={!Number(top.count)}
-                onClick={() => {
-                  setTop(null)
-                  void filterBy({ top: { count: top.percent ? Math.min(100, Number(top.count)) / 100 : Math.min(500, Number(top.count)), bottom: top.bottom, percent: top.percent } })
-                }}
-                data-testid="sheet-filter-top-ok"
-              >
-                {t('ok')}
-              </Button>
-              <Button variant="secondary" onClick={() => setTop(null)} data-testid="sheet-filter-top-cancel">
-                {t('cancel')}
-              </Button>
-            </ModalFooter>
-          </ModalContent>
-        </Modal>
-      ) : null}
-      {period ? (
-        <Modal open onOpenChange={(open) => (open ? undefined : setPeriod(null))}>
-          <ModalContent size="sm" dismissible={false} aria-describedby={undefined} data-testid="sheet-filter-period">
-            <ModalHeader>
-              <ModalTitle>{t('filterPeriod')}</ModalTitle>
-            </ModalHeader>
-            <ModalBody>
-              <p className="sheet-filter-custom-label">{t('filterShowRows', { column: column?.header || column?.column || '' })}</p>
-              <Select value={period} onChange={(event) => setPeriod(event.target.value)} aria-label={t('filterPeriod')} data-testid="sheet-filter-period-which">
-                {(
-                  [
-                    ['filterPeriodToday', PERIODS_FROM_TODAY],
-                    ['filterPeriodAnyYear', PERIODS_ANY_YEAR],
-                  ] as const
-                ).map(([group, periods]) => (
-                  <optgroup key={group} label={t(group)}>
-                    {periods.map((value) => (
-                      <option key={value} value={value}>
-                        {t(`period:${value}`)}
+      {/* A window's keys are its own, as the menu's are. */}
+      <div style={{ display: 'contents' }} onKeyDown={(event) => event.stopPropagation()}>
+        {custom ? (
+          <Modal open onOpenChange={(open) => (open ? undefined : setCustom(null))}>
+            <ModalContent size="sm" dismissible={false} aria-describedby={undefined} data-testid="sheet-filter-custom">
+              <ModalHeader>
+                <ModalTitle>{t('filterCustomTitle')}</ModalTitle>
+              </ModalHeader>
+              <ModalBody>
+                <p className="sheet-filter-custom-label">{t('filterShowRows', { column: column?.header || column?.column || '' })}</p>
+                <div className="sheet-filter-custom-row">
+                  <Select value={custom.operator} onChange={(event) => setCustom({ ...custom, operator: event.target.value })} data-testid="sheet-filter-custom-op">
+                    {OPERATORS.map((op) => (
+                      <option key={op} value={op}>
+                        {t(OPERATOR_KEYS[op] ?? 'filterEquals')}
                       </option>
                     ))}
-                  </optgroup>
-                ))}
-              </Select>
-            </ModalBody>
-            <ModalFooter className="sheet-dialog-actions">
-              <Button
-                variant="primary"
-                onClick={() => {
-                  setPeriod(null)
-                  void filterBy({ criterion: { kind: 'timePeriod', period } })
-                }}
-                data-testid="sheet-filter-period-ok"
-              >
-                {t('ok')}
-              </Button>
-              <Button variant="secondary" onClick={() => setPeriod(null)} data-testid="sheet-filter-period-cancel">
-                {t('cancel')}
-              </Button>
-            </ModalFooter>
-          </ModalContent>
-        </Modal>
-      ) : null}
+                  </Select>
+                  <TextInput value={custom.value} onChange={(event) => setCustom({ ...custom, value: event.target.value })} autoFocus data-testid="sheet-filter-custom-value" />
+                </div>
+                <RadioGroup
+                  label={t('filterJoin')}
+                  orientation="horizontal"
+                  value={custom.and ? 'and' : 'or'}
+                  onChange={(join) => setCustom({ ...custom, and: join === 'and' })}
+                  options={[
+                    { value: 'and', label: t('filterAnd'), testId: 'sheet-filter-custom-and' },
+                    { value: 'or', label: t('filterOr'), testId: 'sheet-filter-custom-or' },
+                  ]}
+                />
+                <div className="sheet-filter-custom-row">
+                  <Select value={custom.secondOperator} onChange={(event) => setCustom({ ...custom, secondOperator: event.target.value })} data-testid="sheet-filter-custom-op2">
+                    {OPERATORS.map((op) => (
+                      <option key={op} value={op}>
+                        {t(OPERATOR_KEYS[op] ?? 'filterEquals')}
+                      </option>
+                    ))}
+                  </Select>
+                  <TextInput value={custom.secondValue} onChange={(event) => setCustom({ ...custom, secondValue: event.target.value })} data-testid="sheet-filter-custom-value2" />
+                </div>
+              </ModalBody>
+              <ModalFooter className="sheet-dialog-actions">
+                <Button
+                  variant="primary"
+                  disabled={!custom.value.trim()}
+                  onClick={() => {
+                    const second = custom.secondValue.trim() ? { secondOperator: custom.secondOperator, secondValue: custom.secondValue.trim() } : {}
+                    setCustom(null)
+                    void filterBy({ custom: { operator: custom.operator, value: custom.value.trim(), ...second, and: custom.and } })
+                  }}
+                  data-testid="sheet-filter-custom-ok"
+                >
+                  {t('ok')}
+                </Button>
+                <Button variant="secondary" onClick={() => setCustom(null)} data-testid="sheet-filter-custom-cancel">
+                  {t('cancel')}
+                </Button>
+              </ModalFooter>
+            </ModalContent>
+          </Modal>
+        ) : null}
+        {top ? (
+          <Modal open onOpenChange={(open) => (open ? undefined : setTop(null))}>
+            <ModalContent size="sm" dismissible={false} aria-describedby={undefined} data-testid="sheet-filter-top">
+              <ModalHeader>
+                <ModalTitle>{t('filterTopTitle')}</ModalTitle>
+              </ModalHeader>
+              <ModalBody>
+                <div className="sheet-filter-custom-row">
+                  <Select value={top.bottom ? 'bottom' : 'top'} onChange={(event) => setTop({ ...top, bottom: event.target.value === 'bottom' })} data-testid="sheet-filter-top-which">
+                    <option value="top">{t('filterLargest')}</option>
+                    <option value="bottom">{t('filterSmallest')}</option>
+                  </Select>
+                  <TextInput value={top.count} inputMode="numeric" onChange={(event) => setTop({ ...top, count: event.target.value.replace(/[^0-9]/g, '') })} data-testid="sheet-filter-top-count" />
+                  <Select value={top.percent ? 'percent' : 'items'} onChange={(event) => setTop({ ...top, percent: event.target.value === 'percent' })} data-testid="sheet-filter-top-unit">
+                    <option value="items">{t('filterItems')}</option>
+                    <option value="percent">{t('filterPercent')}</option>
+                  </Select>
+                </div>
+              </ModalBody>
+              <ModalFooter className="sheet-dialog-actions">
+                <Button
+                  variant="primary"
+                  disabled={!Number(top.count)}
+                  onClick={() => {
+                    setTop(null)
+                    void filterBy({ top: { count: top.percent ? Math.min(100, Number(top.count)) / 100 : Math.min(500, Number(top.count)), bottom: top.bottom, percent: top.percent } })
+                  }}
+                  data-testid="sheet-filter-top-ok"
+                >
+                  {t('ok')}
+                </Button>
+                <Button variant="secondary" onClick={() => setTop(null)} data-testid="sheet-filter-top-cancel">
+                  {t('cancel')}
+                </Button>
+              </ModalFooter>
+            </ModalContent>
+          </Modal>
+        ) : null}
+        {period ? (
+          <Modal open onOpenChange={(open) => (open ? undefined : setPeriod(null))}>
+            <ModalContent size="sm" dismissible={false} aria-describedby={undefined} data-testid="sheet-filter-period">
+              <ModalHeader>
+                <ModalTitle>{t('filterPeriod')}</ModalTitle>
+              </ModalHeader>
+              <ModalBody>
+                <p className="sheet-filter-custom-label">{t('filterShowRows', { column: column?.header || column?.column || '' })}</p>
+                <Select value={period} onChange={(event) => setPeriod(event.target.value)} aria-label={t('filterPeriod')} data-testid="sheet-filter-period-which">
+                  {(
+                    [
+                      ['filterPeriodToday', PERIODS_FROM_TODAY],
+                      ['filterPeriodAnyYear', PERIODS_ANY_YEAR],
+                    ] as const
+                  ).map(([group, periods]) => (
+                    <optgroup key={group} label={t(group)}>
+                      {periods.map((value) => (
+                        <option key={value} value={value}>
+                          {t(`period:${value}`)}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </Select>
+              </ModalBody>
+              <ModalFooter className="sheet-dialog-actions">
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    setPeriod(null)
+                    void filterBy({ criterion: { kind: 'timePeriod', period } })
+                  }}
+                  data-testid="sheet-filter-period-ok"
+                >
+                  {t('ok')}
+                </Button>
+                <Button variant="secondary" onClick={() => setPeriod(null)} data-testid="sheet-filter-period-cancel">
+                  {t('cancel')}
+                </Button>
+              </ModalFooter>
+            </ModalContent>
+          </Modal>
+        ) : null}
+      </div>
     </>
   )
 }
