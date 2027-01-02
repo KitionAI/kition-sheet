@@ -50,9 +50,12 @@ import { FilterMenu, openFilterMenu, type FilterAsk } from './FilterMenu'
 import { FormulaErrorNote, ValidationAlert, ValidationDialog, ValidationOverlay, askValidation, openValidationDialog, openValidationList, type ValidationAsk } from './Validation'
 import { FormatCellsDialog, openFormatCells } from './FormatCells'
 import { TableDesignTab, TableStyleDialogs } from './TableStyles'
+import { PivotPanel, usePivot } from './PivotPanel'
+import { PivotFilterDialog } from './PivotFilter'
 import { askingForSeries } from './ribbon/chartWindows'
 import { HomeTab } from './ribbon/HomeTab'
 import { OFF_RIBBON } from './ribbon/offRibbon'
+import { PivotAnalyzeTab, PivotDesignTab } from './ribbon/PivotTabs'
 import { useRibbonWindows } from './ribbon/useRibbonWindows'
 import { ViewTab } from './ribbon/ViewTab'
 import { InsertFunctionDialog, openInsertFunction } from './InsertFunction'
@@ -975,6 +978,10 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
       </>
     ),
   }
+  // The pivot table the active cell is in: its fields in a panel beside the grid, until the person closes that. Where it
+  // would leave the grid no room (a phone), it waits for the Field List button.
+  const [fieldList, setFieldList] = useState(() => window.innerWidth >= 720)
+  const pivot = usePivot(editor, host.readOnly === true ? null : (state?.pivotInfo?.id ?? null))
   const tabs: FrameTab[] = [
     // File: Save a Copy…, Export…, Print…, the workbook in its other format, Properties…
     // (the host keeps New, Open, Save, Save As and Close). A document opened to view (a preview)
@@ -1000,6 +1007,12 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
     },
     ...TABS.map(([id, menu]) => ({ id, label: phrase(menu), view: id === 'file' || id === 'review' || id === 'view', ribbon: ribbons[id] ?? <CommandTab menu={menu} /> })),
     ...(state?.table ? [{ id: 'tableDesign', label: t('tableTools'), ribbon: <TableDesignTab info={state} /> }] : []),
+    ...(state?.pivotInfo
+      ? [
+          { id: 'pivotAnalyze', label: t('pivotTable'), ribbon: <PivotAnalyzeTab info={state.pivotInfo} pivot={pivot} fieldList={fieldList} onFieldList={setFieldList} /> },
+          { id: 'pivotDesign', label: t('pivotDesign'), ribbon: <PivotDesignTab info={state.pivotInfo} pivot={pivot} /> },
+        ]
+      : []),
     ...(state?.shape ? [{ id: 'shapeFormat', label: t('drawingShapeFormat'), ribbon: <DrawingFormatGroup ids={state.shapes.length ? state.shapes : [state.shape]} testId="sheet-drawing" /> }] : []),
     ...(state?.chart
       ? [
@@ -1072,6 +1085,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
         tab={activeTab}
         onTab={setTab}
         canvas={frameCanvas}
+        panels={state?.pivotInfo && fieldList && host.readOnly !== true ? <PivotPanel pivot={pivot} onClose={() => setFieldList(false)} /> : null}
         autosave
         zoom={zoom}
         zoomControl={{ fit: false, presets: ZOOM_PRESETS, min: MIN_ZOOM, max: MAX_ZOOM, step: 'tens', testIds: { out: 'sheet-zoom-out', in: 'sheet-zoom-in' }, commands: 'frame' }}
@@ -1168,6 +1182,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
         <SymbolDialog />
         {state ? <FormatCellsDialog info={state} /> : null}
         {state ? <TableStyleDialogs info={state} /> : null}
+        {state ? <PivotFilterDialog /> : null}
       </div>
     </KitEditorProvider>
   )

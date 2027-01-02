@@ -9,6 +9,7 @@ import { chartWindows } from './chartWindows'
 import { dataWindows } from './dataWindows'
 import { editWindows } from './editWindows'
 import { pageWindows } from './pageWindows'
+import { pivotWindows } from './pivotWindows'
 import { absolute, besides, isCell, isRange, nameOn, namesOf, placed } from './answers'
 
 /** The functions of each Function Library button, as Insert Function names their category. */
@@ -390,6 +391,7 @@ function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInf
     ...dataWindows(tools),
     ...editWindows(tools),
     ...pageWindows(tools),
+    ...pivotWindows(tools),
     ...Object.fromEntries(Object.entries(FUNCTION_BUTTONS).map(([id, category]) => [id, () => insertFunction(category)])),
     'formula.recentlyUsed': async () => insertFunction('recent', (await answer<string[]>('formula.recentlyUsed')) ?? []),
     'formula.useInFormula': async () => {

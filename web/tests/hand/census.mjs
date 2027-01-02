@@ -1,6 +1,6 @@
-// The button census: every button and menu row of every ribbon tab, those that come with a table, an object or a chart
-// too, pressed once in the Chinese editor, each from the same state: a cell with a number (or the object) selected, the
-// workbook as it opened. A press fails, named, when
+// The button census: every button and menu row of every ribbon tab, those that come with a table, a pivot table, an object
+// or a chart too, pressed once in the Chinese editor, each from the same state: a cell with a number (or the object)
+// selected, the workbook as it opened. A press fails, named, when
 // - it is refused, unless EXPECTED says so with the words the person reads (never "missing parameter");
 // - what it shows has English words of the editor or the engine in it, or its own name has;
 // - nothing changes that a person sees (the grid as drawn, the ribbon and the bars, a menu, a window, a notice),
@@ -50,6 +50,11 @@ const EXEMPT = {
   '图表设计 › 图例 › 底部': 'the legend is at the bottom',
   '图表设计 › 趋势线 › 无': 'the chart has no trendline',
   '图表设计 › 误差线 › 无': 'the chart has no error bars',
+  '数据透视表 › 刷新': 'the table is as its data is',
+  '数据透视表设计 › 分类汇总 › 在组的顶部显示': 'the subtotals are there',
+  '数据透视表设计 › 总计 › 对行和列启用': 'the table has both',
+  '数据透视表设计 › 总计 › 仅对列启用': 'no field is in the columns, so the rows have no totals to lose',
+  '数据透视表设计 › 报表布局 › 以压缩形式显示': 'the rows are laid out so',
   '形状格式 › 形状效果 › 无阴影': 'the shape has no shadow',
   '形状格式 › 形状效果 › 无发光': 'the shape has no glow',
   '形状格式 › 转换 › 无转换': 'the text has its own shape',
@@ -74,7 +79,7 @@ const ACTS = {
 const REMEMBERED = /更多选项 › #[0-9A-F]{6}$/
 /** Words that are the same in Chinese, and those of the census's workbook. */
 const SAME = /\b(Kition|Excel|XLSX|XLTX|CSV|PDF|HTML|PNG|Web|XML|URL|Calibri|Cambria|Arial|Aptos|Times New Roman|Courier New|Verdana|Georgia|Helvetica|Tahoma|Consolas|Cmd|Ctrl|Shift|Alt|Delete|https?)\b|\.(pdf|csv|html|png|xlsx|xltx)\b|[⌘⌃⌥⇧]\+?[A-Z]?/g
-const OWN = /#[0-9A-F]{6}\b|Sample( \d)?\.(xlsx|ksheet)|\b(Region|Total|North|South|East|West|Sheet\d|Sample|Sales by quarter|Table\d|Item|Count|Visits|Logo)\b/g
+const OWN = /#[0-9A-F]{6}\b|Sample( \d)?\.(xlsx|ksheet)|\b(Region|Total|North|South|East|West|Sheet\d|Sample|Sales by quarter|Table\d|Item|Count|Sum of Count|Visits|Logo)\b/g
 const english = (text) => /[a-z]{3}/i.test(text.replace(SAME, '').replace(OWN, ''))
 const han = /[\u4e00-\u9fff]/
 
@@ -92,10 +97,12 @@ const TABS = [
   ['tableDesign', 'table'],
   ['shapeFormat', 'shape'],
   ['chartDesign', 'chart'],
+  ['pivotAnalyze', 'pivot'],
+  ['pivotDesign', 'pivot'],
   // Page Layout arranges the objects selected.
   ['pageLayout', 'objects', /^sheet-cmd-arrange\./],
 ]
-const PLACES = { cell: ['B3'], table: ['E12'], shape: ['A12'], chart: ['J9'], objects: ['A12', 'B15'] }
+const PLACES = { cell: ['B3'], table: ['E12'], shape: ['A12'], chart: ['J9'], pivot: ['N12'], objects: ['A12', 'B15'] }
 /** A cell away from them all. */
 const AWAY = 'G20'
 
@@ -268,7 +275,7 @@ const CENSUS = () => {
   }
 }
 
-const PALETTE = [/^sheet-font-item-/, /^sheet-size-item-/, /^sheet-table-color-/, /^sheet-table(-design)?-TableStyle/, /^sheet-symbol-item$/, /^sheet-focus-colors-/]
+const PALETTE = [/^sheet-font-item-/, /^sheet-size-item-/, /^sheet-table-color-/, /^sheet-table(-design)?-TableStyle/, /^sheet-pivot-style-/, /^sheet-symbol-item$/, /^sheet-focus-colors-/]
 
 /** Presses each control of `tab` and answers what is wrong with them. */
 async function pressAll(e, tab, place, only) {
@@ -466,7 +473,7 @@ async function pressAll(e, tab, place, only) {
   return wrong
 }
 
-/** The workbook: the sample (numbers, a chart), and under them a table and a shape. */
+/** The workbook: the sample (numbers, a chart), under them a table and a shape, and beside them a pivot table. */
 async function reopen(e) {
   await e.page.reload()
   await e.page.waitForFunction(() => document.getElementById('status')?.textContent?.includes(' open in '), null, { timeout: 90_000 })
@@ -490,6 +497,10 @@ async function setUp(e) {
     { command: 'format.set', params: { range: 'B3', style: { fill: { color: { rgb: '#DDEBF7' } }, align: { horizontal: 'right', indentLevel: 1 } } } },
     { command: 'range.setValues', params: { range: 'D10', values: [['Item', 'Count'], ['North', 4], ['South', 6], ['West', 5]] } },
     { command: 'table.insert', params: { range: 'D10:E13' } },
+    // A pivot table of it, with two fields for the rows: the items, and their counts.
+    { command: 'pivot.insert', params: { source: 'D10:E13', destination: 'N9' } },
+    ...['Item', 'Count'].map((field) => ({ command: 'pivot.addField', params: { field, area: 'rows' } })),
+    { command: 'pivot.addField', params: { field: 'Count', area: 'values' } },
     // The shape pressed for is between two others, over the one and under the other.
     { command: 'shape.insert', params: { kind: 'ellipse', at: 'A8', width: 100, height: 50 } },
     { command: 'shape.insert', params: { kind: 'rectangle', at: 'A11', width: 120, height: 60, text: 'Note' } },
@@ -509,7 +520,7 @@ const list = TABS.map(([tab, place, only]) => [
 
 /** All the tabs, those of each row in one browser. */
 const HALVES = [
-  ['home', 'File', 'formulas', 'data', 'tableDesign', 'chartDesign'],
+  ['home', 'File', 'formulas', 'data', 'tableDesign', 'chartDesign', 'pivotAnalyze', 'pivotDesign'],
   ['insert', 'draw', 'pageLayout', 'objects', 'review', 'view', 'shapeFormat'],
 ]
 const [, , which = 'chromium', ...tabs] = process.argv

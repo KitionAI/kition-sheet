@@ -1155,15 +1155,15 @@ features:
     cases: [regressions/issue-ring-alone-is-refused, regressions/issue-select-data-keeps-the-series, regressions/issue-2, regressions/issue-removed-chart-title, regressions/issue-label-number-format, regressions/issue-quotes-in-a-chart, regressions/issue-chart-trend-kinds, sheet.charts.design/save-reopen, regressions/issue-combination-chart-kept, regressions/issue-percent-stacked-lines, regressions/issue-pie-of-series, regressions/issue-pie-asks-for-the-series]
     since: "2026-11-17"
   - id: sheet.pivot.tables
-    title: "Pivot table fields, layout, totals, grouping, filtering, styles and refresh"
+    title: "Pivot table fields, layout, totals, grouping, filtering, styles and refresh: in the field panel beside the grid (drag, tick, menus), in two ribbon tabs that come with the table, and by command"
     dimension: [function]
     priority: P1
-    status: partial
-    commands: [pivot.fields, pivot.list, pivot.addField, pivot.removeField, pivot.moveField, pivot.valueSettings, pivot.filter, pivot.sort, pivot.group, pivot.collapse, pivot.layout, pivot.grandTotals, pivot.subtotals, pivot.reportLayout, pivot.style, pivot.refresh, pivot.changeSource, pivot.delete]
-    paths: [crates/engine/engine/src/cmd/pivot.rs]
+    status: has
+    commands: [pivot.fields, pivot.list, pivot.addField, pivot.removeField, pivot.moveField, pivot.valueSettings, pivot.filter, pivot.sort, pivot.group, pivot.collapse, pivot.layout, pivot.grandTotals, pivot.subtotals, pivot.reportLayout, pivot.style, pivot.refresh, pivot.changeSource, pivot.delete, editor.pivotItems]
+    paths: [crates/engine/engine/src/cmd/pivot.rs, bindings/wasm/src/pivots.rs, bindings/wasm/tests/pivot_info.rs, web/src/pivotFields.ts, web/src/pivotFields.test.mjs, web/src/pivotRun.ts, web/src/PivotPanel.tsx, web/src/PivotFilter.tsx, web/src/ribbon/PivotTabs.tsx, web/src/ribbon/pivotWindows.ts, web/tests/hand/pivot.mjs]
     target: "Excel"
-    gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
-    cases: [regressions/issue-pivot-place, sheet.pivot.tables/save-reopen, regressions/issue-pivot-bool-error-source, regressions/issue-pivot-filter-of-an-error-item]
+    gap: "Calculated fields and items, slicers, timelines and pivot charts are missing, and so are renaming, moving, clearing and selecting a table, blank rows between groups, banding and header choices for its style, and the grid's own + and − buttons and filter arrows on its headings. Numbers are not grouped. A source is typed, not picked on the grid. A field's filter lists its items by name, without conditions."
+    cases: [regressions/issue-pivot-place, sheet.pivot.tables/save-reopen, sheet.pivot.tables/by-hand, regressions/issue-pivot-field-leaves-its-values, regressions/issue-pivot-bool-error-source, regressions/issue-pivot-filter-of-an-error-item]
     since: "2026-11-17"
   - id: sheet.review.comments
     title: "Notes and threaded comments"

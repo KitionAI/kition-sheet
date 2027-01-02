@@ -780,6 +780,10 @@ fn remove_field(s: &mut Session, p: &Json) -> Result<Json> {
                 for a in ["rows", "columns", "values", "filters"] {
                     any |= remove_from_area(C, pt, &field, a).is_ok();
                 }
+                // A field can be in the values several times, each with a name of its own.
+                while remove_from_area(C, pt, &field, "values").is_ok() {
+                    any = true;
+                }
                 if !any {
                     return Err(bad(C, format!("`{field}` isn't in the pivot table")));
                 }

@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-pivot-field-leaves-its-values
+feature: sheet.pivot.tables
+intent: >-
+  A field taken out of a pivot table leaves every value made of it. One that was both added up and counted left only the
+  first of the two, so unticking it in the field panel did not empty the table.
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: bindings/wasm/tests/pivot_info.rs
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-kit, test: pivot_info }
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2027-01-02"

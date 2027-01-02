@@ -68,10 +68,11 @@ export function AskDialog() {
   }, [])
   /** The keyboard goes to the field the window starts with, its text selected. */
   const begin = (asked: Ask) => {
-    const typed = [...(body.current?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input[data-field], textarea[data-field]') ?? [])]
-    const first = typed.find((field) => (asked.start ? field.dataset.field === asked.start : !field.value)) ?? typed[0]
-    first?.select()
-    ;(first ?? body.current?.querySelector<HTMLElement>('[data-field]'))?.focus()
+    const fields = [...(body.current?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('[data-field]') ?? [])]
+    const typed = fields.filter((field) => !(field instanceof HTMLSelectElement))
+    const first = fields.find((field) => field.dataset.field === asked.start) ?? typed.find((field) => !asked.start && !field.value) ?? typed[0] ?? fields[0]
+    if (first && !(first instanceof HTMLSelectElement)) first.select()
+    first?.focus()
   }
   useEffect(() => {
     const replaces = shown.current

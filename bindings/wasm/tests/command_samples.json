@@ -15,5 +15,6 @@
   "view.zoom": { "params": { "zoom": 1.2 } },
   "spelling.addToDictionary": { "params": { "word": "Kition" } },
   "pivot.fields": { "setup": [["pivot.insert", { "source": "A1:B5", "rows": ["Region"], "values": [{ "field": "Sales" }] }]], "params": {} },
+  "editor.pivotItems": { "setup": [["pivot.insert", { "source": "A1:B5", "rows": ["Region"], "values": [{ "field": "Sales" }] }]], "params": { "pivot": 1, "field": "Region" } },
   "data.filterValues": { "setup": [["data.filter", { "range": "A1:B5" }]], "params": { "cell": "A1" } }
 }

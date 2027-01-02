@@ -265,6 +265,34 @@
    }
   }
  },
+ "editor.pivotItems": {
+  "description": "Every item of a pivot table's field as the table labels it, in order, and those the table shows (null: all of them). What the editor's Filter window of a field lists.",
+  "output": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "items": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "selected": {
+     "oneOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      }
+     ]
+    }
+   }
+  }
+ },
  "editor.commentAnchor": {
   "description": "Answers the comment anchor of the selected range on the active sheet (Kit UI protocol comment.create): ids naming its sheet, rows and columns by object, so it follows inserted and deleted rows and columns and sheet renames, and a label. Changes nothing.",
   "output": {

@@ -43,6 +43,9 @@ export type TableInfo = {
   filter: boolean
 }
 
+/** The pivot table the active cell is in, as `inspect().pivotInfo` gives it. */
+export type PivotInfo = { id: number; name: string; sheet: string; range: string | null; source: string }
+
 /** A data validation rule in `data.validation`'s terms (`inspect().validation.rule`). */
 export type ValidationRule = {
   range: string
@@ -142,6 +145,8 @@ export type SheetInfo = {
   /** The table the active cell is in, and its options (the Table Design tab). */
   table: string | null
   tableInfo: TableInfo | null
+  /** The pivot table the active cell is in (the field panel and its tabs). */
+  pivotInfo: PivotInfo | null
   /** The last dialog a command asked the editor to open (a menu item run without its values), by count. */
   dialog: DialogAsk | null
   /** The selected drawing object's id, and whether its text is being typed. */
@@ -214,6 +219,7 @@ export function describe(info: KitEngineInfo): SheetInfo {
     style: inspected.style ?? {},
     table: inspected.table ?? null,
     tableInfo: inspected.tableInfo ?? null,
+    pivotInfo: inspected.pivotInfo ?? null,
     dialog: inspected.dialog && typeof inspected.dialog === 'object' ? inspected.dialog : null,
     shape: inspected.shape ?? null,
     shapes: Array.isArray(inspected.shapes) ? inspected.shapes : [],

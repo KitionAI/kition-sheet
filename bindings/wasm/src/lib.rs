@@ -59,6 +59,7 @@ mod objects;
 mod outline_premises;
 mod params;
 mod pictures;
+mod pivots;
 mod place;
 mod point;
 mod pointing;
@@ -300,6 +301,7 @@ pub const EDITOR_STATE: &[&str] = &[
     "/formulaError",
     "/style",
     "/tableInfo",
+    "/pivotInfo",
     "/dialog",
     "/validation",
     "/defaultSize",
@@ -582,6 +584,9 @@ impl SheetDocument {
         }
         if command == "editor.lineSize" {
             return self.line_size(&params);
+        }
+        if command == "editor.pivotItems" {
+            return self.pivot_items(&params);
         }
         if command == "editor.validation" {
             return self.validation_answer(&params);
@@ -3376,6 +3381,8 @@ impl KitDocument for SheetDocument {
         // The active table's options (the Table Design tab), and the last dialog a command asked
         // for: how many were asked (the editor opens each once), its name and values, the command.
         out["tableInfo"] = table_info.unwrap_or(Json::Null);
+        // The pivot table the active cell is in (the field panel and the pivot tabs).
+        out["pivotInfo"] = pivots::info(sheet, active);
         // The Draw tab's pen or eraser, when one is up (a drag draws instead of selecting): the
         // editor does not scroll at the grid's edge for it.
         // The person's copy the grid marks with marching ants (`copying`): Escape ends it, Enter
@@ -3487,6 +3494,7 @@ impl KitDocument for SheetDocument {
                 ("select.gridPoints", "Select Cells or a Drawing", "{x?: number, y?: number, endX?: number, endY?: number, id?: string}"),
                 ("editor.contextMenu", "Right-Click the Grid", "{x: number, y: number}"),
                 ("editor.lineSize", "Size of the Selected Columns or Rows", "{rows?: boolean}"),
+                ("editor.pivotItems", "Items of a Pivot Table Field", "{pivot: number, field: string}"),
                 ("editor.insertText", "Insert Text at the Caret", "{text: string, append?: boolean, typing?: boolean}"),
                 ("editor.editText", "Edit the Text Being Typed", "{action: selectAll|undo|copy|cut|paste, text?: string}"),
                 ("editor.freezePreview", "Preview a Freeze", "{rows?: number, cols?: number}"),

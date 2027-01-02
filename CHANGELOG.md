@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- A pivot table is made and changed by hand. Insert › Pivot table asks for its data and its place, and a panel beside the grid
+  lists its fields: drag them into the filters, columns, rows and values, tick them, or move them with their menus, which also
+  sort, filter, group dates and set how a value is worked out. Two ribbon tabs come with the table, for its data and for its
+  layout and style. Each change is one step to undo, and a table that would grow over cells in use asks first.
+- A field taken out of a pivot table leaves every value made of it, not only the first.
+- Text to Columns opens with the keyboard on its separator, as it was meant to.
 - While the workbook is protected, sheets are not renamed, hidden or shown, and a scenario summary adds no sheet: only
   inserting, deleting and moving sheets was refused.
 - `style.add` answers the new style's `id`, which `style.apply` takes as its name.

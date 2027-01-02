@@ -1221,3 +1221,214 @@
 @media print {
   .kui-collaboration-overlay { display: none !important; }
 }
+
+/* Seven looks of each family: one for each colour of the theme. */
+.sheet-pivot-gallery {
+  width: max-content;
+}
+
+/* The field panel of a pivot table: the fields of its data, then the four boxes, two beside two. */
+.sheet-pivot-panel .kui-panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 10px 10px;
+}
+.sheet-pivot-search {
+  padding: 0 10px 8px;
+}
+.sheet-pivot-list {
+  flex: 1 1 140px;
+  min-height: 84px;
+  overflow-y: auto;
+  padding: 2px 0;
+  border: 1px solid var(--kit-border);
+  border-radius: var(--kui-radius-sm);
+  background: var(--kit-surface);
+}
+.sheet-pivot-field {
+  display: flex;
+  align-items: center;
+  padding: 0 6px;
+  cursor: grab;
+  /* A finger scrolls the list, and drags a field by its grip. */
+  touch-action: pan-y;
+}
+.sheet-pivot-field:hover {
+  background: var(--kit-surface-hover);
+}
+.sheet-pivot-field .kui-checkbox {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sheet-pivot-field > svg {
+  flex: none;
+  color: var(--kit-text-muted);
+  opacity: 0;
+}
+.sheet-pivot-field:hover > svg {
+  opacity: 1;
+}
+@media (pointer: coarse) {
+  .sheet-pivot-field > svg {
+    box-sizing: content-box;
+    padding: 6px;
+    opacity: 1;
+    touch-action: none;
+  }
+}
+.sheet-pivot-hint,
+.sheet-pivot-none {
+  margin: 0;
+  font-size: var(--kui-font-size-xs);
+  color: var(--kit-text-muted);
+}
+.sheet-pivot-none {
+  padding: 6px;
+}
+.sheet-pivot-boxes {
+  display: grid;
+  flex: 1 1 220px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-auto-rows: minmax(104px, 1fr);
+  gap: 8px;
+}
+.sheet-pivot-box {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--kit-border);
+  border-radius: var(--kui-radius-sm);
+  background: var(--kit-surface);
+}
+.sheet-pivot-box[data-over] {
+  border-color: var(--kit-primary);
+}
+.sheet-pivot-box > header {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 3px 3px 6px;
+  font-size: var(--kui-font-size-xs);
+  color: var(--kit-text-muted);
+}
+.sheet-pivot-box > header > span:first-of-type {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sheet-pivot-items {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  padding: 2px 4px 4px;
+  overflow-y: auto;
+}
+.sheet-pivot-item {
+  position: relative;
+  flex: none;
+}
+/* Where a field dragged over the box would go. */
+.sheet-pivot-item[data-gap]::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: var(--kit-primary);
+  pointer-events: none;
+}
+.sheet-pivot-item[data-gap='before']::after {
+  top: -2px;
+}
+.sheet-pivot-item[data-gap='after']::after {
+  bottom: -2px;
+}
+.sheet-pivot-item button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  height: 24px;
+  padding: 0 4px 0 6px;
+  border: 1px solid var(--kit-border);
+  border-radius: var(--kui-radius-xs);
+  background: var(--kit-surface-muted);
+  font: inherit;
+  font-size: var(--kui-font-size-xs);
+  color: var(--kit-text);
+  cursor: grab;
+  touch-action: none;
+}
+.sheet-pivot-item button:hover {
+  background: var(--kit-surface-hover);
+}
+.sheet-pivot-item button > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sheet-pivot-item svg {
+  flex: none;
+  color: var(--kit-text-muted);
+}
+.sheet-pivot-empty {
+  margin: auto;
+  font-size: var(--kui-font-size-xs);
+  color: var(--kit-text-muted);
+  text-align: center;
+}
+.sheet-pivot-panel[data-dragging],
+.sheet-pivot-panel[data-dragging] * {
+  cursor: grabbing;
+  user-select: none;
+}
+/* The name of the field carried, beside the pointer. */
+.sheet-pivot-carried {
+  position: fixed;
+  z-index: 50;
+  max-width: 180px;
+  padding: 3px 8px;
+  overflow: hidden;
+  border: 1px solid var(--kit-primary);
+  border-radius: var(--kui-radius-xs);
+  background: var(--kit-surface);
+  box-shadow: var(--kit-shadow-popover);
+  font-size: var(--kui-font-size-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.sheet-pivot-lost {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+  padding-top: 4px;
+  font-size: var(--kui-font-size-sm);
+}
+.sheet-pivot-lost p,
+.sheet-pivot-filter-note {
+  margin: 0;
+}
+.sheet-pivot-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sheet-pivot-filter-note {
+  min-height: 1.4em;
+  font-size: var(--kui-font-size-sm);
+  color: var(--kit-text-muted);
+}

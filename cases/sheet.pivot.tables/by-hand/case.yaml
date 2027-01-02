@@ -1,0 +1,26 @@
+format: 1
+id: sheet.pivot.tables/by-hand
+feature: sheet.pivot.tables
+intent: >-
+  A pivot table made and changed by hand in the editor: Insert › Pivot table on the data round the selected cell, fields
+  dragged into the boxes of the panel beside the grid, moved between and within them, ticked and dragged out; a sum made
+  an average in its settings; a field's filter and a date's groups; the two ribbon tabs that come with the table. Each is
+  one step to undo, the table is changed again after saving and opening the file, and the same is done with the keyboard
+  alone. A table that would grow over cells in use asks first, and moving about in it does not read its data again.
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/tests/hand/pivot.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/pivot.mjs, chromium]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 300
+since: "2027-01-02"

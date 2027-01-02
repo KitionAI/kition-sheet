@@ -30,6 +30,15 @@ test('a change a protected sheet refuses says how to go on, in English too', () 
   }
 })
 
+test('a pivot table that would grow over cells in use names one of them, and no parameter', () => {
+  for (const [locale, words] of [['en-US', /^The pivot table needs .* such as Sales!D5\. /], ['zh-CN', /^数据透视表.*Sales!D5/]]) {
+    const { t, phrase } = strings(locale)
+    const told = localizeError(phrase, t, "There's already data in Sales!D5. Do you want to replace it? (Run again with replace: true to overwrite.)")
+    assert.match(told, words)
+    assert.doesNotMatch(told, /replace: true/)
+  }
+})
+
 test('open failures name the file in Chinese, with what it is', () => {
   const { t, phrase } = strings('zh-CN')
   assert.equal(localizeError(phrase, t, "'空白.xlsx' is empty (0 bytes): there is no workbook in it."), '“空白.xlsx”是空文件（0 字节），其中没有工作簿。')
