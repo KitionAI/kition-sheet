@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.2027010117
+
 - A combination chart is the same chart on screen, when it is read, in a saved `.xlsx` and opened again: every series keeps
   its type, its grouping, its order and its axes, and the chart its own type. Scatter series on axes of their own stand at
   their X values; one with a colour and a marker has one marker in the file; stacked columns do not take the overlap that
