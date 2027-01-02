@@ -43,6 +43,8 @@
   another is added meanwhile.
 - Delete and the arrow keys are for every selected object, in one undo step; they took the first alone, and the next Delete
   cleared the cell under them. Nothing typed at an object that someone else deleted goes to a cell, and a notice says so.
+- A series of dates that would leave the dates there are is refused with a reason; by weekday it never ended, and by year it
+  went from 1900 to 3799.
 
 ## 0.2.2027010117
 

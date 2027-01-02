@@ -339,10 +339,28 @@ impl Pattern {
 fn add_months_clamped(sys: kition_sheet_core::DateSystem, serial: f64, months: i64) -> Option<f64> {
     let d = datetime_from_serial(sys, serial)?;
     let total = (d.year as i64).checked_mul(12)?.checked_add(d.month as i64 - 1)?.checked_add(months)?;
-    let year = total.div_euclid(12);
+    // No sheet has a date before 1900; `serial_from_ymd` takes such a year, as DATE does, for one after it.
+    let year = Some(total.div_euclid(12)).filter(|year| *year >= 1900)?;
     let month = total.rem_euclid(12) + 1;
     let last = days_in_month(i32::try_from(year).ok()?, month as u32);
     serial_from_ymd(sys, year, month, (d.day as i64).min(last as i64))
+}
+
+/// `serial` and `step` weekdays more (fewer, below 0); `None` past the first or the last date there is.
+fn add_weekdays(sys: kition_sheet_core::DateSystem, serial: f64, step: f64) -> Option<f64> {
+    let left = step.abs().floor();
+    // Whole weeks at once, less one: the days of the last are counted one by one.
+    let weeks = ((left - 1.0) / 5.0).floor().max(0.0);
+    let mut day = serial + step.signum() * 7.0 * weeks;
+    datetime_from_serial(sys, day)?;
+    let mut left = left - 5.0 * weeks;
+    while left > 0.0 {
+        day += step.signum();
+        if !matches!(datetime_from_serial(sys, day)?.weekday, 0 | 6) {
+            left -= 1.0;
+        }
+    }
+    Some(day)
 }
 
 fn round15(x: f64) -> f64 {
@@ -370,6 +388,8 @@ fn split_num(t: &str) -> Option<(String, i64, String, usize)> {
     Some((prefix, n, suffix, width))
 }
 
+const PAST_DATES: &str = "The series goes past the first or the last date there is. Give a smaller step or fewer cells.";
+
 /// Home › Fill › Series.
 pub fn series(cx: &mut Ctx, sheet: usize, r: RangeRef, rows: bool, kind: &str, step: f64, stop: Option<f64>, unit: &str) -> Result<()> {
     let sys = cx.wb.date_system;
@@ -386,22 +406,18 @@ pub fn series(cx: &mut Ctx, sheet: usize, r: RangeRef, rows: bool, kind: &str, s
             v = match kind {
                 "growth" => v * step,
                 "date" => {
-                    let d = datetime_from_serial(sys, v);
-                    match (unit, d) {
-                        ("month", Some(_)) => (step as i64).checked_mul(i as i64).and_then(|m| add_months_clamped(sys, start, m)).unwrap_or(v),
-                        ("year", Some(_)) => (step as i64).checked_mul(i as i64 * 12).and_then(|m| add_months_clamped(sys, start, m)).unwrap_or(v),
-                        ("weekday", Some(_)) => {
-                            let mut n = v;
-                            let mut left = step.abs() as i64;
-                            while left > 0 {
-                                n += step.signum();
-                                if datetime_from_serial(sys, n).is_some_and(|d| d.weekday != 0 && d.weekday != 6) {
-                                    left -= 1;
-                                }
-                            }
-                            n
-                        }
-                        _ => v + step,
+                    let months = |each: i64| (step as i64).checked_mul(each)?.checked_mul(i64::from(i));
+                    let next = match unit {
+                        "month" => months(1).and_then(|m| add_months_clamped(sys, start, m)),
+                        "year" => months(12).and_then(|m| add_months_clamped(sys, start, m)),
+                        "weekday" => add_weekdays(sys, v, step),
+                        _ => Some(v + step).filter(|n| datetime_from_serial(sys, *n).is_some()),
+                    };
+                    match next {
+                        Some(next) => next,
+                        // Its last date is before the stop value, which is a date.
+                        None if stop.is_some_and(|s| datetime_from_serial(sys, s).is_some()) => break,
+                        None => return Err(EngineError::Other(PAST_DATES.into())),
                     }
                 }
                 _ => v + step,

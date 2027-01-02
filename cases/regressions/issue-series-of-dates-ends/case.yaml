@@ -1,0 +1,25 @@
+format: 1
+id: regressions/issue-series-of-dates-ends
+feature: sheet.editor.ribbon-answers
+intent: >-
+  A series of dates by day, weekday, month or year that would leave the dates there are is refused with a reason and
+  fills no cell. By weekday it used to go on for ever, and by year it went from 1900 to 3799. A stop value ends a
+  series before that, and weekdays count the same whatever the step.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/series_of_dates.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: series_of_dates
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+requires: []
+timeout_s: 300
+since: "2027-01-01"
