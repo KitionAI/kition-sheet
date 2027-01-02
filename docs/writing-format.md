@@ -198,7 +198,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `sheet` json
   - `x` number, read by the command beside its listed parameters
   - `y` number
-- `drawing.describe` (reads): Answers the sheet's drawing objects (shapes, text boxes, pictures, charts, ink, groups; an icon is a shape whose text is its name) with ids, geometry, fill, stroke, effects and text; default: the selected object or every shape. A shape's members are what the sheet stores for it, in the shared drawing types' JSON (colour transform amounts as fractions, lengths in points, angles in degrees).
+- `drawing.describe` (reads): Answers the sheet's drawing objects (shapes, text boxes, pictures, charts, ink, groups; an icon is a shape whose text is its name) with ids, geometry, fill, stroke, effects and text; default: the selected object or every shape of the sheet in view. For another sheet give the call target: {"id": "sheet:2"}. A shape's members are what the sheet stores for it, in the shared drawing types' JSON (colour transform amounts as fractions, lengths in points, angles in degrees).
   - `ids` array
 - `drawing.insert` (writes): Inserts a drawing object (shape, text box, chart or picture) with geometry, a frame in sheet points, placement, fill, stroke and text; answers its id. An agent gives no `table`: table.insert {range}, once range.setValues {range, values} has written its cells: a table on a sheet is made of cells.
   - `chart` object, kind chart: the chart as drawing.describe writes one, {kind, grouping?, title?, legend?, labels?, axes?}; its categories and series are the cells of `range`, so any given must be what those cells hold
@@ -459,7 +459,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `conditionalFormat.apply` (writes): Adds a conditional formatting rule to a range (cell value with an operator, formula, text, duplicates, top/bottom, dates, data bar, colour scale, icon set) with its format; the standard names and defaults (icon sets cut at equal shares of the min–max span). An agent gives no `rule.preset`: give the format in `rule.style` ({fill: {color: {rgb}}, font: {color: {rgb}}}).
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection
   - `rule` object, required, the rule; it refuses keys its kind does not read. Newer rules take precedence (their fill wins over an older colour scale's, and the other way round).
-- `style.add` (writes): Creates a named cell style from a cell's formatting (default: the active cell) for use with style.apply.
+- `style.add` (writes): Creates a named cell style from a cell's formatting (default: the active cell); answers the id style.apply takes as its name.
   - `fromCell` string, like A1; default: active cell
   - `name` string, required
 

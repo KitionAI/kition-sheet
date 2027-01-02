@@ -240,7 +240,7 @@ features:
     priority: P1
     status: has
     paths: [crates/kdm/kdm-model/src/feature_ids.rs, crates/engine/engine/src/cmd/insert.rs, bindings/wasm/src/context.rs]
-    cases: [regressions/issue-named-styles, regressions/issue-style-names]
+    cases: [regressions/issue-named-styles, regressions/issue-style-names, regressions/issue-new-style-id]
     since: "2026-11-17"
   - id: sheet.agent.premises
     title: Writes hold observed addresses and the fields they replace

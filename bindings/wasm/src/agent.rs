@@ -639,6 +639,15 @@ fn table_id(wb: &kition_sheet_engine::model::Workbook, table: &mut Value, name: 
     }
 }
 
+/// A cell style as `style.add` answers it: one the workbook defines with its id, which `style.apply` takes; one of the
+/// standard styles, redefined, is named by its name.
+fn cell_style_id(style: &mut Value) {
+    let standard = |name: &str| kition_sheet_engine::cmd::format::CELL_STYLE_NAMES.iter().any(|known| known.eq_ignore_ascii_case(name));
+    if let Some(name) = style.get("name").and_then(Value::as_str).filter(|name| !standard(name)) {
+        style["id"] = Value::String(crate::ids::cell_style_tool_id(name));
+    }
+}
+
 /// `answer` as an agent reads it: the objects it names, by the ids sheet_inspect, receipts and
 /// diagnostics name them, never by number.
 pub(crate) fn show(wb: &kition_sheet_engine::model::Workbook, command: &str, mut answer: Value) -> Value {
@@ -653,6 +662,7 @@ pub(crate) fn show(wb: &kition_sheet_engine::model::Workbook, command: &str, mut
         "pivot.insert" => pivot_id(wb, &mut answer),
         "table.insert" => table_id(wb, &mut answer, "table", "id"),
         "sheet.insert" | "sheet.move" => sheet_id(&mut answer),
+        "style.add" => cell_style_id(&mut answer),
         "data.fromTextCsv" => {
             sheet_id(&mut answer);
             table_id(wb, &mut answer, "tableName", "table");

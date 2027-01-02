@@ -1827,7 +1827,7 @@
   "description": "Deletes drawing objects by their ids from drawing.describe."
  },
  "drawing.describe": {
-  "description": "Answers the sheet's drawing objects (shapes, text boxes, pictures, charts, ink, groups; an icon is a shape whose text is its name) with ids, geometry, fill, stroke, effects and text; default: the selected object or every shape. A shape's members are what the sheet stores for it, in the shared drawing types' JSON (colour transform amounts as fractions, lengths in points, angles in degrees).",
+  "description": "Answers the sheet's drawing objects (shapes, text boxes, pictures, charts, ink, groups; an icon is a shape whose text is its name) with ids, geometry, fill, stroke, effects and text; default: the selected object or every shape of the sheet in view. For another sheet give the call target: {\"id\": \"sheet:2\"}. A shape's members are what the sheet stores for it, in the shared drawing types' JSON (colour transform amounts as fractions, lengths in points, angles in degrees).",
   "output": {
    "additionalProperties": true,
    "properties": {
@@ -3688,7 +3688,7 @@
   }
  },
  "style.add": {
-  "description": "Creates a named cell style from a cell's formatting (default: the active cell) for use with style.apply."
+  "description": "Creates a named cell style from a cell's formatting (default: the active cell); answers the id style.apply takes as its name."
  },
  "format.numberFormat": {
   "description": "Sets how numbers in a range display: a named format (`preset`: currency, percentage, shortDate, text…) or a format code (`code`, such as 0.00%).",

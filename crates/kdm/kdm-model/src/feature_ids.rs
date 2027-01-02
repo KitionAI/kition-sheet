@@ -84,6 +84,11 @@ pub fn cell_style_name_key(name: &str) -> String {
     kition_kit::session::sha256_hex(name.to_ascii_lowercase().as_bytes())
 }
 
+/// The key a named cell style's object has in the workbook: kept whatever its look, and the same in any case.
+pub fn cell_style_key(name: &str) -> String {
+    format!("cell:{}", crate::write::style_key(&json!(name.to_ascii_lowercase())))
+}
+
 pub(crate) fn styles(tx: &mut Tx<'_>) -> KdmResult<bool> {
     let root = root_id();
     let mut values: Vec<_> = tx
@@ -96,7 +101,7 @@ pub(crate) fn styles(tx: &mut Tx<'_>) -> KdmResult<bool> {
     let cell_styles: Vec<(String, Style)> = kition_sheet_model::forms::named_styles::deserialize(tx.get(&root, "cellStyles")?).unwrap_or_default();
     let table_styles: TableStyles = crate::features::from_json(tx.get(&root, "props")?["tableStyles"].clone()).unwrap_or_default();
     for (name, style) in &cell_styles {
-        let key = format!("cell:{}", crate::write::style_key(&json!(name.to_ascii_lowercase())));
+        let key = cell_style_key(name);
         values.push((
             key.clone(),
             [

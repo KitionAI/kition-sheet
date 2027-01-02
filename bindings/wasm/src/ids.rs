@@ -59,6 +59,11 @@ pub(crate) fn pivot_tool_id(sheet: &Sheet, id: u32) -> String {
     format!("pivot:{}:{id}", sheet_id(sheet))
 }
 
+/// The tool id of the cell style `name`, which the workbook defines, `style:cell:<key>`.
+pub(crate) fn cell_style_tool_id(name: &str) -> String {
+    format!("style:{}", kdm_model::cell_style_key(name))
+}
+
 /// The index of the sheet with id `id`.
 pub(crate) fn sheet_index(wb: &Workbook, id: u32) -> Option<usize> {
     wb.sheets.iter().position(|sheet| sheet_id(sheet) == id)
