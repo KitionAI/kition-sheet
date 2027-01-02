@@ -1,0 +1,19 @@
+format: 1
+id: regressions/issue-clear-shows-what-filters-hid
+feature: sheet.data.sort-filter
+intent: >-
+  Clear shows the rows an Advanced Filter in place hid, Clear and Reapply work wherever the cell is, and the editor says
+  what came of them: it looked only for conditions of the sheet's own filter, and said that no filter hides rows.
+layer: gate
+dimension: function
+source: { kind: probe, from: "crates/engine/engine/tests/clear_filter.rs, web/tests/hand/ribbon-answers.mjs", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: clear_filter }
+  - exec: { cmd: [pnpm, --dir, web, exec, node, tests/hand/ribbon-answers.mjs, chromium, filters, quiet-work] }
+expected:
+  - { actual: out:cargo-test, compare: exit, value: 0 }
+  - { actual: out:exec, compare: exit, value: 0 }
+requires: [chromium]
+timeout_s: 420
+since: "2027-01-02"

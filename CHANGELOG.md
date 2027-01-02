@@ -84,6 +84,9 @@
 - An edit beside large pictures takes no more memory than one without them: each step to undo held a copy of every picture
   over the sheet's cells and in its smart graphics, and of all the parts kept of the file.
 - One series of a doughnut given to `drawing.chart` without another type is refused again: it took the other rings away.
+- Clear and Reapply work on every filter of the sheet, wherever the cell is, and say so only when no row changed. Clear also
+  shows the rows that an Advanced Filter in place hid. `data.clearFilter` and `data.reapply` answer how many rows show again
+  and how many no longer do (`shown`, `hidden`).
 
 ## 0.2.2027010117
 

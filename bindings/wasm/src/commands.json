@@ -1098,7 +1098,19 @@
   }
  },
  "data.clearFilter": {
-  "description": "Clears the criteria of the sheet's AutoFilter, or of a table's own filter when the call names it (cell, table) or the active cell's table when the sheet has no filter, so all its rows show again; the filter buttons stay."
+  "description": "Clears the criteria of the sheet's AutoFilter, or of a table's own filter when the call names it (cell, table) or the active cell's table when the sheet has no filter, so all its rows show again; the filter buttons stay. Clearing the sheet's also shows the rows an Advanced Filter in place hid. Answers how many rows show again (`shown`) and how many no longer do (`hidden`).",
+  "output": {
+   "additionalProperties": true,
+   "properties": {
+    "hidden": {
+     "type": "number"
+    },
+    "shown": {
+     "type": "number"
+    }
+   },
+   "type": "object"
+  }
  },
  "data.consolidate": {
   "description": "Combines several source ranges into one at a destination with a function (sum, average, count…), matching by top row and left column labels when asked.",
@@ -1190,7 +1202,19 @@
   }
  },
  "data.reapply": {
-  "description": "Applies a sheet's AutoFilter criteria again after the data changed (`sheet`, default the active sheet)."
+  "description": "Applies a sheet's AutoFilter criteria again after the data changed (`sheet`, default the active sheet). Answers how many rows show again (`shown`) and how many no longer do (`hidden`).",
+  "output": {
+   "additionalProperties": true,
+   "properties": {
+    "hidden": {
+     "type": "number"
+    },
+    "shown": {
+     "type": "number"
+    }
+   },
+   "type": "object"
+  }
  },
  "data.refreshAll": {
   "description": "Refreshes every pivot table in the workbook from its source and answers which refreshed and which failed.",

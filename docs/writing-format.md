@@ -708,10 +708,10 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection
 - `data.filter` (writes): Turns AutoFilter on or off for the current region (or range).
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection
-- `data.clearFilter` (writes): Clears the criteria of the sheet's AutoFilter, or of a table's own filter when the call names it (cell, table) or the active cell's table when the sheet has no filter, so all its rows show again; the filter buttons stay.
+- `data.clearFilter` (writes): Clears the criteria of the sheet's AutoFilter, or of a table's own filter when the call names it (cell, table) or the active cell's table when the sheet has no filter, so all its rows show again; the filter buttons stay. Clearing the sheet's also shows the rows an Advanced Filter in place hid. Answers how many rows show again (`shown`) and how many no longer do (`hidden`).
   - `cell` string, like B3; one of several alternative parameters
   - `table` string, a table's filter; default the sheet's, or the active cell's table when the sheet has none; one of several alternative parameters
-- `data.reapply` (writes): Applies a sheet's AutoFilter criteria again after the data changed (`sheet`, default the active sheet).
+- `data.reapply` (writes): Applies a sheet's AutoFilter criteria again after the data changed (`sheet`, default the active sheet). Answers how many rows show again (`shown`) and how many no longer do (`hidden`).
   - `sheet` json
 - `data.advancedFilter` (writes): Filters a list in place, or copies matching rows elsewhere, using a criteria range of headers and conditions.
   - `copyTo` string, like K1; else filter in place by hiding rows

@@ -53,7 +53,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Clear",
             ["Data", "Sort & Filter"],
             None,
-            "{cell?: \"B3\" | table?: name (a table's filter; default the sheet's, or the active cell's table when the sheet has none)}",
+            "{cell?: \"B3\" | table?: name (a table's filter; default the sheet's, or the active cell's table when the sheet has none)} → {shown: rows that show again, hidden: rows that no longer do}",
             has_doc,
             clear_filter
         ),
@@ -66,7 +66,15 @@ pub fn specs() -> Vec<CommandSpec> {
             has_doc,
             filter_values_cmd
         ),
-        cmd!("data.reapply", "Reapply", ["Data", "Sort & Filter"], None, "{sheet?}", has_doc, reapply),
+        cmd!(
+            "data.reapply",
+            "Reapply",
+            ["Data", "Sort & Filter"],
+            None,
+            "{sheet?} → {shown: rows that show again, hidden: rows that no longer do}",
+            has_doc,
+            reapply
+        ),
         cmd!(
             "data.removeDuplicates",
             "Remove Duplicates",
@@ -904,6 +912,28 @@ fn apply_table_filter(wb: &mut Workbook, sheet: usize, name: &str) {
     }
 }
 
+/// The rows a filter hid that are in none of the sheet's filters now, as spans: those an Advanced Filter in
+/// place hides, which has no conditions on the sheet to clear. (A table without conditions is no filter.)
+pub fn left_filtered(sh: &Sheet) -> Vec<(u32, u32)> {
+    let filters: Vec<FilterScope> = filter_scopes(sh).into_iter().filter(|f| f.table.is_none() || !f.criteria.is_empty()).collect();
+    let mut out: Vec<(u32, u32)> = Vec::new();
+    for (&row, line) in &sh.rows {
+        if line.hidden && line.filtered && !filters.iter().any(|f| f.range.start.row < row && row <= f.range.end.row) {
+            match out.last_mut() {
+                Some((_, last)) if *last + 1 == row => *last = row,
+                _ => out.push((row, row)),
+            }
+        }
+    }
+    out
+}
+
+/// What a filter's command changed: how many rows show again, and how many no longer do.
+fn rows_changed(before: &Sheet, now: &Sheet) -> Json {
+    let other = |one: &Sheet, two: &Sheet| one.rows.iter().filter(|(row, line)| line.hidden && !two.is_row_hidden(**row)).count();
+    json!({ "shown": other(before, now), "hidden": other(now, before) })
+}
+
 fn clear_filter(s: &mut Session, p: &Json) -> Result<Json> {
     let sheet = s.doc()?.wb.active_sheet;
     // A table's filter when the call names it or the active cell is in a filtered table and the
@@ -917,6 +947,7 @@ fn clear_filter(s: &mut Session, p: &Json) -> Result<Json> {
         _ => None,
     };
     edit(s, |cx| {
+        let before = cx.wb.sheets.get(sheet).cloned().ok_or(EngineError::NoDocument)?;
         let sh = cx.sheet_mut(sheet)?;
         match &table {
             Some(name) => {
@@ -929,11 +960,14 @@ fn clear_filter(s: &mut Session, p: &Json) -> Result<Json> {
                 if let Some(a) = sh.autofilter.as_mut() {
                     a.criteria.clear();
                 }
+                for (first, last) in left_filtered(sh) {
+                    sh.rows.range_mut(first..=last).for_each(|(_, line)| (line.hidden, line.filtered) = (false, false));
+                }
                 apply_filter(&mut cx.wb, sheet);
             }
         }
         cx.structural = true;
-        Ok(Json::Null)
+        Ok(rows_changed(&before, cx.wb.sheet(sheet).ok_or(EngineError::NoDocument)?))
     })
 }
 
@@ -941,9 +975,10 @@ fn clear_filter(s: &mut Session, p: &Json) -> Result<Json> {
 fn reapply(s: &mut Session, p: &Json) -> Result<Json> {
     let sheet = target_sheet(s, p)?;
     edit(s, |cx| {
+        let before = cx.wb.sheets.get(sheet).cloned().ok_or(EngineError::NoDocument)?;
         apply_filter(&mut cx.wb, sheet);
         cx.structural = true;
-        Ok(Json::Null)
+        Ok(rows_changed(&before, cx.wb.sheet(sheet).ok_or(EngineError::NoDocument)?))
     })
 }
 

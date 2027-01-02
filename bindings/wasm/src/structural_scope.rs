@@ -111,6 +111,9 @@ impl SheetDocument {
                     })
                     .map(|f| rectangle(sid, RangeRef::rows((f.range.start.row + 1).min(f.range.end.row), f.range.end.row)))
                     .collect();
+                if command == "data.clearFilter" && selected.as_ref().is_none_or(|s| s.table.is_none()) {
+                    affected.extend(data::left_filtered(sheet).into_iter().map(|(first, last)| rectangle(sid, RangeRef::rows(first, last))));
+                }
                 if command == "data.filterBy" && selected.is_none() {
                     let list = data::data_range(&self.session, &json!({})).ok()?;
                     affected.push(rectangle(sid, RangeRef::rows(list.start.row, list.end.row)));

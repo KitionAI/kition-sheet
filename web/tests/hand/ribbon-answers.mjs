@@ -1259,6 +1259,44 @@ const list = [
     // An agent still has them.
     assert(Array.isArray((await e.ask('view.switchWindows')).windows ?? (await e.ask('view.switchWindows'))))
   }],
+  // Clear and Reapply work on every filter of the sheet, wherever the cell is, and say so when no row changes.
+  ['filters', async (e) => {
+    await sheet(e, 'Filters', [['Region', 'Count', '', 'Region'], ['East', 1, '', 'East'], ['West', 2], ['East', 3], ['North', 4]])
+    const hidden = async () => (await e.ask('file.inspect')).sheets.find((one) => one.name === 'Filters').hiddenRows
+    const click = async (name) => {
+      await showTab(e, 'data')
+      await button(e, name).click()
+    }
+    const shows = async (rows) => {
+      await e.until(async () => String(await hidden()) === String(rows), 30)
+      assert.deepEqual(await hidden(), rows)
+      await e.wait(200)
+      assert.deepEqual(await e.kit.locator('.kui-toast').allInnerTexts(), [], 'rows that changed need no words')
+    }
+    // An Advanced Filter in place has no buttons, and its conditions are in cells.
+    await e.agent([{ command: 'data.advancedFilter', params: { range: 'Filters!A1:B5', criteria: 'Filters!D1:D2' } }])
+    await shows([3, 5])
+    await e.click('B2')
+    await click('Clear')
+    await shows([])
+    // A table's filter, from a cell beside it.
+    await e.agent([
+      { command: 'table.insert', params: { range: 'Filters!A1:B5' } },
+      { command: 'data.filterBy', params: { cell: 'Filters!A1', column: 'A', values: ['East'] } },
+      { command: 'cell.set', params: { cell: 'Filters!A4', input: 'South' } },
+    ])
+    await shows([3, 5])
+    await e.click('F2')
+    await click('Reapply')
+    await shows([3, 4, 5])
+    await click('Reapply')
+    await said(e, /same rows show as before/)
+    await click('Clear')
+    await said(e, /No row came back.*select one of its cells first/)
+    await e.click('B2')
+    await click('Clear')
+    await shows([])
+  }],
   // The grid is drawn from left to right: nothing offers the other way.
   ['right-to-left', async (e) => {
     const name = 'Sheet Right-to-Left'

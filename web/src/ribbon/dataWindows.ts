@@ -63,13 +63,13 @@ export function dataWindows({ editor: { run, enabled, host }, state, t, title, a
     if (found) say(id, t(found.removed ? 'duplicatesRemoved' : 'duplicatesNone', { count: found.removed }))
   }
 
-  /** Clears or applies again the sheet's filter, when it has one that hides rows. */
+  /** Clears or applies again the sheet's filters, and says so when every row stays as it is. */
   const filter = async (id: 'data.clearFilter' | 'data.reapply') => {
-    const book = await answer<{ sheets: Array<{ name: string; filteredColumns: unknown[] }> }>('file.inspect')
-    if (!book) return
-    // (A table's own conditions are not told.)
-    if (!state.table && !book.sheets.find((sheet) => sheet.name === state.sheet)?.filteredColumns.length) say(id, t('filterNone'))
-    else await run(id, {})
+    const found = await answer<{ shown: number; hidden: number }>(id)
+    if (!found || found.shown || found.hidden) return
+    const book = await answer<{ sheets: Array<{ name: string; hiddenRows: number[] }> }>('file.inspect')
+    const hidden = book?.sheets.find((sheet) => sheet.name === state.sheet)?.hiddenRows.length
+    say(id, t(!hidden ? 'filterNone' : id === 'data.reapply' ? 'filterSame' : 'filterNotCleared'))
   }
 
   const columns = () =>

@@ -839,7 +839,7 @@ impl SheetDocument {
         }
 
         if filter {
-            use kition_sheet_engine::cmd::data::{filter_scopes, named_scope};
+            use kition_sheet_engine::cmd::data::{filter_scopes, left_filtered, named_scope};
             sheet_fields.extend(["props.protection", "autoFilter", "~filterScopes"].map(str::to_owned));
             if command == "data.filter" {
                 let named = params.get("range").and_then(Value::as_str).and_then(area);
@@ -895,6 +895,19 @@ impl SheetDocument {
                         pending.push((si, scope.range.start, source_expr(scope.range), SourceFacts::default()));
                     }
                     applied.push(scope.range);
+                }
+                if command == "data.clearFilter"
+                    && !selected_table
+                    && let Some(axes) = state.kdm().and_then(|kdm| kdm.model().ids().sheets.get(si))
+                {
+                    // The rows an Advanced Filter in place hid show too, wherever they are.
+                    let left = left_filtered(sheet);
+                    if left.iter().map(|(first, last)| u64::from(last - first) + 1).sum::<u64>() > 100_000 {
+                        return self.document_premises().map(Some);
+                    }
+                    for raw in left.into_iter().flat_map(|(first, last)| first..=last).filter_map(|row| axes.rows.get(row as usize)) {
+                        under.premises.push(premise(format!("row:{raw}"), ["info.hidden"]).positions(["index"]));
+                    }
                 }
                 for range in applied {
                     window(&mut under, &sid, "rows", range.start.row as usize, range.end.row as usize + 1);
