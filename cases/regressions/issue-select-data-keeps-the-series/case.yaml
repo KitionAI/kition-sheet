@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-select-data-keeps-the-series
+feature: sheet.charts.design
+intent: >-
+  Select Data shows the cells the chart has, by the engine, and a range left as it is changes nothing. A changed one keeps
+  the chart's direction, a scatter chart's X values, and each series' typed name, colour, type, axis and trendline, in
+  order: the window guessed the cells, and OK made every series anew.
+layer: gate
+dimension: function
+source: { kind: probe, from: "crates/engine/engine/tests/select_data.rs, web/tests/hand/ribbon-answers.mjs", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: select_data }
+  - exec: { cmd: [pnpm, --dir, web, exec, node, tests/hand/ribbon-answers.mjs, chromium, chart-asks, select-data] }
+expected:
+  - { actual: out:cargo-test, compare: exit, value: 0 }
+  - { actual: out:exec, compare: exit, value: 0 }
+requires: [chromium]
+timeout_s: 420
+since: "2027-01-02"

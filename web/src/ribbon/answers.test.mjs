@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { CATALOGS } from '../strings.ts'
 import { ruleText } from './ruleText.ts'
-import { absolute, besides, cellsOf, chartCells, firstCell, isCell, isRange, listed, nameOn, placed, spansOf, stillAt } from './answers.ts'
+import { absolute, besides, cellsOf, firstCell, isCell, isRange, listed, nameOn, placed, sameCells, spansOf, stillAt } from './answers.ts'
 
 test('the columns and rows of a selection', () => {
   assert.deepEqual(spansOf('B2:C4,E1', false), [[1, 2], [4, 4]])
@@ -99,12 +99,10 @@ test('every theme the engine has is named in each language', () => {
   assert.ok(themes.every((name) => /^[\u4e00-\u9fff]+$/.test(CATALOGS['zh-CN'][`theme:${name}`])))
 })
 
-test('the cells a chart shows, with the names and labels beside them', () => {
-  assert.equal(chartCells(['Plotted!$B$2:$B$3', 'Plotted!$C$2:$C$3']), 'Plotted!A1:C3')
-  assert.equal(chartCells(["'Q1 Sales'!A1:A4"]), "'Q1 Sales'!A1:A4")
-  // None that is one block: nothing to start from.
-  assert.equal(chartCells([]), '')
-  assert.equal(chartCells(['One!B2:B3', 'Two!B2:B3']), '')
+test('the cells a chart shows, written another way, are the same cells', () => {
+  assert.ok(sameCells('Plotted!A1:C3', 'plotted!$a$1:$c$3'))
+  assert.ok(sameCells("'Plotted'!A1:C3", 'Plotted!A1:C3') && sameCells("'Q1 Sales'!A1:A4", "'Q1 Sales'!A1:A4"))
+  assert.ok(!sameCells('Plotted!A1:C3', 'Plotted!A1:C4') && !sameCells('One!B2:B3', 'Two!B2:B3'))
 })
 
 test('every function the engine has is described in Chinese', () => {

@@ -1,8 +1,8 @@
 import { openAsk } from '../AskDialog'
-import { chartCells, placed } from './answers'
+import { placed, sameCells } from './answers'
 import type { WindowTools } from './useRibbonWindows'
 
-type Shown = { name: string; charts: Array<{ id: number; at: string; values: Array<{ ref?: string }> }> }
+type Shown = { name: string; charts: Array<{ id: number; at: string; source: string | null; byRows: boolean | null }> }
 
 /** Chart Design's Select Data, Change Colors and Move Chart, for the chart selected. */
 export function chartWindows({ state, t, title, answer, does, cellsField, badCells }: WindowTools): Record<string, () => unknown> {
@@ -19,8 +19,13 @@ export function chartWindows({ state, t, title, answer, does, cellsField, badCel
         title: title('chart.selectData'),
         testId: 'sheet-chart-cells',
         about: t('chartCellsAbout'),
-        fields: [cellsField('range', chartCells(chart.values.flatMap(({ ref }) => (ref ? [ref] : []))))],
-        onOk: async ({ range }) => badCells({ range }, [], ['range']) ?? does('chart.selectData', { range: range.includes('!') ? range : placed(state.sheet, range) }),
+        fields: [cellsField('range', chart.source ?? '')],
+        onOk: async ({ range }) => {
+          const given = range.includes('!') ? range : placed(state.sheet, range)
+          // The cells it shows already are no change, to its series neither.
+          if (chart.source && sameCells(given, chart.source)) return true
+          return badCells({ range }, [], ['range']) ?? does('chart.selectData', { range: given, ...(chart.byRows == null ? {} : { byRows: chart.byRows }) })
+        },
       })
     },
     'chart.changeColors': () =>

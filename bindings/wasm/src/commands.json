@@ -959,7 +959,7 @@
   }
  },
  "chart.selectData": {
-  "description": "Changes the data range a chart plots, optionally with series by rows.",
+  "description": "Changes the data range a chart plots, optionally with series by rows. Its series keep their looks, typed names, types and axes, in order, and a scatter chart its X values.",
   "params": {
    "chart": {
     "description": "a chart id from file.inspect; default: the selected chart",

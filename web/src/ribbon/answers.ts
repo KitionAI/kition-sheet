@@ -28,14 +28,13 @@ export function spansOf(selection: string, rows: boolean): Array<[number, number
   })
 }
 
-/** The block a chart's series are in, with the row above and the column before it, where their names are. */
-export function chartCells(refs: string[]): string {
-  const sheets = new Set(refs.map((ref) => ref.slice(0, ref.lastIndexOf('!') + 1)))
-  if (!refs.length || sheets.size > 1) return ''
-  const spans = (rows: boolean) => refs.map((ref) => spansOf(ref.slice(ref.lastIndexOf('!') + 1), rows)[0])
-  const ends = (rows: boolean) => [Math.max(0, Math.min(...spans(rows).map(([from]) => from)) - 1), Math.max(...spans(rows).map(([, to]) => to))]
-  const [[left, right], [top, bottom]] = [ends(false), ends(true)]
-  return `${[...sheets][0]}${letters(left)}${top + 1}:${letters(right)}${bottom + 1}`
+/** Whether two references with their sheets name the same cells, however they are written: `data!$A$1:b3` and `Data!A1:B3`. */
+export const sameCells = (one: string, other: string) => {
+  const plain = (text: string) => {
+    const at = text.lastIndexOf('!')
+    return `${text.slice(0, at).replace(/^'(.*)'$/, '$1')}!${text.slice(at + 1).replaceAll('$', '')}`.toUpperCase()
+  }
+  return plain(one) === plain(other)
 }
 
 /** A selection as a reference that stays where it is, as a name holds it: `B1:B2` → `$B$1:$B$2`. */

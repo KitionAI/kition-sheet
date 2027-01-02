@@ -95,6 +95,9 @@
 - An imported CSV file keeps what it says: dates, times, percentages and money have their number formats, a field with leading
   zeros or more than 15 digits stays text, and so does one that only might be a date, like `1-2`. Its encoding is found out,
   as it is for an opened file.
+- Select Data shows the cells a chart plots, and changes nothing when they stay the same. Other cells keep the direction, a
+  scatter chart's X values, and the name, look, type, axis and trendline of each series. `file.inspect` tells them for each
+  chart (`source`, `byRows`).
 
 ## 0.2.2027010117
 

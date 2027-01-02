@@ -961,7 +961,8 @@ impl Chart {
     }
 }
 
-fn series_refs(series: &mut [stored::Series]) -> Vec<&mut String> {
+/// Every reference the data of `series` hold.
+pub fn series_refs(series: &mut [stored::Series]) -> Vec<&mut String> {
     let mut out = Vec::new();
     for s in series {
         let stored::Series { name, values, categories, x_values, sizes, error_bars, x_error_bars, .. } = s;

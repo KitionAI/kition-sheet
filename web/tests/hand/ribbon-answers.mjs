@@ -1189,6 +1189,34 @@ const list = [
     await e.until(async () => (await chart()).at === 'D8', 30)
     assert.equal((await chart()).at, 'D8')
   }],
+  // Select Data as it opens, confirmed, leaves the chart as it is; a longer range keeps its direction and its looks.
+  ['select-data', async (e) => {
+    await sheet(e, 'Chosen', [['Region', 'May', 'June', 'July'], ['North', 3, 5, 7], ['South', 4, 6, 8], ['East', 5, 7, 9]])
+    await e.agent([
+      { command: 'chart.insert', params: { kind: 'column', range: 'A1:D3', at: 'F2' } },
+      { command: 'chart.switchRowColumn', params: {} },
+      { command: 'chart.formatSelection', params: { series: 1, color: { rgb: '#C0392B' } } },
+    ])
+    await e.click('G5')
+    await e.kit.getByTestId('ribbon-tab-chartDesign').waitFor()
+    const { chart: id } = await e.details()
+    const series = async () => (await e.ask('drawing.describe', { ids: [Number(/\d+$/.exec(id)[0])] })).objects[0].chart.series
+    const cells = async () => (await e.ask('file.inspect')).sheets.find((one) => one.name === 'Chosen').charts[0]
+    const steps = async () => (await e.ask('history.list')).undo.length
+    const was = [await series(), await steps()]
+    await press(e, 'chartDesign', 'Select Data', 'sheet-chart-cells')
+    assert.equal(await e.kit.getByTestId('sheet-chart-cells-range').inputValue(), 'Chosen!A1:D3')
+    await e.kit.getByTestId('sheet-chart-cells-ok').click()
+    await gone(e, 'sheet-chart-cells')
+    assert.deepEqual([await series(), await steps()], was, 'nothing changed, nothing done')
+    await press(e, 'chartDesign', 'Select Data', 'sheet-chart-cells')
+    await fill(e, 'sheet-chart-cells', { range: '$A$1:$D$4' })
+    await e.kit.getByTestId('sheet-chart-cells-ok').click()
+    await gone(e, 'sheet-chart-cells')
+    await e.until(async () => (await cells()).series === 3, 30)
+    assert.deepEqual([(await cells()).source, (await cells()).byRows, (await cells()).series], ['Chosen!A1:D4', true, 3])
+    assert.deepEqual((await series())[1].color, was[0][1].color, 'the second row has its colour')
+  }],
   ['one-series', async (e) => {
     await sheet(e, 'Shares', [['Region', 'May', 'June'], ['North', 3, 5], ['South', 4, 6]])
     await e.agent([{ command: 'chart.insert', params: { kind: 'column', range: 'A1:C3', at: 'E2' } }])

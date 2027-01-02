@@ -1204,17 +1204,11 @@ pub(crate) fn retype(c: &mut stored::Chart, plot: Plot) -> std::result::Result<(
 /// names, when it holds dates, or (`scatter`) as the X values.
 pub fn series_from_range(wb: &Workbook, sh: &Sheet, areas: &[RangeRef], by_rows: bool, scatter: bool) -> Vec<stored::Series> {
     let Some(first) = areas.first() else { return vec![] };
-    let q = kition_sheet_formula::quote_sheet(&sh.name);
-    let abs = |r: RangeRef| {
-        stored::CellRef::new(&format!(
-            "{q}!${}${}:${}${}",
-            kition_sheet_core::col_to_letters(r.start.col),
-            r.start.row + 1,
-            kition_sheet_core::col_to_letters(r.end.col),
-            r.end.row + 1
-        ))
+    let abs = |r: RangeRef| stored::CellRef::new(&absolute(&sh.name, r));
+    let abs1 = |c: CellRef| {
+        let q = kition_sheet_formula::quote_sheet(&sh.name);
+        stored::CellRef::new(&format!("{q}!${}${}", kition_sheet_core::col_to_letters(c.col), c.row + 1))
     };
-    let abs1 = |c: CellRef| stored::CellRef::new(&format!("{q}!${}${}", kition_sheet_core::col_to_letters(c.col), c.row + 1));
     // The block's columns, left to right across its areas (several areas: series in columns).
     let cols: Vec<u32> = areas.iter().flat_map(|a| a.start.col..=a.end.col).take(MAX_CHART_CELLS as usize).collect();
     let (r0, r1) = (first.start.row, first.end.row);
@@ -1264,6 +1258,86 @@ pub fn series_from_range(wb: &Workbook, sh: &Sheet, areas: &[RangeRef], by_rows:
             })
             .collect()
     }
+}
+
+/// `r` of the sheet `sheet` as a chart's reference writes it: `Sheet1!$B$2:$B$5`.
+fn absolute(sheet: &str, r: RangeRef) -> String {
+    let at = |c: CellRef| format!("${}${}", kition_sheet_core::col_to_letters(c.col), c.row + 1);
+    format!("{}!{}:{}", kition_sheet_formula::quote_sheet(sheet), at(r.start), at(r.end))
+}
+
+/// The cells `chart` shows and whether each series is a row of them: its series' block, else the
+/// range it was made from.
+pub fn chart_cells(chart: &Chart) -> Option<(String, bool)> {
+    let made_from = chart.source.as_ref().map(|s| (s.formula.clone(), chart.by_rows));
+    match series_block(&chart.series) {
+        // One value a series says no direction: the chart knows.
+        Some((cells, _)) if made_from.as_ref().is_some_and(|(source, _)| *source == cells) => made_from,
+        block => block.or(made_from),
+    }
+}
+
+/// The series of `chart` once it shows the block `r` of `sh`. Cells that only end sooner or later
+/// than those it shows leave it its series, each of them longer or shorter; other cells make
+/// series as a new chart does, a scatter chart's with X values, and the one in a former one's place
+/// takes its looks: the name typed for it, its type, its axis, its paint, its trendlines.
+pub fn series_for(wb: &Workbook, sh: &Sheet, r: RangeRef, by_rows: bool, chart: &Chart) -> Vec<stored::Series> {
+    if let Some(series) = series_ending_at(sh, r, by_rows, chart) {
+        return series;
+    }
+    let was = &chart.series;
+    let mut series = series_from_range(wb, sh, &[r], by_rows, was.iter().any(|s| s.x_values.is_some()));
+    // A bubble chart's sizes are the line of cells after its values.
+    if was.iter().any(|s| s.sizes.is_some()) {
+        let sized = |pair: &[stored::Series]| {
+            let (values, sizes) = (pair.first()?, pair.get(1));
+            Some(stored::Series { sizes: sizes.map(|s| s.values.clone()), ..values.clone() })
+        };
+        series = series.chunks(2).filter_map(sized).collect();
+    }
+    for (new, old) in series.iter_mut().zip(was) {
+        let data = std::mem::replace(new, old.clone());
+        if !matches!(&old.name, stored::SeriesName::Text(typed) if !typed.is_empty()) {
+            new.name = data.name;
+        }
+        (new.values, new.categories, new.x_values, new.sizes) = (data.values, data.categories, data.x_values, data.sizes);
+    }
+    series
+}
+
+/// [`series_for`] when `r` differs from the cells `chart` shows at most in the end of each series.
+fn series_ending_at(sh: &Sheet, r: RangeRef, by_rows: bool, chart: &Chart) -> Option<Vec<stored::Series>> {
+    let (cells, rows) = chart_cells(chart)?;
+    let (sheet, body) = split_sheet(&cells);
+    let was = RangeRef::parse(body)?;
+    let across = |r: RangeRef| (r.start, if by_rows { r.end.row } else { r.end.col });
+    if rows != by_rows || across(was) != across(r) || !sheet?.eq_ignore_ascii_case(&sh.name) {
+        return None;
+    }
+    let mut series = chart.series.clone();
+    if was == r {
+        return Some(series);
+    }
+    for reference in series_refs(&mut series) {
+        let Ok(kition_sheet_formula::Expr::Ref(cells)) = kition_sheet_formula::parse(reference) else { return None };
+        let on_sheet = matches!(&cells.sheet, kition_sheet_formula::SheetSel::Named(name) if name.eq_ignore_ascii_case(&sh.name));
+        let mut cells = cells.range();
+        // Names, and what ends before the block does, stay.
+        let ends = if by_rows { cells.end.col == was.end.col } else { cells.end.row == was.end.row };
+        if !on_sheet || !ends {
+            continue;
+        }
+        if by_rows {
+            cells.end.col = r.end.col;
+        } else {
+            cells.end.row = r.end.row;
+        }
+        if cells.end.col < cells.start.col || cells.end.row < cells.start.row {
+            return None;
+        }
+        *reference = absolute(&sh.name, cells);
+    }
+    Some(series)
 }
 
 /// Most cells a chart's source block may span (bounds the series it builds).

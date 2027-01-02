@@ -411,7 +411,9 @@ fn select_data(s: &mut Session, p: &Json) -> Result<Json> {
     let r = RangeRef::parse(body).ok_or_else(|| bad("chart.selectData", "not a range"))?;
     let src = d.wb.sheet(src_si).ok_or(EngineError::NoDocument)?;
     let by_rows = bool_param(p, "byRows").unwrap_or(r.width() > r.height() + 1);
-    let series = super::insert::series_from_range(&d.wb, src, &[r], by_rows, false);
+    let (si, ci) = find_chart(s, p)?;
+    let chart = d.wb.sheet(si).and_then(|sh| sh.charts.get(ci)).ok_or(EngineError::NoDocument)?;
+    let series = super::insert::series_for(&d.wb, src, r, by_rows, chart);
     let source = stored::CellRef::new(&format!("{}!{}", kition_sheet_formula::quote_sheet(&src.name), r.a1()));
     with_chart(s, p, move |c| {
         c.series = series;

@@ -1152,7 +1152,7 @@ features:
     paths: [crates/engine/engine/src/cmd/extra.rs, crates/engine/engine/src/cmd/insert.rs, crates/engine/chart/src/*.rs, crates/formats/xlsx/src/chart*.rs, crates/engine/engine/src/cmd/chart_spec.rs, web/src/ribbon/chartWindows.ts]
     target: "Excel"
     gap: "Cases show Change Chart Type, Select Data, Change Colors and Move Chart working in the editor, and none the others. In a combination, scatter series stand at their X values on axes without other kinds, and at the categories beside columns, lines or areas; bars of a file's second pair of axes beside columns on the first are drawn as columns, and saved as bars."
-    cases: [regressions/issue-ring-alone-is-refused, regressions/issue-2, regressions/issue-removed-chart-title, regressions/issue-label-number-format, regressions/issue-quotes-in-a-chart, regressions/issue-chart-trend-kinds, sheet.charts.design/save-reopen, regressions/issue-combination-chart-kept, regressions/issue-percent-stacked-lines, regressions/issue-pie-of-series, regressions/issue-pie-asks-for-the-series]
+    cases: [regressions/issue-ring-alone-is-refused, regressions/issue-select-data-keeps-the-series, regressions/issue-2, regressions/issue-removed-chart-title, regressions/issue-label-number-format, regressions/issue-quotes-in-a-chart, regressions/issue-chart-trend-kinds, sheet.charts.design/save-reopen, regressions/issue-combination-chart-kept, regressions/issue-percent-stacked-lines, regressions/issue-pie-of-series, regressions/issue-pie-asks-for-the-series]
     since: "2026-11-17"
   - id: sheet.pivot.tables
     title: "Pivot table fields, layout, totals, grouping, filtering, styles and refresh"

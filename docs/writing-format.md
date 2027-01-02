@@ -631,7 +631,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 - `chart.switchRowColumn` (writes): Swaps which of a chart's data runs as series and which as categories.
   - `chart` integer or string, a chart id from file.inspect; default: the selected chart
-- `chart.selectData` (writes): Changes the data range a chart plots, optionally with series by rows.
+- `chart.selectData` (writes): Changes the data range a chart plots, optionally with series by rows. Its series keep their looks, typed names, types and axes, in order, and a scatter chart its X values.
   - `byRows` boolean
   - `chart` integer or string, a chart id from file.inspect; default: the selected chart
   - `range` string, required, like Sheet1!A1:D7
