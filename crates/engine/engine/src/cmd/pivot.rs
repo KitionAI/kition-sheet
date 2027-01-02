@@ -443,10 +443,11 @@ fn update(s: &mut Session, p: &Json, f: impl FnOnce(&mut PivotTable, &pv::Source
         let src = pv::read_source(&cx.wb, &pt.source, si).map_err(other)?;
         let mut new = pt.clone();
         let mut out = f(&mut new, &src, &cx.wb)?;
+        let read = (new.source == pt.source).then_some(&src);
         if let Some(slot) = cx.sheet_mut(si)?.pivots.get_mut(pi) {
             *slot = new;
         }
-        let area = pv::refresh(&mut cx.wb, si, pi, replace).map_err(other)?;
+        let area = pv::refresh_from(&mut cx.wb, si, pi, replace, read).map_err(other)?;
         cx.structural = true;
         if out.is_null() {
             out = json!({});
@@ -1644,6 +1645,29 @@ mod tests {
         assert_eq!(r["name"], "Pivot table 2");
         let gt = find_row(&s, "Grand Total").unwrap();
         assert_eq!(val(&s, &CellRef::new(gt, 1).a1()), Value::Number(72.0));
+    }
+
+    #[test]
+    fn items_are_told_apart_by_kind_and_text_by_its_letters() {
+        let mut s = Session::new();
+        s.new_workbook();
+        let rows = json!([["Key", "N"], ["a", 1], ["A", 2], ["b", 4], [1, 8], [true, 16], [null, 32], [1, 64], ["B", 128]]);
+        s.execute("range.setValues", json!({"range": "A1", "values": rows})).unwrap();
+        s.execute("select.set", json!({"range": "A1"})).unwrap();
+        s.execute("pivot.insert", json!({"rows": ["Key"], "values": ["N"]})).unwrap();
+        for (label, sum) in [("1", 72.0), ("a", 3.0), ("b", 132.0), ("TRUE", 16.0), ("(blank)", 32.0), ("Grand Total", 255.0)] {
+            let row = find_row(&s, label).unwrap_or_else(|| panic!("no row {label}"));
+            assert_eq!(val(&s, &CellRef::new(row, 1).a1()), Value::Number(sum), "{label}");
+        }
+        // Six rows: the heading, five items and the total.
+        let range = pt(&s).last_range.unwrap();
+        assert_eq!(range.end.row - range.start.row, 6);
+        // In two levels every total is the sum of what is under it.
+        s.execute("pivot.addField", json!({"field": "N", "area": "rows"})).unwrap();
+        let total = find_row(&s, "Grand Total").unwrap();
+        assert_eq!(val(&s, &CellRef::new(total, 1).a1()), Value::Number(255.0));
+        let b = find_row(&s, "b").unwrap();
+        assert_eq!(val(&s, &CellRef::new(b, 1).a1()), Value::Number(132.0));
     }
 
     #[test]

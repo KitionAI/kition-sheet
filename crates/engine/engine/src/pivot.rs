@@ -8,7 +8,7 @@
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
-use kition_sheet_core::date::datetime_from_serial;
+use kition_sheet_core::date::{DateTime, datetime_from_serial};
 use kition_sheet_core::{CellError, CellRef, MAX_COLS, MAX_ROWS, RangeRef, Value};
 use kition_sheet_model::*;
 
@@ -202,15 +202,53 @@ struct Item {
 #[derive(Default)]
 struct FieldItems {
     items: Vec<Item>,
-    index: HashMap<String, u32>,
+    index: HashMap<ItemKey, u32>,
 }
 
 fn cmp_items(a: &Item, b: &Item) -> Ordering {
     a.class.cmp(&b.class).then(a.num.total_cmp(&b.num)).then_with(|| a.text.cmp(&b.text))
 }
 
-/// (identity key, item) for a source value under a field's date grouping.
-fn make_item(wb: &Workbook, v: &Value, group: PivotDateGroup, fmt: &str, first: usize) -> (String, Item) {
+/// What tells two source values apart as items of a field: a text by its letters, whatever their case.
+#[derive(PartialEq, Eq, Hash)]
+enum ItemKey {
+    Blank,
+    Group(i64),
+    Number(u64),
+    Text(String),
+    Bool(bool),
+    Error(&'static str),
+}
+
+/// The date a number is under a field's grouping; none when the field is not grouped, or it is no date.
+fn grouped(wb: &Workbook, n: f64, group: PivotDateGroup) -> Option<DateTime> {
+    if group == PivotDateGroup::None { None } else { datetime_from_serial(wb.date_system, n) }
+}
+
+/// The year, quarter, month or day a date falls in, as a number that sorts them.
+fn group_number(dt: &DateTime, group: PivotDateGroup) -> i64 {
+    match group {
+        PivotDateGroup::Years => i64::from(dt.year),
+        PivotDateGroup::Quarters => i64::from(dt.month.saturating_sub(1) / 3 + 1),
+        PivotDateGroup::Months => i64::from(dt.month),
+        _ => i64::from(dt.month) * 100 + i64::from(dt.day),
+    }
+}
+
+/// The identity of a source value's item. It is worked out for every record, and the item only once.
+fn item_key(wb: &Workbook, v: &Value, group: PivotDateGroup) -> ItemKey {
+    match v {
+        Value::Empty => ItemKey::Blank,
+        Value::Number(n) => grouped(wb, *n, group).map_or(ItemKey::Number(n.to_bits()), |dt| ItemKey::Group(group_number(&dt, group))),
+        Value::Text(t) => ItemKey::Text(t.to_lowercase()),
+        Value::Bool(b) => ItemKey::Bool(*b),
+        Value::Error(e) => ItemKey::Error(e.as_str()),
+        Value::Array(_) => item_key(wb, &v.scalar(), group),
+    }
+}
+
+/// The item of a source value under a field's date grouping.
+fn make_item(wb: &Workbook, v: &Value, group: PivotDateGroup, fmt: &str, first: usize) -> Item {
     let it = |value: Value, label: String, class: u8, num: f64, formatted: bool| Item {
         text: label.to_lowercase(),
         value,
@@ -221,44 +259,40 @@ fn make_item(wb: &Workbook, v: &Value, group: PivotDateGroup, fmt: &str, first: 
         formatted,
     };
     match v {
-        Value::Empty => ("b".into(), it(Value::text("(blank)"), "(blank)".into(), 4, 0.0, false)),
+        Value::Empty => it(Value::text("(blank)"), "(blank)".into(), 4, 0.0, false),
         Value::Number(n) => {
-            if group != PivotDateGroup::None
-                && let Some(dt) = datetime_from_serial(wb.date_system, *n)
-            {
+            if let Some(dt) = grouped(wb, *n, group) {
+                let key = group_number(&dt, group);
                 let mon = MONTHS.get(dt.month.saturating_sub(1) as usize).copied().unwrap_or("Jan");
-                let (label, key) = match group {
-                    PivotDateGroup::Years => (dt.year.to_string(), dt.year as f64),
-                    PivotDateGroup::Quarters => {
-                        let q = (dt.month.saturating_sub(1)) / 3 + 1;
-                        (format!("Qtr{q}"), q as f64)
-                    }
-                    PivotDateGroup::Months => (mon.to_string(), dt.month as f64),
-                    _ => (format!("{}-{mon}", dt.day), (dt.month * 100 + dt.day) as f64),
+                let label = match group {
+                    PivotDateGroup::Years => key.to_string(),
+                    PivotDateGroup::Quarters => format!("Qtr{key}"),
+                    PivotDateGroup::Months => mon.to_string(),
+                    _ => format!("{}-{mon}", dt.day),
                 };
-                return (format!("g{key}"), it(Value::text(label.as_str()), label, 0, key, false));
+                return it(Value::text(label.as_str()), label, 0, key as f64, false);
             }
             let label = crate::display::format(v, fmt, wb).text;
-            (format!("n{}", n.to_bits()), it(v.clone(), label, 0, *n, true))
+            it(v.clone(), label, 0, *n, true)
         }
-        Value::Text(t) => (format!("t{}", t.to_lowercase()), it(v.clone(), t.to_string(), 1, 0.0, false)),
+        Value::Text(t) => it(v.clone(), t.to_string(), 1, 0.0, false),
         Value::Bool(b) => {
             let l = if *b { "TRUE" } else { "FALSE" };
-            (format!("l{l}"), it(Value::Bool(*b), l.into(), 2, *b as u8 as f64, false))
+            it(Value::Bool(*b), l.into(), 2, *b as u8 as f64, false)
         }
-        Value::Error(e) => (format!("e{}", e.as_str()), it(v.clone(), e.as_str().into(), 3, 0.0, false)),
+        Value::Error(e) => it(v.clone(), e.as_str().into(), 3, 0.0, false),
         Value::Array(_) => make_item(wb, &v.scalar(), group, fmt, first),
     }
 }
 
 impl FieldItems {
     fn intern(&mut self, wb: &Workbook, v: &Value, group: PivotDateGroup, fmt: &str, first: usize) -> u32 {
-        let (key, item) = make_item(wb, v, group, fmt, first);
+        let key = item_key(wb, v, group);
         if let Some(i) = self.index.get(&key) {
             return *i;
         }
         let i = self.items.len() as u32;
-        self.items.push(item);
+        self.items.push(make_item(wb, v, group, fmt, first));
         self.index.insert(key, i);
         i
     }
@@ -272,7 +306,7 @@ impl FieldItems {
 
 /// The label of a source value under a date grouping (for filters and field lists).
 pub fn item_label(wb: &Workbook, v: &Value, group: PivotDateGroup, fmt: &str) -> String {
-    make_item(wb, v, group, fmt, 0).1.label
+    make_item(wb, v, group, fmt, 0).label
 }
 
 /// Distinct item labels of a source column, sorted like the field list shows them.
@@ -664,11 +698,16 @@ fn flatten_cols(
     }
 }
 
-type AggMap = HashMap<(Vec<u32>, Vec<u32>), Vec<Acc>>;
+/// Where the sums of a row path and a column path are kept.
+type AggMap = HashMap<(Vec<u32>, Vec<u32>), usize>;
 
 /// Computes a pivot table report from the workbook.
 pub fn compute(wb: &Workbook, pt: &PivotTable, pivot_sheet: usize) -> Result<Output, String> {
-    let src = read_source(wb, &pt.source, pivot_sheet)?;
+    compute_from(wb, pt, &read_source(wb, &pt.source, pivot_sheet)?)
+}
+
+/// Computes a pivot table report from its source, read already.
+fn compute_from(wb: &Workbook, pt: &PivotTable, src: &Source) -> Result<Output, String> {
     let fmt_of = |c: usize| src.formats.get(c).cloned().unwrap_or_else(|| "General".into());
     let rows: Vec<(usize, &PivotField)> = pt.rows.iter().filter_map(|f| src.col(&f.source_col).map(|c| (c, f))).collect();
     let cols: Vec<(usize, &PivotField)> = pt.columns.iter().filter_map(|f| src.col(&f.source_col).map(|c| (c, f))).collect();
@@ -701,6 +740,10 @@ pub fn compute(wb: &Workbook, pt: &PivotTable, pivot_sheet: usize) -> Result<Out
     let mut row_items: Vec<FieldItems> = rows.iter().map(|_| FieldItems::default()).collect();
     let mut col_items: Vec<FieldItems> = cols.iter().map(|_| FieldItems::default()).collect();
     let mut aggs: AggMap = HashMap::new();
+    let mut sums: Vec<Vec<Acc>> = Vec::new();
+    // The records of one combination of items all go into the same sums, its own and every total over it: found once.
+    let mut parts: HashMap<Vec<u32>, Vec<usize>> = HashMap::new();
+    let mut path: Vec<u32> = Vec::with_capacity(rows.len() + cols.len());
     let mut row_set: HashSet<Vec<u32>> = HashSet::new();
     let mut col_set: HashSet<Vec<u32>> = HashSet::new();
     let filter_fmts: Vec<String> = filters.iter().map(|f| fmt_of(f.0)).collect();
@@ -718,26 +761,37 @@ pub fn compute(wb: &Workbook, pt: &PivotTable, pivot_sheet: usize) -> Result<Out
         if empty {
             continue;
         }
-        let mut rp = Vec::with_capacity(rows.len());
+        path.clear();
         for (((c, f), fi), fmt) in rows.iter().zip(row_items.iter_mut()).zip(row_fmts.iter()) {
-            rp.push(fi.intern(wb, rec.get(*c).unwrap_or(&Value::Empty), f.date_group, fmt, ri));
+            path.push(fi.intern(wb, rec.get(*c).unwrap_or(&Value::Empty), f.date_group, fmt, ri));
         }
-        let mut cp = Vec::with_capacity(cols.len());
         for (((c, f), fi), fmt) in cols.iter().zip(col_items.iter_mut()).zip(col_fmts.iter()) {
-            cp.push(fi.intern(wb, rec.get(*c).unwrap_or(&Value::Empty), f.date_group, fmt, ri));
+            path.push(fi.intern(wb, rec.get(*c).unwrap_or(&Value::Empty), f.date_group, fmt, ri));
         }
-        for a in 0..=rp.len() {
-            for b in 0..=cp.len() {
-                let e = aggs.entry((rp[..a].to_vec(), cp[..b].to_vec())).or_insert_with(|| vec![Acc::default(); k]);
-                for (acc, (c, _)) in e.iter_mut().zip(vals.iter()) {
-                    acc.add(rec.get(*c).unwrap_or(&Value::Empty));
+        if !parts.contains_key(path.as_slice()) {
+            let (rp, cp) = path.split_at(rows.len());
+            let mut into = Vec::with_capacity((rp.len() + 1) * (cp.len() + 1));
+            for a in 0..=rp.len() {
+                for b in 0..=cp.len() {
+                    let next = sums.len();
+                    let at = *aggs.entry((rp[..a].to_vec(), cp[..b].to_vec())).or_insert(next);
+                    if at == next {
+                        sums.push(vec![Acc::default(); k]);
+                    }
+                    into.push(at);
                 }
             }
+            row_set.insert(rp.to_vec());
+            col_set.insert(cp.to_vec());
+            parts.insert(path.clone(), into);
+            if aggs.len() > 5_000_000 {
+                return Err("The pivot table report is too large.".into());
+            }
         }
-        row_set.insert(rp);
-        col_set.insert(cp);
-        if aggs.len() > 5_000_000 {
-            return Err("The pivot table report is too large.".into());
+        for at in parts.get(path.as_slice()).into_iter().flatten() {
+            for (acc, (c, _)) in sums.get_mut(*at).into_iter().flatten().zip(vals.iter()) {
+                acc.add(rec.get(*c).unwrap_or(&Value::Empty));
+            }
         }
     }
 
@@ -916,7 +970,7 @@ pub fn compute(wb: &Workbook, pt: &PivotTable, pivot_sheet: usize) -> Result<Out
     // ---- body
     let get = |rp: &[u32], cp: &[u32], vi: usize| -> Option<Value> {
         let (_, v) = vals.get(vi)?;
-        aggs.get(&(rp.to_vec(), cp.to_vec())).and_then(|a| a.get(vi)).map(|a| a.result(v.func))
+        aggs.get(&(rp.to_vec(), cp.to_vec())).and_then(|at| sums.get(*at)?.get(vi)).map(|a| a.result(v.func))
     };
     let num = |v: &Option<Value>| v.as_ref().and_then(Value::as_f64);
     let ratio = |a: Value, b: Option<Value>| -> Value {
@@ -1091,8 +1145,16 @@ fn cell_style(lk: &Look, rk: RowKind, cell: &OutCell, last_header: bool) -> Styl
 /// Recomputes a pivot and writes its report. With `replace` false, refuses when the target area
 /// holds other data. Returns the written area.
 pub fn refresh(wb: &mut Workbook, sheet: usize, idx: usize, replace: bool) -> Result<RangeRef, String> {
+    refresh_from(wb, sheet, idx, replace, None)
+}
+
+/// As [`refresh`], with the table's source when it was read already: reading it is much of the work.
+pub fn refresh_from(wb: &mut Workbook, sheet: usize, idx: usize, replace: bool, read: Option<&Source>) -> Result<RangeRef, String> {
     let pt = wb.sheet(sheet).and_then(|s| s.pivots.get(idx)).cloned().ok_or("There's no such pivot table.")?;
-    let out = compute(wb, &pt, sheet)?;
+    let out = match read {
+        Some(src) => compute_from(wb, &pt, src)?,
+        None => compute(wb, &pt, sheet)?,
+    };
     let h = out.height().max(1);
     let w = out.width.max(1);
     let k = out.body_offset;

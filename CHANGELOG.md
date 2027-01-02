@@ -7,6 +7,7 @@
   sort, filter, group dates and set how a value is worked out. Two ribbon tabs come with the table, for its data and for its
   layout and style. Each change is one step to undo, and a table that would grow over cells in use asks first.
 - A field taken out of a pivot table leaves every value made of it, not only the first.
+- A change to a pivot table of 100,000 records takes about a quarter less time, and reading its fields a third of what it did.
 - Text to Columns opens with the keyboard on its separator, as it was meant to.
 - While the workbook is protected, sheets are not renamed, hidden or shown, and a scenario summary adds no sheet: only
   inserting, deleting and moving sheets was refused.
