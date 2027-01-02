@@ -1,0 +1,25 @@
+format: 1
+id: regressions/issue-every-button-answers
+feature: sheet.editor.ribbon-answers
+intent: >-
+  Every button and menu row of every ribbon tab, those that come with a table, an object or a chart too, is pressed once
+  in the Chinese editor, each from the same state. It changes something a person sees, or is refused in Chinese for a
+  reason that is listed by its name; none says that a value is missing, and none shows English words of the editor or the
+  engine. Those that are rightly silent are listed with the reason.
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/tests/hand/census.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/census.mjs, chromium]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 600
+since: "2027-01-02"
