@@ -397,7 +397,6 @@ function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInf
     'formula.calculationOptions': calculation,
     'page.printGridlines': () => turn('page.printGridlines', 'gridlines'),
     'page.printHeadings': () => turn('page.printHeadings', 'headings'),
-    'view.rightToLeft': () => turn('view.rightToLeft', 'rightToLeft'),
     'name.define': defineName,
     'formula.tracePrecedents': () => trace('formula.tracePrecedents'),
     'formula.traceDependents': () => trace('formula.traceDependents'),

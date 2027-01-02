@@ -24,6 +24,8 @@ export const OFF_RIBBON: ReadonlySet<string> = new Set([
   'view.normal',
   'view.pageLayout',
   'view.pageBreakPreview',
+  // The grid runs from left to right whatever the sheet says. A file's setting is kept.
+  'view.rightToLeft',
   // It puts a picture over the cells at A1; nothing is drawn behind them.
   'page.background',
 ])

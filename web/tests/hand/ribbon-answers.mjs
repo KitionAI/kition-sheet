@@ -1259,6 +1259,27 @@ const list = [
     // An agent still has them.
     assert(Array.isArray((await e.ask('view.switchWindows')).windows ?? (await e.ask('view.switchWindows'))))
   }],
+  // The grid is drawn from left to right: nothing offers the other way.
+  ['right-to-left', async (e) => {
+    const name = 'Sheet Right-to-Left'
+    await showTab(e, 'pageLayout')
+    assert.equal(await button(e, 'Print Headings').count(), 1)
+    assert.equal(await button(e, name).count(), 0, 'no button')
+    await e.click('A1')
+    await e.page.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+P' : 'Control+Shift+P')
+    await e.until(() => e.kit.getByTestId('sheet-palette-field').isVisible(), 30)
+    const offers = async (word) => {
+      await e.kit.getByTestId('sheet-palette-field').fill(word)
+      await e.wait(300)
+      return e.kit.getByTestId('sheet-palette-item').allInnerTexts()
+    }
+    assert((await offers('Print Headings')).length > 0, 'the palette offers its neighbour')
+    assert(!(await offers('Right-to-Left')).some((text) => text.includes(name)), 'not in the palette')
+    await e.page.keyboard.press('Escape')
+    await e.page.keyboard.press('Escape')
+    // An agent still has it, and the sheet keeps what it says: the second call turns it back.
+    assert.deepEqual([await e.ask('view.rightToLeft'), await e.ask('view.rightToLeft')], [{ rightToLeft: true }, { rightToLeft: false }])
+  }],
 ]
 
 // Wide enough for every group of every tab to be drawn in full.

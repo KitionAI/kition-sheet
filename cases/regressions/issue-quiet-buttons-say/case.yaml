@@ -2,8 +2,8 @@ format: 1
 id: regressions/issue-quiet-buttons-say
 feature: sheet.editor.ribbon-answers
 intent: >-
-  Remove Duplicates, Clear, Reapply, Refresh All, Ungroup, Create from Selection, Convert to Comments, Show/Hide Note,
-  the two Print boxes and Sheet Right-to-Left say what they did, or that there was nothing to do.
+  Remove Duplicates, Clear, Reapply, Refresh All, Ungroup, Create from Selection, Convert to Comments, Show/Hide Note
+  and the two Print boxes say what they did, or that there was nothing to do.
 layer: gate
 dimension: function
 source:

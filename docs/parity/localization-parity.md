@@ -27,7 +27,7 @@ right-to-left sheets and full complex-script support. Part of
   Right-to-left words are drawn in their order with Arabic letters joined, in the grid and in a PDF; while
   such a cell is typed in, the caret still goes a character at a time from the left. Thai marks stand on the
   vowels under them. In Devanagari the vowel I stands left of its letter, but the letters of a group are
-  drawn apart, each with its virama. **Sheet Right-to-Left** is a stored flag (`view.rightToLeft`) but the grid doesn't mirror. An input method composes
+  drawn apart, each with its virama. **Sheet Right-to-Left** is a stored flag (`view.rightToLeft`) but the grid doesn't mirror, so the editor has no button for it. An input method composes
   in the cell being typed, underlined at the caret, with its candidate window beside the cell
   (`sheet.editor.input-method`, web/tests/hand/ime.mjs, as WPS shows it); checked with Chromium's
   composition only, a real Chinese, Japanese or Korean input method not yet by hand.

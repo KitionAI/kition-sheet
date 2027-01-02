@@ -74,8 +74,10 @@
   with what the sheet has now. They changed the sheet without a word, or nothing at all.
 - Select Data, Change Colors and Move Chart ask for the cells, the colours and the place.
 - Text to Columns, Get Data, From Text/CSV and Calculation Options ask for what they need.
-- Remove Duplicates, Clear, Reapply, Refresh All, Ungroup, Create from Selection, Convert to Comments, Show/Hide Note, the two
-  Print boxes and Sheet Right-to-Left say what they did or found.
+- Remove Duplicates, Clear, Reapply, Refresh All, Ungroup, Create from Selection, Convert to Comments, Show/Hide Note and the
+  two Print boxes say what they did or found.
+- Sheet Right-to-Left is off the ribbon, the menus and the command palette: the grid runs from left to right whatever the
+  sheet says. A file's setting is kept, and an agent still has `view.rightToLeft`.
 - Every function has its description in Chinese in a Chinese editor, and a search in Insert Function lists the function of that
   name first.
 - File › Properties, and Undo pressed once more than there are steps, are in the editor's language.

@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-right-to-left-not-drawn
+feature: sheet.editor.ribbon-answers
+intent: >-
+  Sheet Right-to-Left is on neither the ribbon nor the command palette: the grid runs from left to right whatever the
+  sheet says. An agent still has the command, and the workbook keeps the setting.
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/tests/hand/ribbon-answers.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/ribbon-answers.mjs, chromium, right-to-left]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 240
+since: "2027-01-02"
