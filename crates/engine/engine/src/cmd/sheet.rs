@@ -152,6 +152,12 @@ fn anchor_corner(sh: &Sheet, a: &Anchor) -> (u32, u32, f32, f32) {
     (tc, tr, (x2 - sh.col_left(tc)) as f32, (y2 - sh.row_top(tr)) as f32)
 }
 
+/// The rows and columns the size of a picture anchored at `a` is measured on: `all` of them, hidden or not, when it is sized
+/// with its cells.
+fn picture_lines<'a>(sh: &'a Sheet, all: &'a Sheet, a: &Anchor) -> &'a Sheet {
+    if a.mode == AnchorMode::MoveAndSize { all } else { sh }
+}
+
 /// Repositions one floating object's anchor for a structural insert/delete, honouring its
 /// [`AnchorMode`]: absolute objects ("Don't move or size with cells") stay put; "move but don't
 /// size" follows its cell and keeps its size; "move and size" is re-fitted to the lines it lands
@@ -419,14 +425,14 @@ fn shift_sheet_features(sh: &mut Sheet, axis: Axis, at: u32, count: u32, insert:
     };
     // Floating objects: snapshot their bottom-right corners against the pre-shift geometry, so a
     // re-fit after the shift measures against the grid the object actually lands on.
+    let all = sh.all_shown();
     let obj_corners: Vec<(u32, u32, f32, f32)> = sh
         .charts
         .iter()
-        .map(|o| &o.anchor)
-        .chain(sh.images.iter().map(|o| &o.anchor))
-        .chain(sh.shapes.iter().map(|o| &o.anchor))
-        .chain(sh.diagrams.iter().map(|o| &o.anchor))
-        .map(|a| anchor_corner(sh, a))
+        .map(|o| anchor_corner(sh, &o.anchor))
+        .chain(sh.images.iter().map(|o| anchor_corner(picture_lines(sh, &all, &o.anchor), &o.anchor)))
+        .chain(sh.shapes.iter().map(|o| anchor_corner(sh, &o.anchor)))
+        .chain(sh.diagrams.iter().map(|o| anchor_corner(sh, &o.anchor)))
         .collect();
     let control_sizes = control_sizes(sh, axis, &map_line);
     // Line info.
@@ -486,13 +492,16 @@ fn shift_sheet_features(sh: &mut Sheet, axis: Axis, at: u32, count: u32, insert:
     // Floating objects follow their anchor lines per their [`AnchorMode`]. Corners were snapshotted
     // as charts ++ images ++ shapes, matching the three slices below. New anchors are computed
     // against the post-shift grid first (the re-fit needs its sizes), then written back.
-    let anchored = |ui: usize, a: Anchor| -> Anchor { obj_corners.get(ui).map_or(a, |&corner| shift_anchor(sh, a, corner, axis, at, &map_line)) };
-    let new_charts: Vec<Anchor> = sh.charts.iter().enumerate().map(|(i, o)| anchored(i, o.anchor)).collect();
-    let new_images: Vec<Anchor> = sh.images.iter().enumerate().map(|(i, o)| anchored(new_charts.len() + i, o.anchor)).collect();
+    let all = sh.all_shown();
+    let anchored =
+        |ui: usize, on: &Sheet, a: Anchor| -> Anchor { obj_corners.get(ui).map_or(a, |&corner| shift_anchor(on, a, corner, axis, at, &map_line)) };
+    let new_charts: Vec<Anchor> = sh.charts.iter().enumerate().map(|(i, o)| anchored(i, sh, o.anchor)).collect();
+    let on_images = sh.images.iter().map(|o| (picture_lines(sh, &all, &o.anchor), o.anchor));
+    let new_images: Vec<Anchor> = on_images.enumerate().map(|(i, (on, a))| anchored(new_charts.len() + i, on, a)).collect();
     let base = new_charts.len() + new_images.len();
-    let new_shapes: Vec<Anchor> = sh.shapes.iter().enumerate().map(|(i, o)| anchored(base + i, o.anchor)).collect();
+    let new_shapes: Vec<Anchor> = sh.shapes.iter().enumerate().map(|(i, o)| anchored(base + i, sh, o.anchor)).collect();
     let base = base + new_shapes.len();
-    let new_diagrams: Vec<Anchor> = sh.diagrams.iter().enumerate().map(|(i, o)| anchored(base + i, o.anchor)).collect();
+    let new_diagrams: Vec<Anchor> = sh.diagrams.iter().enumerate().map(|(i, o)| anchored(base + i, sh, o.anchor)).collect();
     for (o, a) in sh.charts.iter_mut().zip(new_charts) {
         o.anchor = a;
     }
@@ -717,11 +726,11 @@ pub(super) fn cancel_copy_mode(s: &mut Session) {
 pub(super) fn last_moved(sh: &Sheet, axis: Axis, at: u32, used: Option<RangeRef>) -> Option<u32> {
     let line = |c: CellRef| if axis == Axis::Rows { c.row } else { c.col };
     let cells = sh.comments.keys().chain(sh.hyperlinks.keys()).copied().chain(sh.sparklines.iter().map(|sp| sp.cell));
-    let charts = sh.charts.iter().map(|o| &o.anchor);
-    let anchors =
-        charts.chain(sh.images.iter().map(|o| &o.anchor)).chain(sh.shapes.iter().map(|o| &o.anchor)).chain(sh.diagrams.iter().map(|o| &o.anchor));
-    let objects = anchors.filter_map(|a| {
-        let (col, row, ..) = anchor_corner(sh, a);
+    let all = sh.all_shown();
+    let pictures = sh.images.iter().map(|o| (picture_lines(sh, &all, &o.anchor), &o.anchor));
+    let others = sh.charts.iter().map(|o| &o.anchor).chain(sh.shapes.iter().map(|o| &o.anchor)).chain(sh.diagrams.iter().map(|o| &o.anchor));
+    let objects = others.map(|a| (sh, a)).chain(pictures).filter_map(|(on, a)| {
+        let (col, row, ..) = anchor_corner(on, a);
         let moves = a.mode == AnchorMode::MoveAndSize || a.mode == AnchorMode::MoveOnly && line(a.cell) >= at;
         moves.then_some(CellRef::new(row, col))
     });

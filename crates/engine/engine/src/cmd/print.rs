@@ -188,9 +188,16 @@ pub fn sheet_pages(wb: &Workbook, pages: &str) -> std::result::Result<Vec<usize>
 
 /// The cells an object anchored at `a` lies over.
 pub(crate) fn anchored_range(sh: &Sheet, a: &Anchor) -> RangeRef {
-    let x = sh.col_left(a.cell.col) + a.dx as f64;
-    let y = sh.row_top(a.cell.row) + a.dy as f64;
-    RangeRef::new(a.cell, CellRef::new(sh.row_at(y + a.height.max(0.0) as f64), sh.col_at(x + a.width.max(0.0) as f64)))
+    cells_to(sh, a.cell, anchor_rect(sh, a))
+}
+
+/// The cells a picture anchored at `a` lies over, as far as it shows.
+pub(crate) fn picture_range(sh: &Sheet, a: &Anchor) -> RangeRef {
+    cells_to(sh, a.cell, sh.shown_box(a))
+}
+
+fn cells_to(sh: &Sheet, first: CellRef, (x, y, width, height): (f64, f64, f64, f64)) -> RangeRef {
+    RangeRef::new(first, CellRef::new(sh.row_at(y + height), sh.col_at(x + width)))
 }
 
 /// The blocks of the print area of a sheet; of one given by a formula, those that it gives now.
@@ -329,21 +336,18 @@ pub fn print_range(wb: &Workbook, si: usize) -> Option<RangeRef> {
         return Some(trim_full(sh, a));
     }
     let mut r = sh.used_range();
-    let mut grow = |a: &Anchor| {
-        let ar = anchored_range(sh, a);
-        r = Some(r.map_or(ar, |u| u.union(&ar)));
-    };
+    let mut grow = |ar: RangeRef| r = Some(r.map_or(ar, |u| u.union(&ar)));
     for c in &sh.charts {
-        grow(&c.anchor);
+        grow(anchored_range(sh, &c.anchor));
     }
     for i in &sh.images {
-        grow(&i.anchor);
+        grow(picture_range(sh, &i.anchor));
     }
     for s in &sh.shapes {
-        grow(&s.anchor);
+        grow(anchored_range(sh, &s.anchor));
     }
     for d in &sh.diagrams {
-        grow(&d.anchor);
+        grow(anchored_range(sh, &d.anchor));
     }
     // Printing starts at the first used cell; keep the used range as is.
     r
@@ -1544,7 +1548,7 @@ fn draw_objects(pg: &mut Page, wb: &Workbook, si: usize, sh: &Sheet, b: &Block) 
         draw_prims(pg, &wb.theme, &prims, Xf { ox: x, oy: y, k: b.k });
     }
     for im in &sh.images {
-        let r = anchor_rect(sh, &im.anchor);
+        let r = sh.shown_box(&im.anchor);
         if !visible(r) {
             continue;
         }

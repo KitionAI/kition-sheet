@@ -131,7 +131,16 @@ impl SheetDocument {
     /// the shared model describes them, their frames in the canvas's pixels.
     pub(crate) fn drawing_objects(&self) -> Vec<DrawingObject> {
         let Ok(doc) = self.session.doc() else { return Vec::new() };
-        kition_sheet_engine::cmd::drawing::placed_objects(&doc.wb)
+        let mut objects = kition_sheet_engine::cmd::drawing::placed_objects(&doc.wb);
+        // A picture on hidden rows or columns alone does not show, and nothing can be done to it there.
+        let Some(sheet) = doc.wb.active() else { return objects };
+        let unseen = sheet.images.iter().filter(|image| {
+            let (_, _, width, height) = sheet.shown_box(&image.anchor);
+            width <= 0.0 || height <= 0.0
+        });
+        let unseen: std::collections::HashSet<String> = unseen.map(|image| image.id.to_string()).collect();
+        objects.retain(|object| unseen.is_empty() || !unseen.contains(&object.id));
+        objects
     }
 
     /// What a button that arranges the selected objects runs: a command and its values. `None` for the others.

@@ -1271,10 +1271,15 @@ impl SheetDocument {
 
         // Pictures, over the cells and under the other objects, as they print.
         let bounds = Rect { x0: 0.0, y0: 0.0, x1: f64::from(width), y1: f64::from(height) };
+        let (left, top) = sheet_corner(sheet);
         for picture in &sheet.images {
-            let anchor = &picture.anchor;
-            let (px, py) = Self::canvas_place(sheet, anchor.cell, anchor.dx, anchor.dy);
-            let card = Rect { x0: to_x(px), y0: to_y(py), x1: to_x(px + f64::from(anchor.width)), y1: to_y(py + f64::from(anchor.height)) };
+            let (px, py, pw, ph) = sheet.shown_box(&picture.anchor);
+            // (On hidden rows or columns alone: nothing of it shows.)
+            if pw <= 0.0 || ph <= 0.0 {
+                continue;
+            }
+            let (px, py) = (left + px, top + py);
+            let card = Rect { x0: to_x(px), y0: to_y(py), x1: to_x(px + pw), y1: to_y(py + ph) };
             if !self.pictures.borrow_mut().draw(&mut canvas, &picture.data, picture.crop, card, bounds) {
                 self.paint_missing_picture(&mut canvas, card, scale, (&picture.alt, &picture.mime), palette);
             }

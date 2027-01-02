@@ -1,7 +1,7 @@
 //! Canonical entry values use exactly the units the XLSX reader reconstructs.
 use std::sync::Arc;
 
-use kition_sheet_model::{LineInfo, StyleId, Workbook, units};
+use kition_sheet_model::{Anchor, AnchorMode, LineInfo, StyleId, Workbook, units};
 
 use crate::tables::{col_width_to_px, pt_to_px, px_to_col_width, px_to_pt};
 
@@ -57,7 +57,9 @@ pub fn normalize_file_units(workbook: &mut Workbook) -> bool {
         for (chart, anchor) in sheet.charts.iter_mut().zip(anchors) {
             chart.anchor = anchor;
         }
-        let anchors: Vec<_> = sheet.images.iter().map(|image| crate::drawing::file_anchor(&sheet, &image.anchor)).collect();
+        let all = sheet.all_shown();
+        let lines = |anchor: &Anchor| if anchor.mode == AnchorMode::MoveAndSize { &all } else { &sheet };
+        let anchors: Vec<_> = sheet.images.iter().map(|image| crate::drawing::file_anchor(lines(&image.anchor), &image.anchor)).collect();
         for (image, anchor) in sheet.images.iter_mut().zip(anchors) {
             image.anchor = anchor;
         }

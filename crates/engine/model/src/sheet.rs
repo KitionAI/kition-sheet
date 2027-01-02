@@ -263,6 +263,36 @@ impl Sheet {
         }
         x
     }
+    /// The sheet's rows and columns, none of them hidden: what a picture that is sized with its cells has its size on.
+    pub fn all_shown(&self) -> Sheet {
+        let shown = |lines: &BTreeMap<u32, LineInfo>| lines.iter().map(|(at, line)| (*at, LineInfo { hidden: false, ..*line })).collect();
+        let (default_row_height, default_col_width) = (self.default_row_height, self.default_col_width);
+        Sheet { rows: shown(&self.rows), cols: shown(&self.cols), default_row_height, default_col_width, ..Sheet::new("") }
+    }
+    /// Where a picture shows, points: its left and top edges, its width and its height. One that is sized with its cells is
+    /// less by the hidden rows and columns it lies on, and nothing of it is left where all of them are.
+    pub fn shown_box(&self, a: &Anchor) -> (f64, f64, f64, f64) {
+        let (mut dx, mut dy) = (f64::from(a.dx), f64::from(a.dy));
+        let (mut width, mut height) = (f64::from(a.width.max(0.0)), f64::from(a.height.max(0.0)));
+        if a.mode == AnchorMode::MoveAndSize {
+            (dx, width) = shown_span(&self.cols, self.default_col_width.into(), a.cell.col, dx, width);
+            (dy, height) = shown_span(&self.rows, self.default_row_height.into(), a.cell.row, dy, height);
+        }
+        (self.col_left(a.cell.col) + dx, self.row_top(a.cell.row) + dy, width, height)
+    }
+    /// The anchor of a picture that shows as large as `a` says: when it is sized with its cells, its size is that and the
+    /// hidden rows and columns in between.
+    pub fn whole_anchor(&self, a: Anchor) -> Anchor {
+        if a.mode != AnchorMode::MoveAndSize {
+            return a;
+        }
+        let all = self.all_shown();
+        let (x, y) = (self.col_left(a.cell.col) + f64::from(a.dx), self.row_top(a.cell.row) + f64::from(a.dy));
+        let (col, row) = (self.col_at(x + f64::from(a.width.max(0.0))), self.row_at(y + f64::from(a.height.max(0.0))));
+        let wide = |sheet: &Sheet| sheet.col_left(col) - sheet.col_left(a.cell.col);
+        let high = |sheet: &Sheet| sheet.row_top(row) - sheet.row_top(a.cell.row);
+        Anchor { width: a.width + (wide(&all) - wide(self)) as f32, height: a.height + (high(&all) - high(self)) as f32, ..a }
+    }
     /// Row containing y (points from the top), clamped.
     pub fn row_at(&self, y: f64) -> u32 {
         line_at(y, self.default_row_height as f64, &self.rows, kition_sheet_core::MAX_ROWS)
@@ -367,6 +397,25 @@ impl LineIndex {
 }
 
 /// Inverse of the cumulative size along an axis with sparse custom sizes.
+/// Of a length that starts `into` line `first` and is `length` long with every line shown: how far into the line it starts as
+/// the lines show, and how long it is.
+fn shown_span(lines: &BTreeMap<u32, LineInfo>, default: f64, first: u32, into: f64, length: f64) -> (f64, f64) {
+    let end = into + length;
+    let (mut next, mut top, mut lost) = (first, 0.0, 0.0);
+    for (&line, info) in lines.range(first..) {
+        top += f64::from(line - next) * default;
+        if top >= end {
+            break;
+        }
+        let size = info.size.map_or(default, f64::from);
+        if info.hidden {
+            lost += (end.min(top + size) - into.max(top)).max(0.0);
+        }
+        (next, top) = (line + 1, top + size);
+    }
+    (if lines.get(&first).is_some_and(|line| line.hidden) { 0.0 } else { into }, (length - lost).max(0.0))
+}
+
 fn line_at(pos: f64, default: f64, custom: &BTreeMap<u32, LineInfo>, max: u32) -> u32 {
     if pos <= 0.0 {
         return 0;

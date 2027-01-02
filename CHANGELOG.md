@@ -87,6 +87,8 @@
 - Clear and Reapply work on every filter of the sheet, wherever the cell is, and say so only when no row changed. Clear also
   shows the rows that an Advanced Filter in place hid. `data.clearFilter` and `data.reapply` answer how many rows show again
   and how many no longer do (`shown`, `hidden`).
+- A picture that is moved and sized with its cells is not drawn where its rows or columns are hidden, and is smaller by the
+  hidden ones under it, on paper too: in a filtered list of products, the pictures of the rows left out lay over the others.
 
 ## 0.2.2027010117
 

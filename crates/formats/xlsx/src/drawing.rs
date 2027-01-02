@@ -269,10 +269,13 @@ pub fn read_drawing(cx: &mut Ctx<'_>, part: &str, sheet: &mut Sheet) -> Result<(
     }
     let mut dr = DrawingRead { rels: &rels, groups, blip_exts, file_ids: std::collections::HashMap::new() };
     let first = sheet.shapes.len();
+    // A picture that is sized with its cells has the size of all it lies on, the hidden ones too.
+    let all = sheet.all_shown();
     for a in &x.children {
         let Some(anchor) = read_anchor(a, sheet) else { continue };
+        let whole = Some(anchor).filter(|a| a.mode == AnchorMode::MoveAndSize).and_then(|_| read_anchor(a, &all)).unwrap_or(anchor);
         for obj in alternate_content(&a.children) {
-            read_object(cx, &mut dr, sheet, obj, Place::Anchor(anchor), &[], 0)?;
+            read_object(cx, &mut dr, sheet, obj, Place::Anchor(if obj.name == "pic" { whole } else { anchor }), &[], 0)?;
         }
     }
     // Connectors' ends name drawing ids in the part: their shapes' object ids now (an end whose
@@ -479,6 +482,7 @@ fn read_object(
             let blip_ext = obj.path(&["nvPicPr", "cNvPr"]).and_then(|c| c.attr("id")).and_then(|id| dr.blip_exts.get(id)).cloned();
             // Its crop and corrections, as the shared picture's.
             let (crop, adjust) = obj.child("blipFill").map(dml::read_picture).unwrap_or_default();
+            let anchor = if matches!(place, Place::Group(..)) { sheet.whole_anchor(anchor) } else { anchor };
             sheet.images.push(Image {
                 id,
                 anchor,
@@ -1104,6 +1108,7 @@ pub fn write_drawing(sheet: &Sheet, objs: &[Obj<'_>]) -> String {
     let mut ids = PartIds::new(objs);
     let mut written_groups = std::collections::HashSet::new();
     DRAWING_IDS.with(|m| m.borrow_mut().clear());
+    let all = sheet.all_shown();
     for o in objs {
         if let Obj::Shape(sh) = o
             && let Some(&key) = sh.groups.first()
@@ -1137,7 +1142,8 @@ pub fn write_drawing(sheet: &Sheet, objs: &[Obj<'_>]) -> String {
         let close_tag;
         match o {
             Obj::Image(img, rid) => {
-                let (open, close) = anchor_open(sheet, &img.anchor);
+                let (open, close) = anchor_open(if img.anchor.mode == AnchorMode::MoveAndSize { &all } else { sheet }, &img.anchor);
+                let (_, _, width, height) = sheet.shown_box(&img.anchor);
                 close_tag = close;
                 s.push_str(&open);
                 let _ = write!(
@@ -1152,7 +1158,7 @@ pub fn write_drawing(sheet: &Sheet, objs: &[Obj<'_>]) -> String {
                         if inner.is_empty() { "/".to_owned() } else { format!(">{inner}</a:blip") }
                     },
                     dml::src_rect_xml(&img.crop),
-                    xfrm(&img.anchor, "a:xfrm")
+                    xfrm(&Anchor { width: width as f32, height: height as f32, ..img.anchor }, "a:xfrm")
                 );
             }
             Obj::Chart(ch, rid) if crate::chartex::is_chartex(kition_sheet_model::Plot::of(ch)) => {

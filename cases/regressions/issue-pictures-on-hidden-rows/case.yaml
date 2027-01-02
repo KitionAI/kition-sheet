@@ -1,0 +1,18 @@
+format: 1
+id: regressions/issue-pictures-on-hidden-rows
+feature: sheet.insert.objects
+intent: >-
+  A picture that moves and sizes with its cells is not drawn where its rows or columns are hidden, and is less by the
+  hidden ones where it lies on several: in a filtered list with a picture in every row, the pictures of the hidden rows
+  were drawn over the others. The file saved meanwhile has it in full.
+layer: gate
+dimension: function
+source: { kind: probe, from: bindings/wasm/tests/pictures_on_hidden_rows.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-kit, test: pictures_on_hidden_rows }
+expected:
+  - { actual: out:cargo-test, compare: exit, value: 0 }
+requires: []
+timeout_s: 300
+since: "2027-01-02"

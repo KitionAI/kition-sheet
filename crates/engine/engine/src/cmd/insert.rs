@@ -1743,7 +1743,9 @@ fn insert_picture_input(s: &mut Session, p: &Json, input: PictureInput, at: Cell
         adjust: Default::default(),
     };
     edit(s, |cx| {
-        cx.sheet_mut(sheet)?.images.push(img);
+        let sh = cx.sheet_mut(sheet)?;
+        let anchor = sh.whole_anchor(img.anchor);
+        sh.images.push(Image { anchor, ..img });
         Ok(json!({"id": id}))
     })
 }
@@ -1935,13 +1937,18 @@ fn set_anchor_mode(s: &mut Session, p: &Json) -> Result<Json> {
     let sheet = s.doc()?.wb.active_sheet;
     edit(s, |cx| {
         let sh = cx.sheet_mut(sheet)?;
+        // A picture stays as large as it shows: hidden rows and columns are in its size while it is sized with its cells.
+        let picture = sh.images.iter().find(|image| kind == "image" && image.id == id && image.anchor.mode != mode).map(|image| {
+            let (_, _, width, height) = sh.shown_box(&image.anchor);
+            sh.whole_anchor(Anchor { mode, width: width as f32, height: height as f32, ..image.anchor })
+        });
         let anchor = match kind.as_str() {
             "chart" => sh.charts.iter_mut().find(|c| c.id == id).map(|c| &mut c.anchor),
             "image" => sh.images.iter_mut().find(|c| c.id == id).map(|c| &mut c.anchor),
             _ => sh.shapes.iter_mut().find(|c| c.id == id).map(|c| &mut c.anchor),
         };
         let Some(a) = anchor else { return Err(bad("object.setAnchorMode", "no such object")) };
-        a.mode = mode;
+        *a = picture.unwrap_or(Anchor { mode, ..*a });
         Ok(json!({"mode": anchor_mode_name(mode)}))
     })
 }

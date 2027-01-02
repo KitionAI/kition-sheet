@@ -179,7 +179,8 @@ impl DocState {
         }
         let missing = shown.iter().filter_map(|(index, range)| Some((self.wb.sheet(*index)?, range))).map(|(sheet, range)| {
             let there = |anchor: &kition_sheet_model::Anchor| crate::cmd::print::anchored_range(sheet, anchor).intersects(range);
-            sheet.images.iter().filter(|image| image.data.is_empty() && there(&image.anchor)).count()
+            let shows = |anchor: &kition_sheet_model::Anchor| crate::cmd::print::picture_range(sheet, anchor).intersects(range);
+            sheet.images.iter().filter(|image| image.data.is_empty() && shows(&image.anchor)).count()
                 + sheet.cell_pictures.iter().filter(|(cell, picture)| picture.data.is_empty() && range.contains(**cell)).count()
                 + sheet.diagrams.iter().filter(|d| d.drawing_parts.iter().any(|part| part.data.is_empty()) && there(&d.anchor)).count()
         });
