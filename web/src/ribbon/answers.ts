@@ -25,28 +25,6 @@ export function spansOf(selection: string, rows: boolean): Array<[number, number
   })
 }
 
-/**
- * The size (points) the selected columns (or rows) have, when they all have the same: `sizes` those with one of their
- * own, by letters or number, `usual` the others'. Null when they differ.
- */
-export function sizeOf(selection: string, rows: boolean, sizes: Record<string, number>, usual: number): number | null {
-  const own = new Map(Object.entries(sizes).map(([line, size]) => [rows ? Number(line) - 1 : colIndex(line), size]))
-  const lines = new Set<number>()
-  let count = 0
-  let last = -1
-  // Areas one under another name a column twice: each is counted once.
-  for (const [start, to] of spansOf(selection, rows).sort((a, b) => a[0] - b[0])) {
-    const from = Math.max(start, last + 1)
-    count += Math.max(0, to - from + 1)
-    last = Math.max(last, to)
-    for (const line of own.keys()) if (line >= from && line <= to) lines.add(line)
-  }
-  const found = new Set([...lines].map((line) => own.get(line)!))
-  if (lines.size < count) found.add(usual)
-  const [size] = found
-  return found.size === 1 ? Math.round(size * 100) / 100 : null
-}
-
 /** The cell a sparkline of `range` goes in by itself: right of a row (or a block), under a column. */
 export function besides(range: string): string {
   const match = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(range.replaceAll('$', ''))

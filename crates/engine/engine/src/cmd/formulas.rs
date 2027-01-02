@@ -476,10 +476,23 @@ fn create_from_selection(s: &mut Session, p: &Json) -> Result<Json> {
     })
 }
 
+/// The formula of a cell, read.
+fn formula_at(wb: &Workbook, (sheet, at): kition_sheet_calc::Key) -> Option<std::sync::Arc<Expr>> {
+    wb.sheet(sheet)?.cell(at)?.formula.as_ref()?.expr_arc()
+}
+
 fn trace_precedents(s: &mut Session, p: &Json) -> Result<Json> {
     let d = s.doc()?;
     let at = cell_param(p, "cell").unwrap_or(d.selection.active);
-    let areas = d.calc.graph.precedents_of((d.wb.active_sheet, at));
+    let si = d.wb.active_sheet;
+    let mut areas = d.calc.graph.precedents_of((si, at));
+    if let Some(expr) = formula_at(&d.wb, (si, at)) {
+        for area in kition_sheet_calc::looked_up(&d.wb, si, at, &expr) {
+            if !areas.contains(&area) {
+                areas.push(area);
+            }
+        }
+    }
     let v: Vec<Json> = areas.iter().map(|a| json!({"sheet": d.wb.sheet(a.sheet).map(|s| s.name.clone()), "range": a.range.a1()})).collect();
     Ok(Json::Array(v))
 }
@@ -488,7 +501,15 @@ fn trace_dependents(s: &mut Session, p: &Json) -> Result<Json> {
     let d = s.doc()?;
     let at = cell_param(p, "cell").unwrap_or(d.selection.active);
     let mut deps = Vec::new();
-    d.calc.graph.dependents(d.wb.active_sheet, at, &mut deps);
+    let si = d.wb.active_sheet;
+    d.calc.graph.dependents(si, at, &mut deps);
+    // Those that read it through a name, a table, INDIRECT or OFFSET.
+    deps.extend(d.calc.graph.dynamic().filter(|key| {
+        let reads = |expr: std::sync::Arc<Expr>| {
+            kition_sheet_calc::looked_up(&d.wb, key.0, key.1, &expr).iter().any(|a| a.sheet == si && a.range.contains(at))
+        };
+        formula_at(&d.wb, *key).is_some_and(reads)
+    }));
     deps.sort();
     deps.dedup();
     let v: Vec<Json> = deps.iter().map(|(si, c)| json!({"sheet": d.wb.sheet(*si).map(|s| s.name.clone()), "cell": c.a1()})).collect();

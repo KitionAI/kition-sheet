@@ -1755,24 +1755,31 @@ fn validate_cmd(s: &mut Session, p: &Json) -> Result<Json> {
     }
 }
 
+/// The most cells Circle Invalid Data checks of one range of a rule; `unchecked` counts those after them.
+const CHECKED_CELLS: usize = 100_000;
+
 fn circle_invalid(s: &mut Session, _: &Json) -> Result<Json> {
     let d = s.doc()?;
     let sheet = d.wb.active_sheet;
     let Some(sh) = d.wb.sheet(sheet) else { return Err(EngineError::NoDocument) };
     let mut bad_cells = Vec::new();
+    let mut unchecked = 0;
     for dv in &sh.validations {
         for r in &dv.ranges {
-            let r = sh.used_range().and_then(|u| r.intersection(&u));
-            let Some(r) = r else { continue };
-            for c in r.iter().take(100_000) {
-                let text = sh.input_text(c);
-                if !text.is_empty() && check_validation(&d.wb, sheet, c, &text).is_some() {
+            let mut held = sh.cells.iter_range(*r).map(|(c, _)| (c, sh.input_text(c))).filter(|(_, text)| !text.is_empty());
+            for (c, text) in held.by_ref().take(CHECKED_CELLS) {
+                if check_validation(&d.wb, sheet, c, &text).is_some() {
                     bad_cells.push(c.a1());
                 }
             }
+            unchecked += held.count();
         }
     }
-    Ok(json!({"invalid": bad_cells}))
+    let mut out = json!({"invalid": bad_cells});
+    if unchecked > 0 {
+        out["unchecked"] = json!(unchecked);
+    }
+    Ok(out)
 }
 
 // ---------------------------------------------------------------- outline

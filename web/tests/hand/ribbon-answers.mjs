@@ -137,6 +137,33 @@ const list = [
     const none = await press(e, 'formulas', 'Trace Precedents', 'sheet-precedents')
     assert.match(await none.innerText(), /F8 has no formula/)
     await close(e, 'sheet-precedents')
+    // A name is followed to its cells, both ways.
+    await e.agent([
+      { command: 'name.define', params: { name: 'Totals', refersTo: '=Traced!$A$2:$B$2' } },
+      { command: 'cell.set', params: { cell: 'D2', input: '=A1+SUM(Totals)' } },
+    ])
+    await e.click('D2')
+    await press(e, 'formulas', 'Trace Precedents', 'sheet-precedents')
+    assert.deepEqual(await rows(e, 'sheet-precedents'), ['A1', 'A2:B2'])
+    await close(e, 'sheet-precedents')
+    await e.click('B2')
+    await press(e, 'formulas', 'Trace Dependents', 'sheet-dependents')
+    assert.deepEqual(await rows(e, 'sheet-dependents'), ['D1', 'D2'])
+    await close(e, 'sheet-dependents')
+  }],
+  ['long-list', async (e) => {
+    await sheet(e, 'Rates', [[2]])
+    await e.agent([{ command: 'range.setValues', params: { range: 'C1', values: Array.from({ length: 3000 }, (_, index) => [`=A1*${index + 1}`]) } }])
+    await e.click('A1')
+    await press(e, 'formulas', 'Trace Dependents', 'sheet-dependents')
+    // Only the rows in view are drawn, and the keys reach them all.
+    const drawn = await e.kit.getByTestId('sheet-dependents-list').getByRole('option').count()
+    assert(drawn > 5 && drawn < 100, `${drawn} rows are drawn`)
+    await e.page.keyboard.press('End')
+    await e.page.keyboard.press('Enter')
+    await gone(e, 'sheet-dependents')
+    await e.until(async () => (await e.details()).active === 'C3000', 30)
+    assert.equal((await e.details()).active, 'C3000')
   }],
   ['review', async (e) => {
     await sheet(e, 'Checked', [['Item', 5], ['Pens', 6]])
@@ -163,6 +190,31 @@ const list = [
     await e.click('B1')
     await press(e, 'review', 'New Note', 'sheet-note')
     assert.equal(await e.kit.getByTestId('sheet-note-body').inputValue(), 'Counted twice')
+    await e.kit.getByTestId('sheet-note-cancel').click()
+    await gone(e, 'sheet-note')
+    // Changed, it goes on being shown by itself.
+    await e.agent([{ command: 'comment.showNote', params: { cell: 'B1' } }, { command: 'comment.addNote', params: { cell: 'D3', body: 'Ask Ana', author: 'Ana' } }])
+    const kept = async (cell) => {
+      const note = (await e.ask('comment.list')).find((thread) => thread.note && thread.anchor.label.endsWith(`!${cell}`))
+      return [note.comments.length, note.comments[0].body, note.comments[0].name, note.shown]
+    }
+    const [, , name] = await kept('B1')
+    const change = async (cell, body) => {
+      await e.click(cell)
+      await press(e, 'review', 'New Note', 'sheet-note')
+      assert.match(await e.kit.getByTestId('sheet-note').innerText(), /^Edit Note/)
+      await fill(e, 'sheet-note', { body })
+      await e.kit.getByTestId('sheet-note-ok').click()
+    }
+    await change('B1', 'Counted once')
+    await gone(e, 'sheet-note')
+    await e.until(async () => (await kept('B1'))[1] === 'Counted once', 30)
+    assert.deepEqual(await kept('B1'), [1, 'Counted once', name, true])
+    // Another person's stays as they wrote it.
+    await change('D3', 'Ask Ben')
+    await e.until(async () => (await e.kit.locator('.kui-toast').count()) > 0, 30)
+    assert.match(await e.kit.locator('.kui-toast').first().innerText(), /Only its author may edit/)
+    assert.deepEqual(await kept('D3'), [1, 'Ask Ana', 'Ana', false])
     await e.kit.getByTestId('sheet-note-cancel').click()
     await gone(e, 'sheet-note')
   }],
@@ -196,6 +248,22 @@ const list = [
     await e.until(async () => (await e.kit.locator('.kui-toast').count()) > 0, 30)
     assert.match(await e.kit.locator('.kui-toast').first().innerText(), /between 0 and 409.5 points/)
     assert(await e.kit.getByTestId('sheet-row-height').isVisible(), 'the window stays with what was typed')
+    await e.kit.getByTestId('sheet-row-height-cancel').click()
+  }],
+  ['row-height-far-down', async (e) => {
+    await sheet(e, 'Long')
+    await e.agent([
+      { command: 'row.setHeight', params: { rows: '1:1200', height: 18 } },
+      { command: 'row.setHeight', params: { rows: '1201:1201', height: 44 } },
+    ])
+    await e.kit.getByTestId('sheet-name-box').fill('B1201')
+    await e.kit.getByTestId('sheet-name-box').press('Enter')
+    await e.until(async () => (await e.details()).active === 'B1201', 30)
+    await showTab(e, 'home')
+    await body(e).getByRole('button', { name: /^Format$/ }).click()
+    await e.kit.getByRole('menuitem', { name: /^Row Height/ }).click()
+    await e.until(() => e.kit.getByTestId('sheet-row-height').isVisible(), 30)
+    assert.equal(await e.kit.getByTestId('sheet-row-height-size').inputValue(), '44', "the row's own height")
     await e.kit.getByTestId('sheet-row-height-cancel').click()
   }],
   ['what-if', async (e) => {
@@ -264,6 +332,15 @@ const list = [
     await e.page.keyboard.press('Escape')
     await e.until(async () => (await e.details()).active === 'B1', 30)
     assert.equal((await e.details()).active, 'B1')
+    // More than it selects: it says how many that are.
+    await e.agent([
+      { command: 'range.setValues', params: { range: 'A3', values: Array.from({ length: 250 }, () => [30]) } },
+      { command: 'data.validation', params: { range: 'A3:A252', kind: 'whole', operator: 'between', value: '1', secondValue: '10' } },
+    ])
+    await press(e, 'data', 'Circle Invalid Data', 'sheet-invalid')
+    assert.match(await e.kit.getByTestId('sheet-invalid').innerText(), /251 cells break their data validation rule\. The first 200 are now selected: B1, A3, /)
+    await e.page.keyboard.press('Escape')
+    await gone(e, 'sheet-invalid')
   }],
   ['objects', async (e) => {
     await sheet(e, 'Objects')

@@ -392,6 +392,7 @@
       "editor.validation": "data.validate {cell, input}",
       "editor.commentAnchor": "comment.list",
       "editor.commentPlaces": "comment.list",
+      "editor.lineSize": "sheet_inspect (each sheet's `rowHeights` and `colWidths`)",
       "view.focusCell": "nothing: the editor's highlight of the selection's rows and columns"
     },
     "render": "file.render",

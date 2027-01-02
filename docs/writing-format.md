@@ -758,7 +758,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 ### Data > Data Tools > Data Validation
 
-- `data.circleInvalid` (reads): Lists the cells on the active sheet whose values break their data validation rule. No parameters.
+- `data.circleInvalid` (reads): Lists the cells on the active sheet whose values break their data validation rule; `unchecked` counts the cells left out of a very large range. No parameters.
 
 ### Data > Outline
 
@@ -802,9 +802,9 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 ### Formulas > Formula Auditing
 
-- `formula.tracePrecedents` (reads): Answers the cells and ranges a cell's formula reads (default: the active cell), without changing the sheet.
+- `formula.tracePrecedents` (reads): Answers the cells and ranges a cell's formula reads (default: the active cell), also through names, tables, INDIRECT and OFFSET, without changing the sheet.
   - `cell` string, one cell in A1 notation such as B2; default: the active cell
-- `formula.traceDependents` (reads): Answers the cells whose formulas read a cell (default: the active cell), without changing the sheet.
+- `formula.traceDependents` (reads): Answers the cells whose formulas read a cell (default: the active cell), also through names, tables, INDIRECT and OFFSET, without changing the sheet.
   - `cell` string, one cell in A1 notation such as B2; default: the active cell
 - `formula.removeArrows` (reads): Hides the trace arrows drawn by trace precedents and dependents. No parameters.
 - `formula.showFormulas` (writes): Shows formulas instead of their results in the cells of the sheet, or turns that off.

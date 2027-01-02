@@ -1,0 +1,34 @@
+format: 1
+id: regressions/issue-windows-say-what-is-so
+feature: sheet.editor.ribbon-answers
+intent: >-
+  What the ribbon's windows say of the workbook is so. Trace Precedents and Dependents follow names, tables, INDIRECT and
+  OFFSET; Circle Invalid Data says how many cells it selected and how many it did not check; Row Height shows the row's
+  own height also past the first thousand sized rows; the counts leave blank cells out; only a sheet with the usual name
+  is said to have it. A list of thousands of cells draws those in view. A note that is changed keeps its writer.
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/tests/hand/ribbon-answers.mjs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: told_as_it_is
+  - cargo-test:
+      package: kition-sheet-kit
+      test: line_sizes
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/ribbon-answers.mjs, chromium, trace, long-list, note, row-height-far-down, invalid-cells]
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 300
+since: "2027-01-01"

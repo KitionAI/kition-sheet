@@ -575,6 +575,9 @@ impl SheetDocument {
         if command == "editor.contextMenu" {
             return self.context_menu(&params);
         }
+        if command == "editor.lineSize" {
+            return self.line_size(&params);
+        }
         if command == "editor.validation" {
             return self.validation_answer(&params);
         }
@@ -2056,6 +2059,36 @@ impl SheetDocument {
         Ok(json!({ "target": target }))
     }
 
+    /// `editor.lineSize {rows?}`: `{size}`, the width the selected columns have (with `rows` the height the
+    /// selected rows have), in points, when it is the same for all of them; `null` when they differ.
+    fn line_size(&self, params: &Json) -> Result<Json, String> {
+        let rows = params.get("rows").and_then(Json::as_bool) == Some(true);
+        let state = self.doc_state()?;
+        let sheet = state.wb.active().ok_or("the workbook has no sheet")?;
+        let (lines, usual) = if rows { (&sheet.rows, sheet.default_row_height) } else { (&sheet.cols, sheet.default_col_width) };
+        let mut spans: Vec<(u32, u32)> =
+            state.selection.ranges.iter().map(|r| if rows { (r.start.row, r.end.row) } else { (r.start.col, r.end.col) }).collect();
+        spans.sort_unstable();
+        let mut shared: Option<f32> = None;
+        // Lines of two areas are counted once.
+        let mut next = 0;
+        for (from, to) in spans {
+            let from = from.max(next);
+            if from > to {
+                continue;
+            }
+            next = to + 1;
+            let own = || lines.range(from..=to).filter_map(|(_, line)| line.size);
+            let others = (own().count() as u64) < u64::from(to - from) + 1;
+            for size in own().chain(others.then_some(usual)) {
+                if *shared.get_or_insert(size) != size {
+                    return Ok(json!({ "size": null }));
+                }
+            }
+        }
+        Ok(json!({ "size": shared.map(|size| (kition_sheet_engine::model::forms::px_to_pt(size) * 100.0).round() / 100.0) }))
+    }
+
     /// The cell at the view's top-left: the first row and column wholly in view (the frozen
     /// panes' own top-left while they are frozen).
     fn view_top_cell(&self) -> Option<CellRef> {
@@ -3379,6 +3412,7 @@ impl KitDocument for SheetDocument {
                 ("editor.acceptFunction", "Insert Function From List", "{name?: string}"),
                 ("select.gridPoints", "Select Cells or a Drawing", "{x?: number, y?: number, endX?: number, endY?: number, id?: string}"),
                 ("editor.contextMenu", "Right-Click the Grid", "{x: number, y: number}"),
+                ("editor.lineSize", "Size of the Selected Columns or Rows", "{rows?: boolean}"),
                 ("editor.insertText", "Insert Text at the Caret", "{text: string, append?: boolean, typing?: boolean}"),
                 ("editor.editText", "Edit the Text Being Typed", "{action: selectAll|undo|copy|cut|paste, text?: string}"),
                 ("editor.freezePreview", "Preview a Freeze", "{rows?: number, cols?: number}"),

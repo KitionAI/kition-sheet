@@ -80,9 +80,10 @@ fn stats(s: &mut Session, _: &Json) -> Result<Json> {
     let d = s.doc()?;
     let sh = d.wb.active().ok_or(EngineError::NoDocument)?;
     let formulas = sh.cells.iter().filter(|(_, c)| c.formula.is_some()).count();
+    let held = |sheet: &Sheet| sheet.cells.iter().filter(|(_, c)| !c.value.is_empty()).count();
     Ok(json!({
-        "sheet": {"name": sh.name, "endOfSheet": sh.used_range().map(|r| r.end.a1()), "cellsWithData": sh.cells.iter().filter(|(_, c)| !c.value.is_empty()).count(), "tables": sh.tables.len(), "formulas": formulas, "charts": sh.charts.len(), "commentCount": sh.comments.len()},
-        "workbook": {"sheets": d.wb.sheets.len(), "cellsWithData": d.wb.sheets.iter().map(|s| s.cells.len()).sum::<usize>(), "tables": d.wb.sheets.iter().map(|s| s.tables.len()).sum::<usize>(), "charts": d.wb.sheets.iter().map(|s| s.charts.len()).sum::<usize>(), "names": d.wb.names.len()}
+        "sheet": {"name": sh.name, "endOfSheet": sh.used_range().map(|r| r.end.a1()), "cellsWithData": held(sh), "tables": sh.tables.len(), "formulas": formulas, "charts": sh.charts.len(), "commentCount": sh.comments.len()},
+        "workbook": {"sheets": d.wb.sheets.len(), "cellsWithData": d.wb.sheets.iter().map(|s| held(s)).sum::<usize>(), "tables": d.wb.sheets.iter().map(|s| s.tables.len()).sum::<usize>(), "charts": d.wb.sheets.iter().map(|s| s.charts.len()).sum::<usize>(), "names": d.wb.names.len()}
     }))
 }
 
@@ -98,7 +99,8 @@ fn accessibility(s: &mut Session, _: &Json) -> Result<Json> {
         if !sh.merges.is_empty() {
             issues.push(json!({"sheet": sh.name, "issue": "Merged cells", "count": sh.merges.len()}));
         }
-        if sh.name.starts_with("Sheet") {
+        // The name a new sheet is given: `Sheet3`, not `Sheet metal`.
+        if sh.name.strip_prefix("Sheet").is_some_and(|number| !number.is_empty() && number.chars().all(|c| c.is_ascii_digit())) {
             issues.push(json!({"sheet": sh.name, "issue": "Default sheet name"}));
         }
     }

@@ -41,7 +41,7 @@ type HashSet<K> = std::collections::HashSet<K, BuildHasherDefault<FxHasher>>;
 use kition_sheet_core::date::now_serial;
 use kition_sheet_core::{Array, CellError, CellRef, RangeRef, Value};
 use kition_sheet_formula::{BinOp, Expr};
-use kition_sheet_model::{CalcMode, Workbook};
+use kition_sheet_model::{CalcMode, DefinedName, Workbook};
 
 use crate::eval::{Area, Ev, Evaluator, Host, Long, is_long, precedents, sheet_extent};
 
@@ -348,6 +348,11 @@ impl Graph {
                 }
             });
         }
+    }
+
+    /// The formulas whose cells are known only when they are calculated ([`looked_up`]).
+    pub fn dynamic(&self) -> impl Iterator<Item = Key> + '_ {
+        self.dynamic.iter().copied()
     }
 
     /// Precedent areas of a formula cell (for Trace Precedents).
@@ -1608,6 +1613,47 @@ pub fn evaluate_areas(wb: &Workbook, sheet: usize, at: CellRef, formula: &str) -
         }
     }
     all
+}
+
+/// The cells a formula reads through what [`precedents`] leaves to each calculation: names, references to tables,
+/// INDIRECT and OFFSET, as the workbook has them now. A name is followed to the cells its own formula reads.
+pub fn looked_up(wb: &Workbook, sheet: usize, at: CellRef, expr: &Expr) -> Vec<Area> {
+    let mut out = Vec::new();
+    // Each definition once: names may name each other in a circle.
+    let mut followed: Vec<*const DefinedName> = Vec::new();
+    let mut rest: Vec<(usize, std::borrow::Cow<'_, Expr>)> = vec![(sheet, std::borrow::Cow::Borrowed(expr))];
+    while let Some((sheet, expr)) = rest.pop() {
+        expr.walk(&mut |part| {
+            let found = match part {
+                Expr::Name(name) => definition(wb, sheet, name),
+                _ => None,
+            };
+            if let Some(found) = found {
+                if !followed.iter().any(|one| std::ptr::eq(*one, found)) {
+                    followed.push(found);
+                    let scope = found.scope.unwrap_or(sheet);
+                    if let Ok(formula) = kition_sheet_formula::parse(&found.formula) {
+                        out.extend(precedents(wb, scope, at, &formula).0);
+                        rest.push((scope, std::borrow::Cow::Owned(formula)));
+                    }
+                }
+            } else if (matches!(part, Expr::Name(_) | Expr::Struct(_))
+                || matches!(part, Expr::Call(name, _) if matches!(name.as_str(), "INDIRECT" | "OFFSET")))
+                && let Ev::R(areas) = evaluated(wb, sheet, at, |ev| ev.eval(part))
+            {
+                out.extend(areas);
+            }
+        });
+    }
+    out
+}
+
+/// What the name `name` (`Rate`, `Data!Rate`) is defined as, as the formulas of the sheet `sheet` read it.
+fn definition<'a>(wb: &'a Workbook, sheet: usize, name: &str) -> Option<&'a DefinedName> {
+    match name.rsplit_once('!') {
+        Some((on, name)) => wb.name(name, wb.sheet_index(&on.trim_matches('\'').replace("''", "'"))?),
+        None => wb.name(name, sheet),
+    }
 }
 
 fn evaluated<T>(wb: &Workbook, sheet: usize, at: CellRef, read: impl FnOnce(&mut Evaluator<'_>) -> T) -> T {

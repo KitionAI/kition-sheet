@@ -1,8 +1,8 @@
-// What the ribbon's small windows are filled with: a size the selected columns share, the cell beside a range, a
-// reference to another sheet.
+// What the ribbon's small windows are filled with: the cell beside a range, a reference to another
+// sheet.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { besides, isCell, isRange, placed, sizeOf, spansOf } from './answers.ts'
+import { besides, isCell, isRange, placed, spansOf } from './answers.ts'
 
 test('the columns and rows of a selection', () => {
   assert.deepEqual(spansOf('B2:C4,E1', false), [[1, 2], [4, 4]])
@@ -10,16 +10,6 @@ test('the columns and rows of a selection', () => {
   assert.deepEqual(spansOf('D:B', false), [[1, 3]])
   assert.deepEqual(spansOf('3:5', true), [[2, 4]])
   assert.deepEqual(spansOf('3:5', false), [[0, 16_383]])
-})
-
-test('a size is shown when the selected columns or rows share it', () => {
-  const sizes = { B: 60, C: 60, E: 90 }
-  assert.equal(sizeOf('B2', false, sizes, 48), 60)
-  assert.equal(sizeOf('B:C', false, sizes, 48), 60)
-  assert.equal(sizeOf('B:D', false, sizes, 48), null, 'D has the usual width')
-  assert.equal(sizeOf('F1:H9', false, sizes, 48), 48)
-  assert.equal(sizeOf('E1,E5', false, sizes, 48), 90)
-  assert.equal(sizeOf('2:3', true, { 2: 30.004, 3: 30.004 }, 15), 30)
 })
 
 test('a sparkline goes beside a row and under a column', () => {

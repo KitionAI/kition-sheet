@@ -20,6 +20,10 @@
   a protected sheet, as `drawing.transform` is. `arrange.selectionPane` lists a group before its shapes; the Selection Pane
   selects the group, and a key pressed for an object that another editor deleted no longer clears the cell under it.
 - The formula bar for a locked cell takes no typing and says why once; the text used to stay in it until Enter dropped it.
+- `formula.tracePrecedents` and `formula.traceDependents` follow names, tables, INDIRECT and OFFSET. `data.circleInvalid` counts
+  the cells it did not check (`unchecked`). `workbook.statistics` leaves cells that hold only a format out of the workbook's
+  count, as it does for the sheet, and `accessibility.check` names a sheet only for its usual name, not for `Sheet metal`. Row
+  Height shows the row's own height past the first thousand sized rows. New Note on a cell with a note keeps its writer.
 
 ## 0.2.2027010117
 

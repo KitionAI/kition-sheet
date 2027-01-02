@@ -5,7 +5,7 @@ import { openAsk, type AskField } from '../AskDialog'
 import { openInsertFunction } from '../InsertFunction'
 import { tell } from '../SheetDialogs'
 import { backToGrid, type SheetInfo } from '../sheet'
-import { besides, isCell, isRange, placed, sizeOf } from './answers'
+import { besides, isCell, isRange, placed } from './answers'
 
 /** The functions of each Function Library button, as Insert Function names their category. */
 const FUNCTION_BUTTONS: Record<string, string> = {
@@ -59,9 +59,9 @@ function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInf
 
   /** One number for the selected columns (or rows): their width (height), shown when they share it. */
   const lineSize = async (rows: boolean) => {
-    type Sizes = { name: string; colWidths?: Record<string, number>; rowHeights?: Record<string, number>; defaultColumnWidth: number; defaultRowHeight: number }
-    const sheet = (await answer<{ sheets: Sizes[] }>('file.inspect'))?.sheets.find((item) => item.name === state.sheet)
-    const size = sheet ? sizeOf(state.selection, rows, (rows ? sheet.rowHeights : sheet.colWidths) ?? {}, rows ? sheet.defaultRowHeight : sheet.defaultColumnWidth) : null
+    const held = await answer<{ size: number | null }>('editor.lineSize', { rows })
+    if (!held) return
+    const { size } = held
     openAsk({
       title: phrase(rows ? 'Row Height' : 'Column Width'),
       testId: rows ? 'sheet-row-height' : 'sheet-column-width',
@@ -251,24 +251,31 @@ function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInf
   }
 
   const circleInvalid = async () => {
-    const invalid = [...new Set((await answer<{ invalid: string[] }>('data.circleInvalid'))?.invalid ?? [])]
-    if (!invalid.length) return tell(title('data.circleInvalid'), t('invalidNone', { sheet: state.sheet }), 'sheet-invalid')
+    const found = await answer<{ invalid: string[]; unchecked?: number }>('data.circleInvalid')
+    if (!found) return
+    const invalid = [...new Set(found.invalid)]
+    const rest = found.unchecked ? t('invalidUnchecked', { count: found.unchecked }) : ''
+    const say = (text: string) => tell(title('data.circleInvalid'), [text, rest].filter(Boolean).join(' '), 'sheet-invalid')
+    if (!invalid.length) return say(t(rest ? 'invalidNoneChecked' : 'invalidNone', { sheet: state.sheet }))
     if (!(await does('select.set', { range: invalid.slice(0, MAX_SELECTED).join(',') }))) return
     const cells = `${invalid.slice(0, MAX_NAMED).join(t('listComma'))}${invalid.length > MAX_NAMED ? '…' : ''}`
-    tell(title('data.circleInvalid'), t('invalidFound', { count: invalid.length, cells }), 'sheet-invalid')
+    say(t(invalid.length > MAX_SELECTED ? 'invalidMany' : 'invalidFound', { count: invalid.length, selected: MAX_SELECTED, cells }))
   }
 
   const note = async () => {
-    type Thread = { note?: boolean; anchor?: { label?: string }; comments?: Array<{ body?: string }> }
-    const threads = (await answer<Thread[]>('comment.list')) ?? []
+    type Thread = { id: string; note?: boolean; anchor?: { label?: string }; comments?: Array<{ body?: string }> }
+    const threads = await answer<Thread[]>('comment.list')
+    // Not known whether the cell has a note: a new one would take its place.
+    if (!threads) return
     const here = [placed(state.sheet, state.active), `'${state.sheet.replaceAll("'", "''")}'!${state.active}`, `${state.sheet}!${state.active}`]
     const held = threads.find((thread) => thread.note && here.includes(thread.anchor?.label ?? ''))
     openAsk({
-      title: title('comment.addNote'),
+      title: held ? t('noteEditTitle') : title('comment.addNote'),
       testId: 'sheet-note',
       about: t('noteAbout', { cell: state.active }),
       fields: [{ key: 'body', kind: 'text', label: t('noteText'), value: held?.comments?.[0]?.body ?? '' }],
-      onOk: ({ body }) => does('comment.addNote', { body }),
+      // A note there is keeps who wrote it and whether it shows by itself.
+      onOk: ({ body }) => (held ? does('comment.edit', { id: held.id, body }) : does('comment.addNote', { body })),
     })
   }
 

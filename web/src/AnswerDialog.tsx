@@ -22,6 +22,12 @@ export type Answer = {
   actions?: AnswerAction[]
 }
 
+/** The heights (px) of a row of one line and of two, and of a heading: known, so that only those in view are drawn. */
+const ROW = 24
+const ROW_WITH_DETAIL = 40
+const HEADING = 24
+const MAX_HEIGHT = 320
+
 let current: Answer | null = null
 const listeners = new Set<(answer: Answer | null) => void>()
 const show = (answer: Answer | null) => {
@@ -54,6 +60,7 @@ export function AnswerDialog() {
     void action.run(key ?? '')
   }
   const main = rows.length || actions[0]?.always ? actions[0] : undefined
+  const rowHeight = rows.some((row) => row.detail) ? ROW_WITH_DETAIL : ROW
   return (
     <Modal open onOpenChange={(open) => (open ? undefined : close())}>
       <ModalContent
@@ -84,6 +91,10 @@ export function AnswerDialog() {
                 {answer.about ? <p className="sheet-ask-about">{answer.about}</p> : null}
                 <ListBox
                   className="sheet-answer-list"
+                  style={{ height: Math.min(MAX_HEIGHT, rows.length * rowHeight + (answer.groups?.length ?? 0) * HEADING + 2) }}
+                  virtual
+                  rowHeight={rowHeight}
+                  groupHeight={HEADING}
                   label={answer.title}
                   handle={list}
                   rows={rows.map((row) => ({
