@@ -1095,6 +1095,37 @@ const list = [
     await e.page.keyboard.press('Escape')
     await gone(e, 'sheet-header-footer')
   }],
+  // Cells that hold something are not written over without a question, and one column is split at a time.
+  ['split-asks', async (e) => {
+    await sheet(e, 'Visitors', [['Ann,Oslo', 555], ['Bo,Bergen', 556]])
+    const values = () => Promise.all(['A1', 'B1', 'A2', 'B2'].map(e.value))
+    const was = await values()
+    await choose(e, 'A1', 'B2')
+    await press(e, 'data', 'Text to Columns', 'sheet-text-to-columns')
+    await e.kit.getByTestId('sheet-text-to-columns-ok').click()
+    assert.match(await why(e, 'sheet-text-to-columns'), /one column/)
+    await e.page.keyboard.press('Escape')
+    await gone(e, 'sheet-text-to-columns')
+    await choose(e, 'A1', 'A2')
+    const split = async () => {
+      await press(e, 'data', 'Text to Columns', 'sheet-text-to-columns')
+      await e.kit.getByTestId('sheet-text-to-columns-ok').click()
+      await gone(e, 'sheet-text-to-columns')
+      const asks = e.kit.getByTestId('sheet-split-confirm')
+      await asks.waitFor()
+      assert.match(await asks.innerText(), /2/)
+      return asks
+    }
+    await split()
+    await e.page.keyboard.press('Escape')
+    await gone(e, 'sheet-split-confirm')
+    assert.deepEqual(await values(), was, 'not split')
+    await split()
+    await e.kit.getByTestId('sheet-split-confirm-ok').click()
+    await gone(e, 'sheet-split-confirm')
+    await e.until(async () => (await e.value('B2')) === 'Bergen', 30)
+    assert.deepEqual(await values(), ['Ann', 'Oslo', 'Bo', 'Bergen'])
+  }],
   ['data-asks', async (e) => {
     await sheet(e, 'Split', [['a;b'], ['c;d']])
     await choose(e, 'A1', 'A2')

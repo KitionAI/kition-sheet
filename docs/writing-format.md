@@ -725,11 +725,12 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `columns` string[]
   - `header` boolean
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection
-- `data.textToColumns` (writes): Splits the text of a one-column range into several columns at delimiters or fixed widths.
+- `data.textToColumns` (writes): Splits the text of a one-column range into several columns at delimiters or fixed widths. Answers how many cells beside the range held something before (`replaced`); with `overwrite: false` it changes nothing when there are any, and answers `wouldReplace`.
   - `delimiters` string[], each one character; tab is " "
   - `destination` string, like B1; the top-left cell of the result; default the range start
   - `fixedWidths` integer[], column widths in characters, instead of delimiters
   - `other` string, one more delimiter character, e.g. "|"
+  - `overwrite` boolean, default true; false: when cells beside the range that it writes to hold something, it changes nothing and answers wouldReplace, how many
   - `range` string, an A1 range of one column; default the selection
   - `textQualifier` string, one character that quotes a field; default the double quote
   - `treatConsecutive` boolean

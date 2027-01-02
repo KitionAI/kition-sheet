@@ -1362,7 +1362,19 @@
   }
  },
  "data.textToColumns": {
-  "description": "Splits the text of a one-column range into several columns at delimiters or fixed widths."
+  "description": "Splits the text of a one-column range into several columns at delimiters or fixed widths. Answers how many cells beside the range held something before (`replaced`); with `overwrite: false` it changes nothing when there are any, and answers `wouldReplace`.",
+  "output": {
+   "additionalProperties": true,
+   "properties": {
+    "replaced": {
+     "type": "number"
+    },
+    "wouldReplace": {
+     "type": "number"
+    }
+   },
+   "type": "object"
+  }
  },
  "data.ungroup": {
   "description": "Removes an outline grouping from rows or columns.",

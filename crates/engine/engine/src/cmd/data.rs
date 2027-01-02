@@ -89,7 +89,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Text to Columns",
             ["Data", "Data Tools"],
             None,
-            "{range?: str (an A1 range of one column; default the selection), delimiters?: [\",\", \"\t\", \" \", \";\"] (each one character; tab is \"\t\"), other?: str (one more delimiter character, e.g. \"|\"), fixedWidths?: [int] (column widths in characters, instead of delimiters), treatConsecutive?: bool, textQualifier?: str (one character that quotes a field; default the double quote), destination?: \"B1\" (the top-left cell of the result; default the range start)}",
+            "{range?: str (an A1 range of one column; default the selection), delimiters?: [\",\", \"\t\", \" \", \";\"] (each one character; tab is \"\t\"), other?: str (one more delimiter character, e.g. \"|\"), fixedWidths?: [int] (column widths in characters, instead of delimiters), treatConsecutive?: bool, textQualifier?: str (one character that quotes a field; default the double quote), destination?: \"B1\" (the top-left cell of the result; default the range start), overwrite?: bool (default true; false: when cells beside the range that it writes to hold something, it changes nothing and answers wouldReplace, how many)} → {replaced: how many such cells had something} | {wouldReplace}",
             has_doc,
             text_to_columns
         ),
@@ -1337,6 +1337,9 @@ fn remove_duplicates(s: &mut Session, p: &Json) -> Result<Json> {
 fn text_to_columns(s: &mut Session, p: &Json) -> Result<Json> {
     const CMD: &str = "data.textToColumns";
     let r = target_range(s, p)?;
+    if r.width() > 1 {
+        return Err(bad(CMD, format!("`range` is the cells of one column, got {}", r.a1())));
+    }
     let sheet = target_sheet(s, p)?;
     let one = |key: &str, given: &Json| {
         let mut chars = given.as_str().unwrap_or_default().chars();
@@ -1379,11 +1382,13 @@ fn text_to_columns(s: &mut Session, p: &Json) -> Result<Json> {
     }
     let consecutive = bool_param(p, "treatConsecutive").unwrap_or(false);
     let quote = given("textQualifier").map(|quote| one("textQualifier", quote)).transpose()?.unwrap_or('"');
+    let overwrite = given_bool(CMD, p, "overwrite")?.unwrap_or(true);
     let (to, dest) = beside(s, p, "destination", sheet)?.unwrap_or((sheet, r.start));
-    edit(s, |cx| {
-        let Some(sh) = cx.wb.sheet(sheet) else { return Ok(()) };
-        let mut out: Vec<(CellRef, String)> = Vec::new();
-        for (i, row) in (r.start.row..=r.end.row).enumerate() {
+    let mut out: Vec<(CellRef, String)> = Vec::new();
+    let mut replaced = 0;
+    if let (Some(sh), Some(onto)) = (s.doc()?.wb.sheet(sheet), s.doc()?.wb.sheet(to)) {
+        let last = sh.used_range().map_or(r.start.row, |used| r.end.row.min(used.end.row).max(r.start.row));
+        for (i, row) in (r.start.row..=last).enumerate() {
             let text = sh.value(CellRef::new(row, r.start.col)).display();
             let parts: Vec<String> = match &fixed {
                 Some(w) => {
@@ -1400,9 +1405,18 @@ fn text_to_columns(s: &mut Session, p: &Json) -> Result<Json> {
             for (j, part) in parts.into_iter().enumerate() {
                 let at =
                     dest.offset(i as i64, j as i64).ok_or_else(|| bad(CMD, format!("the result does not fit on the sheet from {}", dest.a1())))?;
+                // (A cell of the range itself is what is split.)
+                replaced += usize::from(
+                    !(to == sheet && r.contains(at)) && onto.cell(at).is_some_and(|cell| cell.formula.is_some() || !cell.value.is_empty()),
+                );
                 out.push((at, part));
             }
         }
+    }
+    if replaced > 0 && !overwrite {
+        return Ok(json!({ "wouldReplace": replaced }));
+    }
+    edit(s, |cx| {
         for (c, t) in out {
             // A piece that is no formula stays as the text it was.
             let cell = super::edit::input_or_text(&t, to, c, &mut cx.wb);
@@ -1415,9 +1429,8 @@ fn text_to_columns(s: &mut Session, p: &Json) -> Result<Json> {
             }
             cx.changed.push((to, c));
         }
-        Ok(())
-    })?;
-    ok()
+        Ok(json!({ "replaced": replaced }))
+    })
 }
 
 fn split_delimited(text: &str, delims: &[char], consecutive: bool, quote: char) -> Vec<String> {

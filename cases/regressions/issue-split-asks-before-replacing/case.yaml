@@ -1,0 +1,19 @@
+format: 1
+id: regressions/issue-split-asks-before-replacing
+feature: sheet.data.tools
+intent: >-
+  Text to Columns asks before it writes over cells that hold something, and splits one column at a time: phone numbers
+  beside a column of names were gone without a word.
+layer: gate
+dimension: function
+source: { kind: probe, from: "crates/engine/engine/tests/text_to_columns.rs, web/tests/hand/ribbon-answers.mjs", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: text_to_columns }
+  - exec: { cmd: [pnpm, --dir, web, exec, node, tests/hand/ribbon-answers.mjs, chromium, split-asks, data-asks] }
+expected:
+  - { actual: out:cargo-test, compare: exit, value: 0 }
+  - { actual: out:exec, compare: exit, value: 0 }
+requires: [chromium]
+timeout_s: 420
+since: "2027-01-02"

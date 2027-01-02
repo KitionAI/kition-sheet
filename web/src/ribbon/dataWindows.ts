@@ -1,8 +1,9 @@
 import { toast } from '@kition/base/editor'
 import { openAnswer } from '../AnswerDialog'
 import { openAsk } from '../AskDialog'
-import { tell } from '../SheetDialogs'
-import { cellsOf, listed, isRange, placed, stillAt } from './answers'
+import { backToGrid } from '../sheet'
+import { askConfirm, tell } from '../SheetDialogs'
+import { cellsOf, listed, isRange, placed, spansOf, stillAt } from './answers'
 import { ruleText, type Rule } from './ruleText'
 import type { WindowTools } from './useRibbonWindows'
 
@@ -87,7 +88,12 @@ export function dataWindows({ editor: { run, enabled, host }, state, t, title, a
         const bad = badCells({ range }, [], ['range'])
         if (bad) return bad
         if (by === 'other' && [...other].length !== 1) return t('splitOneCharacter')
-        return does('data.textToColumns', { range, delimiters: [{ comma: ',', tab: '\t', semicolon: ';', space: ' ' }[by] ?? other] })
+        const [[first, last]] = spansOf(range.slice(range.lastIndexOf('!') + 1), false)
+        if (first !== last) return t('splitOneColumn')
+        const split = { range, delimiters: [{ comma: ',', tab: '\t', semicolon: ';', space: ' ' }[by] ?? other] }
+        const found = await answer<{ wouldReplace?: number }>('data.textToColumns', { ...split, overwrite: false })
+        if (found?.wouldReplace) askConfirm({ title: title('data.textToColumns'), message: t('splitReplaces', { count: found.wouldReplace }), testId: 'sheet-split-confirm', onOk: () => void run('data.textToColumns', split).then(backToGrid) })
+        return found != null
       },
     })
 

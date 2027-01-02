@@ -89,6 +89,9 @@
   and how many no longer do (`shown`, `hidden`).
 - A picture that is moved and sized with its cells is not drawn where its rows or columns are hidden, and is smaller by the
   hidden ones under it, on paper too: in a filtered list of products, the pictures of the rows left out lay over the others.
+- Text to Columns asks before it writes over cells that hold something, and splits one column at a time.
+  `data.textToColumns` answers how many it wrote over (`replaced`); with `overwrite: false` it does nothing when there are
+  any, and answers `wouldReplace`.
 
 ## 0.2.2027010117
 
