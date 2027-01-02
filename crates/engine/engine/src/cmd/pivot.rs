@@ -314,6 +314,11 @@ fn in_axes(pt: &PivotTable, field: &str) -> bool {
     pt.rows.iter().chain(pt.columns.iter()).any(|f| f.source_col.eq_ignore_ascii_case(field))
 }
 
+/// Whether `field` is a row or column field whose dates are grouped.
+fn is_grouped(pt: &PivotTable, field: &str) -> bool {
+    pt.rows.iter().chain(pt.columns.iter()).any(|f| f.source_col.eq_ignore_ascii_case(field) && f.date_group != PivotDateGroup::None)
+}
+
 /// The canonical source field name for `field`.
 fn canonical(cmd: &str, src: &pv::Source, field: &str) -> Result<String> {
     src.col(field).and_then(|c| src.headers.get(c).cloned()).ok_or_else(|| bad(cmd, format!("no field `{field}` in the source data")))
@@ -385,13 +390,16 @@ fn add_to_area(
             pt.values.insert(at, v);
         }
         _ => {
+            let grouped = is_grouped(pt, &field);
             pt.rows.retain(|f| !f.source_col.eq_ignore_ascii_case(&field));
             pt.columns.retain(|f| !f.source_col.eq_ignore_ascii_case(&field));
             let existing = pt.filters.iter().position(|f| f.source_col.eq_ignore_ascii_case(&field));
             let entry = match existing {
-                Some(i) => pt.filters.remove(i),
-                None => PivotFilter { source_col: field, selected: None },
+                // A report filter lists the dates themselves, whatever they were grouped by.
+                Some(i) if !grouped => pt.filters.remove(i),
+                _ => PivotFilter { source_col: field.clone(), selected: None },
             };
+            pt.filters.retain(|f| !f.source_col.eq_ignore_ascii_case(&field));
             let at = position.unwrap_or(pt.filters.len()).min(pt.filters.len());
             pt.filters.insert(at, entry);
         }
@@ -436,19 +444,36 @@ fn remove_from_area(cmd: &str, pt: &mut PivotTable, field: &str, area: &str) -> 
 
 /// Applies `f` to the targeted pivot and re-renders it, as one undo step.
 fn update(s: &mut Session, p: &Json, f: impl FnOnce(&mut PivotTable, &pv::Source, &Workbook) -> Result<Json>) -> Result<Json> {
+    update_from(s, p, None, f)
+}
+
+/// As [`update`], made of `source` from now on: what it was made of is not read, as it may be lost.
+fn update_from(
+    s: &mut Session,
+    p: &Json,
+    source: Option<&str>,
+    f: impl FnOnce(&mut PivotTable, &pv::Source, &Workbook) -> Result<Json>,
+) -> Result<Json> {
     let (si, pi) = find_pivot(s, p)?;
     let replace = bool_param(p, "replace").unwrap_or(false);
     edit(s, |cx| {
-        let pt = cx.wb.sheet(si).and_then(|sh| sh.pivots.get(pi)).cloned().ok_or_else(|| other("There's no such pivot table."))?;
-        let src = pv::read_source(&cx.wb, &pt.source, si).map_err(other)?;
-        let mut new = pt.clone();
-        let mut out = f(&mut new, &src, &cx.wb)?;
-        let read = (new.source == pt.source).then_some(&src);
-        if let Some(slot) = cx.sheet_mut(si)?.pivots.get_mut(pi) {
-            *slot = new;
+        let mut pt = cx.wb.sheet(si).and_then(|sh| sh.pivots.get(pi)).cloned().ok_or_else(|| other("There's no such pivot table."))?;
+        if let Some(source) = source {
+            pt.source = source.to_string();
         }
-        let area = pv::refresh_from(&mut cx.wb, si, pi, replace, read).map_err(other)?;
+        let src = pv::read_source(&cx.wb, &pt.source, si).map_err(other)?;
+        let mut out = f(&mut pt, &src, &cx.wb)?;
+        let was = pt.last_range;
+        if let Some(slot) = cx.sheet_mut(si)?.pivots.get_mut(pi) {
+            *slot = pt;
+        }
+        let area = pv::refresh_from(&mut cx.wb, si, pi, replace, &src).map_err(other)?;
         cx.structural = true;
+        // A table that got smaller keeps the person in it: on the cell nearest to the one they were at.
+        let at = cx.sel.active;
+        if cx.wb.active_sheet == si && was.is_some_and(|was| was.contains(at)) && !area.contains(at) {
+            *cx.sel = crate::Selection::at(CellRef::new(at.row.min(area.end.row).max(area.start.row), at.col.min(area.end.col).max(area.start.col)));
+        }
         if out.is_null() {
             out = json!({});
         }
@@ -777,15 +802,16 @@ fn remove_field(s: &mut Session, p: &Json) -> Result<Json> {
                 remove_from_area(C, pt, &field, a)?;
             }
             None => {
-                let mut any = false;
-                for a in ["rows", "columns", "values", "filters"] {
-                    any |= remove_from_area(C, pt, &field, a).is_ok();
-                }
+                let other = |name: &str| !name.eq_ignore_ascii_case(&field);
+                let held = |pt: &PivotTable| pt.rows.len() + pt.columns.len() + pt.values.len() + pt.filters.len();
+                let before = held(pt);
+                pt.rows.retain(|f| other(&f.source_col));
+                pt.columns.retain(|f| other(&f.source_col));
                 // A field can be in the values several times, each with a name of its own.
-                while remove_from_area(C, pt, &field, "values").is_ok() {
-                    any = true;
-                }
-                if !any {
+                pt.values.retain(|v| other(&v.source_col));
+                pt.filters.retain(|f| other(&f.source_col));
+                // No field of the table is called so: a value's heading is.
+                if held(pt) == before && remove_from_area(C, pt, &field, "values").is_err() {
                     return Err(bad(C, format!("`{field}` isn't in the pivot table")));
                 }
             }
@@ -841,8 +867,16 @@ fn move_field(s: &mut Session, p: &Json) -> Result<Json> {
         // Keep axis settings (sort, grouping) when moving between rows and columns.
         let kept = pt.rows.iter().chain(pt.columns.iter()).find(|f| f.source_col.eq_ignore_ascii_case(&field)).cloned();
         let hidden = pt.filters.iter().find(|f| f.source_col.eq_ignore_ascii_case(&field)).cloned();
+        let grouped = is_grouped(pt, &field);
         let src_field = remove_from_area(C, pt, &field, from)?;
         add_to_area(C, pt, src, &src_field, to, None, None, pos)?;
+        if to == "filters"
+            && !grouped
+            && let Some(h) = &hidden
+            && let Some(slot) = pt.filters.iter_mut().find(|f| f.source_col.eq_ignore_ascii_case(&src_field))
+        {
+            slot.selected = h.selected.clone();
+        }
         if matches!(to, "rows" | "columns") {
             let list = if to == "rows" { &mut pt.rows } else { &mut pt.columns };
             if let (Some(k), Some(slot)) = (kept, list.iter_mut().find(|f| f.source_col.eq_ignore_ascii_case(&src_field))) {
@@ -912,8 +946,8 @@ fn value_settings(s: &mut Session, p: &Json) -> Result<Json> {
             }
         }
         if let Some(n) = &name {
-            let n = n.trim();
-            if n.is_empty() {
+            // Kept as typed: a space at its end tells it from the field of that name.
+            if n.trim().is_empty() {
                 return Err(other("The name isn't valid."));
             }
             if src.col(n).is_some() {
@@ -1032,8 +1066,12 @@ fn group(s: &mut Session, p: &Json) -> Result<Json> {
             }
         }
         let f = axis_field(C, pt, &field)?;
-        f.date_group = by;
-        f.collapsed_items.clear();
+        if f.date_group != by {
+            f.date_group = by;
+            // What was folded or filtered out goes by other names now.
+            f.collapsed_items.clear();
+            pt.filters.retain(|f| !f.source_col.eq_ignore_ascii_case(&field));
+        }
         Ok(json!({}))
     })
 }
@@ -1058,15 +1096,13 @@ fn collapse(s: &mut Session, p: &Json) -> Result<Json> {
         };
         let f = axis_field(C, pt, &field)?;
         if on {
-            for it in all {
-                if !f.collapsed_items.iter().any(|x| x.eq_ignore_ascii_case(&it)) {
-                    f.collapsed_items.push(it);
-                }
-            }
+            let mut folded = pv::same_letters(&f.collapsed_items);
+            f.collapsed_items.extend(all.into_iter().filter(|item| folded.insert(item.to_lowercase())));
         } else if items.is_none() {
             f.collapsed_items.clear();
         } else {
-            f.collapsed_items.retain(|x| !all.iter().any(|a| a.eq_ignore_ascii_case(x)));
+            let opened = pv::same_letters(&all);
+            f.collapsed_items.retain(|item| !opened.contains(&item.to_lowercase()));
         }
         Ok(json!({"collapsed": f.collapsed_items}))
     })
@@ -1176,22 +1212,19 @@ fn change_source(s: &mut Session, p: &Json) -> Result<Json> {
         return Err(bad(C, "missing `source`"));
     }
     let source = source_param(s, p)?;
-    let (si, _) = find_pivot(s, p)?;
-    let src = pv::read_source(&s.doc()?.wb, &source, si).map_err(other)?;
-    update(s, p, move |pt, _, _| {
-        pt.source = source.clone();
+    update_from(s, p, Some(&source), |pt, src, _| {
         let mut dropped: Vec<String> = vec![];
-        let keep = |name: &str, dropped: &mut Vec<String>| {
+        let mut keep = |name: &str| {
             let ok = src.col(name).is_some();
             if !ok {
                 dropped.push(name.to_string());
             }
             ok
         };
-        pt.rows.retain(|f| keep(&f.source_col, &mut dropped));
-        pt.columns.retain(|f| keep(&f.source_col, &mut dropped));
-        pt.values.retain(|f| keep(&f.source_col, &mut dropped));
-        pt.filters.retain(|f| keep(&f.source_col, &mut dropped));
+        pt.rows.retain(|f| keep(&f.source_col));
+        pt.columns.retain(|f| keep(&f.source_col));
+        pt.values.retain(|f| keep(&f.source_col));
+        pt.filters.retain(|f| keep(&f.source_col));
         Ok(json!({"source": source, "dropped": dropped}))
     })
 }
@@ -1668,6 +1701,140 @@ mod tests {
         assert_eq!(val(&s, &CellRef::new(total, 1).a1()), Value::Number(255.0));
         let b = find_row(&s, "b").unwrap();
         assert_eq!(val(&s, &CellRef::new(b, 1).a1()), Value::Number(132.0));
+    }
+
+    #[test]
+    fn a_table_whose_source_is_lost_takes_another() {
+        let mut s = sales();
+        s.execute("pivot.insert", json!({"rows": ["Region"], "values": ["Sales"]})).unwrap();
+        // A heading goes: the source is no list any more, and a step that needs its fields says so.
+        s.execute("cell.set", json!({"cell": "Sheet1!B1", "input": ""})).unwrap();
+        assert!(s.execute("pivot.fields", json!({})).unwrap()["error"].is_string());
+        assert!(s.execute("pivot.addField", json!({"field": "Units", "area": "values"})).is_err());
+        s.execute("pivot.changeSource", json!({"source": "Sheet1!C1:E13"})).unwrap();
+        assert!(pt(&s).rows.is_empty(), "the other source has no Region");
+        assert_eq!(text(&s, "A3"), "Sum of Sales");
+        // So does one whose sheet is gone.
+        s.execute("pivot.changeSource", json!({"source": "Sheet1!D1:E13"})).unwrap();
+        s.execute("sheet.insert", json!({"name": "Other"})).unwrap();
+        s.execute("range.setValues", json!({"range": "Other!A1", "values": [["Sales"], [3], [4]]})).unwrap();
+        s.execute("sheet.delete", json!({"sheet": "Sheet1"})).unwrap();
+        s.execute("pivot.changeSource", json!({"pivot": "Pivot table 1", "source": "Other!A1:A3"})).unwrap();
+        s.execute("sheet.activate", json!({"sheet": "Sheet2"})).unwrap();
+        assert_eq!(val(&s, "A4"), Value::Number(7.0));
+        // One step back it is made of the lost cells again, and shows what it showed.
+        s.execute("edit.undo", json!({})).unwrap();
+        assert!(s.execute("pivot.fields", json!({"pivot": "Pivot table 1"})).unwrap()["error"].is_string());
+        s.execute("sheet.activate", json!({"sheet": "Sheet2"})).unwrap();
+        assert_eq!(val(&s, "A4"), Value::Number(TOTAL));
+    }
+
+    #[test]
+    fn a_filter_goes_when_its_items_get_other_names() {
+        let mut s = sales();
+        s.execute("pivot.insert", json!({"rows": ["Date"], "values": ["Sales"]})).unwrap();
+        let day = s.execute("pivot.fields", json!({})).unwrap()["fields"][2]["samples"][0].clone();
+        s.execute("pivot.filter", json!({"field": "Date", "selected": [day]})).unwrap();
+        assert_eq!(text(&s, "A5"), "Grand Total");
+        // Grouped as it is already, it keeps its filter.
+        s.execute("pivot.group", json!({"field": "Date", "by": "none"})).unwrap();
+        assert_eq!(pt(&s).filters.len(), 1);
+        // The days of a filter are no months.
+        s.execute("pivot.group", json!({"field": "Date", "by": "months"})).unwrap();
+        assert!(pt(&s).filters.is_empty());
+        assert_eq!(val(&s, "B16"), Value::Number(TOTAL));
+        // Nor are months the days a report filter lists, moved or added there.
+        for (command, params) in [
+            ("pivot.moveField", json!({"field": "Date", "from": "rows", "to": "filters"})),
+            ("pivot.addField", json!({"field": "Date", "area": "filters"})),
+        ] {
+            s.execute("pivot.filter", json!({"field": "Date", "selected": ["Jan"]})).unwrap();
+            s.execute(command, params).unwrap();
+            assert_eq!(text(&s, "B1"), "(All)", "{command}");
+            s.execute("edit.undo", json!({})).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_field_keeps_its_filter_on_the_way_to_the_report_filters() {
+        let mut s = sales();
+        s.execute("pivot.insert", json!({"rows": ["Region"], "values": ["Sales"]})).unwrap();
+        s.execute("pivot.filter", json!({"field": "Region", "selected": ["East"]})).unwrap();
+        s.execute("pivot.moveField", json!({"field": "Region", "from": "rows", "to": "filters"})).unwrap();
+        assert_eq!(text(&s, "B1"), "East");
+        assert_eq!(val(&s, "A4"), Value::Number(415.0));
+        s.execute("pivot.moveField", json!({"field": "Region", "from": "filters", "to": "columns"})).unwrap();
+        assert_eq!(pt(&s).filters[0].selected, Some(vec!["East".to_string()]));
+        assert_eq!(text(&s, "B4"), "East");
+    }
+
+    #[test]
+    fn items_are_filtered_and_folded_by_their_letters_whatever_the_alphabet() {
+        let mut s = Session::new();
+        s.new_workbook();
+        let rows = json!([["Town", "Shop", "N"], ["Élan", "a", 1], ["élan", "b", 2], ["Oslo", "a", 4], ["МОСКВА", "a", 8], ["Москва", "b", 16]]);
+        s.execute("range.setValues", json!({"range": "A1", "values": rows})).unwrap();
+        s.execute("select.set", json!({"range": "A1"})).unwrap();
+        s.execute("pivot.insert", json!({"rows": ["Town", "Shop"], "values": ["N"]})).unwrap();
+        s.execute("pivot.filter", json!({"field": "Town", "selected": ["Élan", "МОСКВА"]})).unwrap();
+        let sum_of = |s: &Session, label: &str| val(s, &CellRef::new(find_row(s, label).unwrap(), 1).a1());
+        assert_eq!(sum_of(&s, "Élan"), Value::Number(3.0));
+        assert_eq!(sum_of(&s, "МОСКВА"), Value::Number(24.0));
+        assert_eq!(sum_of(&s, "Grand Total"), Value::Number(27.0));
+        // Folded and opened by either spelling.
+        s.execute("pivot.collapse", json!({"field": "Town", "items": ["élan", "москва"]})).unwrap();
+        assert!(find_row(&s, "a").is_none() && find_row(&s, "b").is_none());
+        s.execute("pivot.collapse", json!({"field": "Town", "items": ["ÉLAN"], "collapse": false})).unwrap();
+        assert_eq!(pt(&s).rows[0].collapsed_items, ["москва"]);
+    }
+
+    #[test]
+    fn a_field_removed_takes_only_its_own_values() {
+        let mut s = Session::new();
+        s.new_workbook();
+        s.execute("range.setValues", json!({"range": "A1", "values": [["Amount", "Sum of Amount"], [1, 10], [2, 20]]})).unwrap();
+        s.execute("select.set", json!({"range": "A1"})).unwrap();
+        let both = json!({"values": ["Amount", "Sum of Amount", {"field": "Sum of Amount", "function": "max"}]});
+        s.execute("pivot.insert", both).unwrap();
+        s.execute("pivot.removeField", json!({"field": "Sum of Amount"})).unwrap();
+        assert_eq!(pt(&s).values.iter().map(|v| v.source_col.as_str()).collect::<Vec<_>>(), ["Amount"]);
+        // A heading still names its value when no field in the table is called so.
+        s.execute("pivot.removeField", json!({"field": "Sum of Amount"})).unwrap();
+        assert!(pt(&s).values.is_empty());
+        assert!(s.execute("pivot.removeField", json!({"field": "Sum of Amount"})).is_err());
+    }
+
+    #[test]
+    fn a_heading_is_kept_as_it_was_typed() {
+        let mut s = sales();
+        s.execute("pivot.insert", json!({"rows": ["Region"], "values": ["Sales"]})).unwrap();
+        // The name of its field, told apart by a space.
+        s.execute("pivot.valueSettings", json!({"index": 0, "name": "Sales "})).unwrap();
+        assert_eq!(text(&s, "B3"), "Sales ");
+        assert!(s.execute("pivot.valueSettings", json!({"index": 0, "name": "  "})).is_err());
+    }
+
+    #[test]
+    fn a_table_that_shrinks_keeps_the_person_in_it() {
+        let mut s = sales();
+        s.execute("pivot.insert", json!({"rows": ["Region"], "columns": ["Product"], "values": ["Sales"]})).unwrap();
+        let active = |s: &Session| s.doc().unwrap().selection.active.a1();
+        s.execute("select.set", json!({"range": "E7"})).unwrap();
+        s.execute("pivot.removeField", json!({"field": "Product"})).unwrap();
+        assert_eq!(pt(&s).last_range.unwrap().a1(), "A3:B7");
+        assert_eq!(active(&s), "B7", "the nearest cell of the table");
+        // A cell beside the table, or in what is left of it, is where it was.
+        s.execute("select.set", json!({"range": "D5"})).unwrap();
+        s.execute("pivot.filter", json!({"field": "Region", "selected": ["East"]})).unwrap();
+        assert_eq!(active(&s), "D5");
+        s.execute("select.set", json!({"range": "A4:B4"})).unwrap();
+        s.execute("pivot.filter", json!({"field": "Region", "selected": null})).unwrap();
+        assert_eq!(s.doc().unwrap().selection.current().a1(), "A4:B4");
+        // Changed from another sheet, the table moves nobody.
+        s.execute("sheet.activate", json!({"sheet": "Sheet1"})).unwrap();
+        s.execute("select.set", json!({"range": "B5"})).unwrap();
+        s.execute("pivot.removeField", json!({"pivot": "Pivot table 1", "field": "Region"})).unwrap();
+        assert_eq!(active(&s), "B5");
     }
 
     #[test]

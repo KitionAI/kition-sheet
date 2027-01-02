@@ -6,7 +6,11 @@
   lists its fields: drag them into the filters, columns, rows and values, tick them, or move them with their menus, which also
   sort, filter, group dates and set how a value is worked out. Two ribbon tabs come with the table, for its data and for its
   layout and style. Each change is one step to undo, and a table that would grow over cells in use asks first.
-- A field taken out of a pivot table leaves every value made of it, not only the first.
+- A field taken out of a pivot table leaves every value made of it, not only the first, and no value of another field.
+- A pivot table whose data is lost takes other data with Change Data Source, which was refused. Its filter keeps together
+  items whose accented or other non-Latin letters differ only in case, where records were missing from the totals; it ends
+  when dates are grouped otherwise, where the table came out empty; and it goes along with a field moved to the report
+  filters. A value's heading may end with a space. A table that gets smaller keeps the active cell in it.
 - A change to a pivot table of 100,000 records takes about a quarter less time, and reading its fields a third of what it did.
 - Text to Columns opens with the keyboard on its separator, as it was meant to.
 - While the workbook is protected, sheets are not renamed, hidden or shown, and a scenario summary adds no sheet: only

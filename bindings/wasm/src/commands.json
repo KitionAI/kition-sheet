@@ -4535,7 +4535,7 @@
   }
  },
  "pivot.group": {
-  "description": "Groups a pivot table date field by years, quarters, months or days, or ungroups it.",
+  "description": "Groups a pivot table date field by years, quarters, months or days, or ungroups it. Grouped otherwise, the field shows all its items again.",
   "params": {
    "field": {
     "description": "a source field name or a value field caption",

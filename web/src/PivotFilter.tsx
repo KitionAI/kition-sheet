@@ -20,9 +20,9 @@ export const openPivotFilter = (ask: Ask) => show(ask)
 /** Filter: a field's items, each with a tick, a search for them, and one tick for all that the search finds. */
 export function PivotFilterDialog() {
   const editor = useKitEditor()
-  const { query, t } = editor
+  const { t } = editor
   const [ask, setAsk] = useState<Ask | null>(current)
-  const [items, setItems] = useState<string[] | null>(null)
+  const [held, setHeld] = useState<{ items: string[]; selected: string[] | null } | null>(null)
   const [ticks, setTicks] = useState<ReadonlySet<string>>(new Set())
   const [search, setSearch] = useState('')
   const field = useRef<HTMLInputElement>(null)
@@ -34,13 +34,16 @@ export function PivotFilterDialog() {
     }
   }, [])
   useEffect(() => {
-    setItems(null)
+    setHeld(null)
     setSearch('')
     if (!ask) return undefined
     let stale = false
-    void query<{ items: string[]; selected: string[] | null }>('editor.pivotItems', ask).then((answer) => {
-      if (stale || !answer) return
-      setItems(answer.items)
+    void editor.run('editor.pivotItems', ask).then((text) => {
+      if (stale) return
+      // A table or a field that is gone: a notice says so.
+      if (text == null) return show(null)
+      const answer = JSON.parse(text) as { items: string[]; selected: string[] | null }
+      setHeld(answer)
       setTicks(shownItems(answer.items, answer.selected))
     })
     return () => {
@@ -50,13 +53,16 @@ export function PivotFilterDialog() {
   }, [ask])
   if (!ask) return null
   const close = () => show(null)
+  const items = held?.items
   const found = itemsLike(items ?? [], search)
   const on = found.filter((item) => ticks.has(item)).length
   const ok = async () => {
-    if (busy.current || !items || !ticks.size) return
+    if (busy.current || !held || !ticks.size) return
+    const was = shownItems(held.items, held.selected)
+    if (held.items.every((item) => ticks.has(item) === was.has(item))) return close()
     busy.current = true
     try {
-      if (await runPivot(editor, { command: 'pivot.filter', params: { ...ask, selected: askedItems(items, ticks) } })) close()
+      if (await runPivot(editor, { command: 'pivot.filter', params: { ...ask, selected: askedItems(held.items, ticks) } })) close()
     } finally {
       busy.current = false
     }

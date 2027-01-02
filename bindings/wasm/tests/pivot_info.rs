@@ -105,6 +105,17 @@ fn the_items_of_a_grouped_date_are_its_groups() {
 }
 
 #[test]
+fn items_that_look_alike_are_listed_once() {
+    let mut doc = two_pivots();
+    for (row, input) in ["Price", "1.001", "1.004", "2", "1"].iter().enumerate() {
+        doc.execute("cell.set", json!({"cell": format!("D{}", row + 1), "input": input})).unwrap();
+    }
+    doc.execute("format.set", json!({"range": "D2:D5", "style": {"numberFormat": "0.00"}})).unwrap();
+    doc.execute("pivot.changeSource", json!({"pivot": 1, "source": "Sheet1!$A$1:$D$5"})).unwrap();
+    assert_eq!(items(&mut doc, 1, "Price")["items"], json!(["1.00", "2.00"]), "a filter names items by what is shown");
+}
+
+#[test]
 fn a_field_taken_out_leaves_every_value_made_of_it() {
     let mut doc = two_pivots();
     doc.execute("pivot.addField", json!({"pivot": 1, "field": "Amount", "area": "values", "function": "average"})).unwrap();

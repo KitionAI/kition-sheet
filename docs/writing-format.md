@@ -1035,7 +1035,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 ### Pivot Table Analyze > Group
 
-- `pivot.group` (writes): Groups a pivot table date field by years, quarters, months or days, or ungroups it.
+- `pivot.group` (writes): Groups a pivot table date field by years, quarters, months or days, or ungroups it. Grouped otherwise, the field shows all its items again.
   - `by` string, one of `years` | `quarters` | `months` | `days` | `none`
   - `field` string, required, a source field name or a value field caption
   - `pivot` string, the pivot table's id, such as "pivot:1:1", as sheet_inspect (`workbook.sheets[].pivots[].id`) lists it; default: the pivot table at the active cell

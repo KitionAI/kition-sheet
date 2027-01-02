@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-pivot-lost-source
+feature: sheet.pivot.tables
+intent: >-
+  A pivot table whose data cannot be read any more, as its sheet was deleted or a heading emptied, is given other data
+  with Change Data Source. The lost data was read first, so the one command that could repair the table was refused.
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: crates/engine/engine/src/cmd/pivot.rs
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, filter: a_table_whose_source_is_lost_takes_another }
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2027-01-02"

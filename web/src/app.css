@@ -1379,6 +1379,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.sheet-pivot-item[data-lost] button > span {
+  color: var(--kit-text-muted);
+  text-decoration: line-through;
+}
 .sheet-pivot-item svg {
   flex: none;
   color: var(--kit-text-muted);

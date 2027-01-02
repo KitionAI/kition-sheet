@@ -1,6 +1,8 @@
 //! What the editor's field panel reads of a pivot table: the one the active cell is in
 //! (`inspect().pivotInfo`), and every item of a field (`editor.pivotItems`).
 
+use std::collections::HashSet;
+
 use kition_sheet_engine::core::CellRef;
 use kition_sheet_engine::model::{PivotDateGroup, Sheet};
 use kition_sheet_engine::pivot::{distinct_labels, read_source};
@@ -42,9 +44,13 @@ impl SheetDocument {
         let column = source.col(field).ok_or_else(|| format!("no field `{field}` in the source data"))?;
         let axis = pivot.rows.iter().chain(&pivot.columns).find(|held| held.source_col.eq_ignore_ascii_case(field));
         let group = axis.map_or(PivotDateGroup::None, |held| held.date_group);
+        // Numbers that are shown alike are one here: a filter names its items by what is shown.
+        let mut listed = HashSet::new();
+        let mut items = distinct_labels(wb, &source, column, group, MAX_ITEMS);
+        items.retain(|item| listed.insert(item.to_lowercase()));
         let filter = pivot.filters.iter().find(|held| held.source_col.eq_ignore_ascii_case(field));
         Ok(json!({
-            "items": distinct_labels(wb, &source, column, group, MAX_ITEMS),
+            "items": items,
             "selected": filter.and_then(|held| held.selected.as_ref()),
         }))
     }

@@ -66,6 +66,7 @@ const EXEMPT = {
 const ACTS = {
   '开始 › 排序选项 › 自定义排序': 'it sorts by the first column, as the window says',
   '开始 › 套用表格样式 › 表样式浅色 2': 'it makes a table of the cells it names',
+  '插入 › 数据透视表': 'it makes a pivot table of the cells it names, on a new sheet',
   '页面布局 › 设置打印区域': 'it prints the selection alone',
   '页面布局 › 分页符': 'it puts a break before the cell',
   '页面布局 › 对齐': 'it aligns the two objects to the left',

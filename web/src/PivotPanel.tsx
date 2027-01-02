@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { Button, Checkbox, IconButton, MenuButton, MenuItem, MenuSeparator, Panel, SubMenu, TextInput, useKitEditor, type KitEditor } from '@kition/base/editor'
 import { ChevronDownIcon as ChevronDown, Columns3Icon as Columns, FunnelIcon as Funnel, GripVerticalIcon as Grip, PlusIcon as Plus, Rows3Icon as Rows, SearchIcon as Search, SigmaIcon as Sigma, XIcon as X } from '@kition/tessera/icons/react'
 import { openPivotFilter } from './PivotFilter'
-import { PIVOT_AREAS, boxOf, dropped, fieldsLike, landsAt, movesOf, ticked, type Dragged, type DropPlace, type Pivot, type PivotArea, type PivotAxisField, type PivotStep, type PlacedField } from './pivotFields'
+import { PIVOT_AREAS, boxOf, chosen, dropped, droppedOn, fieldsLike, landsAt, movesOf, spelled, ticked, type Choice, type Dragged, type DropPlace, type Pivot, type PivotArea, type PivotAxisField, type PivotStep, type PlacedField } from './pivotFields'
 import { runPivot } from './pivotRun'
 import { openChangeSource, openValueSettings } from './ribbon/pivotWindows'
 import { backToGrid } from './sheet'
@@ -12,21 +12,51 @@ const AREA_ICONS = { filters: Funnel, columns: Columns, rows: Rows, values: Sigm
 const DRAG_AFTER = 4
 const GROUPS = ['none', 'days', 'months', 'quarters', 'years'] as const
 
-/** What `pivot.fields` says of table `id`: asked again when the workbook changed, not for each move of the selection. */
-export function usePivot({ query, session }: Pick<KitEditor, 'query' | 'session'>, id: number | null): Pivot | null {
+/** Runs what `make` finds to do to the table as it is then; nothing when it finds none. */
+export type PivotAct = (make: (now: Pivot) => PivotStep | null) => void
+
+/**
+ * What `pivot.fields` says of table `id`: asked again when the workbook changed, not for each move of the selection.
+ * `act` changes it, one step after another: with much data one takes a moment, and the next, done on a panel that does
+ * not show the first yet, goes by the table that one left.
+ */
+export function usePivot(editor: Pick<KitEditor, 'query' | 'session' | 'report' | 't'>, id: number | null): { pivot: Pivot | null; act: PivotAct } {
+  const { query, session, report, t } = editor
   const [pivot, setPivot] = useState<Pivot | null>(null)
+  /** The table as it is; null from a step on, until it is read again. */
+  const now = useRef<Pivot | null>(null)
+  const last = useRef<Promise<void>>(Promise.resolve())
   const revision = session.info?.revision ?? session.change.revision
+  const read = useCallback(async (table: number) => {
+    const answer = await query<Pivot>('pivot.fields', { pivot: table })
+    return answer && spelled(answer)
+  }, [query])
   useEffect(() => {
+    now.current = null
     if (id == null || !session.doc) return undefined
     let stale = false
-    void query<Pivot>('pivot.fields', { pivot: id }).then((answer) => {
-      if (!stale) setPivot(answer)
+    void read(id).then((answer) => {
+      if (stale) return
+      now.current = answer
+      setPivot(answer)
     })
     return () => {
       stale = true
     }
-  }, [id, query, revision, session.doc])
-  return pivot?.id === id ? pivot : null
+  }, [id, read, revision, session.doc])
+  const act: PivotAct = (make) => {
+    if (id == null) return
+    const step = async () => {
+      const table = now.current?.id === id ? now.current : await read(id)
+      const made = table && make(table)
+      if (!made) return
+      await runPivot(editor, made)
+      // (Also what was asked for before the step, and answered during it.)
+      now.current = null
+    }
+    last.current = last.current.then(step).catch((error: unknown) => report(t('commandFailed'), error))
+  }
+  return { pivot: pivot?.id === id ? pivot : null, act }
 }
 
 type Drag = { what: Dragged; label: string; x: number; y: number; place: DropPlace | null }
@@ -117,21 +147,20 @@ function panelPress(event: ReactMouseEvent) {
  * in use, and the four boxes that say where each one goes. A field is ticked, dragged into or between the boxes, or moved
  * with its menu; each is one step to undo.
  */
-export function PivotPanel({ pivot, onClose }: { pivot: Pivot | null; onClose: () => void }) {
+export function PivotPanel({ pivot, act, onClose }: { pivot: Pivot | null; act: PivotAct; onClose: () => void }) {
   const editor = useKitEditor()
   const { t } = editor
   const [search, setSearch] = useState('')
-  const run = (step: PivotStep | null) => void (step && runPivot(editor, step))
-  const { drag, press, box } = useFieldDrag((what, place) => run(pivot && dropped(pivot, what, place)))
+  const { drag, press, box } = useFieldDrag((what, place) => pivot && act((now) => droppedOn(now, pivot, what, place)))
   const found = pivot ? fieldsLike(pivot.fields, search) : []
   // A field moved from its menu with the keyboard takes the keyboard along: its button in the old box is gone.
   const body = useRef<HTMLDivElement>(null)
-  const moved = useRef<{ area: unknown; source: string } | null>(null)
+  const moved = useRef<{ area: PivotArea; source: string } | null>(null)
   useLayoutEffect(() => {
     const last = moved.current
     moved.current = null
     if (!last || !pivot || document.activeElement !== document.body) return
-    const item = boxOf(pivot, last.area as PivotArea).find(({ source }) => source === last.source)
+    const item = boxOf(pivot, last.area).find(({ source }) => source === last.source)
     const id = item ? `sheet-pivot-item-${item.key}` : `sheet-pivot-add-${last.area}`
     ;[...(body.current?.querySelectorAll<HTMLElement>('[data-testid]') ?? [])].find((element) => element.dataset.testid === id)?.focus()
   }, [pivot])
@@ -166,7 +195,7 @@ export function PivotPanel({ pivot, onClose }: { pivot: Pivot | null; onClose: (
           <div className="sheet-pivot-list" role="group" aria-label={t('pivotFields')} data-testid="sheet-pivot-list">
             {found.map((field) => (
               <div key={field.name} className="sheet-pivot-field" title={field.name} onPointerDown={press({ from: null, field: field.name }, field.name)} data-testid={`sheet-pivot-field-${field.name}`}>
-                <Checkbox label={field.name} checked={field.areas.length > 0} onChange={(on) => run(ticked(pivot, field, on))} testId={`sheet-pivot-tick-${field.name}`} />
+                <Checkbox label={field.name} checked={field.areas.length > 0} onChange={(on) => act((now) => ticked(now, field, on))} testId={`sheet-pivot-tick-${field.name}`} />
                 <Grip size={12} aria-hidden="true" />
               </div>
             ))}
@@ -193,14 +222,14 @@ export function PivotPanel({ pivot, onClose }: { pivot: Pivot | null; onClose: (
                     >
                       {pivot.fields
                         .filter((field) => area === 'values' || !field.areas.includes(area))
-                        .map((field) => <MenuItem key={field.name} label={field.name} onSelect={() => run(dropped(pivot, { from: null, field: field.name }, { area }))} />)}
+                        .map((field) => <MenuItem key={field.name} label={field.name} onSelect={() => act((now) => dropped(now, { from: null, field: field.name }, { area }))} />)}
                     </MenuButton>
                   </header>
                   <div className="sheet-pivot-items">
                     {items.map((item, index) => (
-                      <PivotItem key={item.key} pivot={pivot} item={item} gap={gap === index ? 'before' : gap === items.length && index === items.length - 1 ? 'after' : undefined} onPointerDown={press(item, item.label)} editor={editor} run={(step) => {
-                        moved.current = step && { area: step.params.to ?? step.params.area, source: item.source }
-                        run(step)
+                      <PivotItem key={item.key} pivot={pivot} item={item} gap={gap === index ? 'before' : gap === items.length && index === items.length - 1 ? 'after' : undefined} onPointerDown={press(item, item.label)} editor={editor} choose={(what) => {
+                        moved.current = { area: 'move' in what && what.move !== 'up' && what.move !== 'down' ? what.move : item.from, source: item.source }
+                        act((now) => chosen(now, item, what))
                       }} />
                     ))}
                     {items.length ? null : <span className="sheet-pivot-empty">{t('pivotDropHere')}</span>}
@@ -217,68 +246,78 @@ export function PivotPanel({ pivot, onClose }: { pivot: Pivot | null; onClose: (
 }
 
 /** A field in a box: a press opens what can be done with it, a drag moves it. */
-function PivotItem({ pivot, item, gap, onPointerDown, editor, run }: {
+function PivotItem({ pivot, item, gap, onPointerDown, editor, choose }: {
   pivot: Pivot
   item: PlacedField
   gap?: 'before' | 'after'
   onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void
   editor: KitEditor
-  run: (step: PivotStep | null) => void
+  choose: (what: Choice) => void
 }) {
   const { t } = editor
   const testId = `sheet-pivot-item-${item.key}`
-  const params = { pivot: pivot.id, field: item.field }
   const axis: PivotAxisField | undefined = item.from === 'rows' || item.from === 'columns' ? pivot[item.from][item.index] : undefined
   const date = pivot.fields.find((field) => field.name === item.source)?.date === true
   // The items of the innermost field have nothing under them to fold.
   const folds = axis != null && item.index < pivot[item.from].length - 1
   const moves = movesOf(pivot, item)
   const move = ({ id, step }: (typeof moves)[number]) => (
-    <MenuItem key={id} label={id === 'up' || id === 'down' ? t(`pivotMove:${id}`) : t('pivotMoveTo', { area: t(`pivotArea:${id}`) })} disabled={!step} onSelect={() => run(step)} testId={`${testId}-${id}`} />
+    <MenuItem key={id} label={id === 'up' || id === 'down' ? t(`pivotMove:${id}`) : t('pivotMoveTo', { area: t(`pivotArea:${id}`) })} disabled={!step} onSelect={() => choose({ move: id })} testId={`${testId}-${id}`} />
   )
+  const remove = <MenuItem label={t('pivotRemove')} onSelect={() => choose({ remove: true })} testId={`${testId}-remove`} />
   return (
-    <div data-pivot-item={item.field} data-gap={gap} className="sheet-pivot-item">
+    <div data-pivot-item={item.field} data-gap={gap} data-lost={item.lost ? '' : undefined} className="sheet-pivot-item">
       <MenuButton
         portal
         menuTestId={`${testId}-menu`}
         trigger={({ open, toggle }) => (
-          <button type="button" title={item.label} aria-haspopup="menu" aria-expanded={open} onClick={toggle} onPointerDown={onPointerDown} data-testid={testId}>
+          <button type="button" title={item.lost ? t('pivotFieldLost', { field: item.source }) : item.label} aria-haspopup="menu" aria-expanded={open} onClick={toggle} onPointerDown={onPointerDown} data-testid={testId}>
             <span>{item.label}</span>
             {item.filtered ? <Funnel size={10} role="img" aria-label={t('pivotFiltered')} /> : null}
             <ChevronDown size={11} aria-hidden="true" />
           </button>
         )}
       >
-        {moves.slice(0, 2).map(move)}
-        <MenuSeparator />
-        {moves.slice(2).map(move)}
-        {axis ? (
+        {item.lost ? (
           <>
+            <MenuItem label={t('pivotFieldLost', { field: item.source })} disabled onSelect={() => undefined} testId={`${testId}-lost`} />
             <MenuSeparator />
-            {(['asc', 'desc', 'none'] as const).map((order) => (
-              <MenuItem key={order} label={t(`pivotSort:${order}`)} checked={axis.sort === order} onSelect={() => run({ command: 'pivot.sort', params: { ...params, order } })} testId={`${testId}-sort-${order}`} />
-            ))}
+            {remove}
           </>
-        ) : null}
-        {axis && date ? (
-          <SubMenu label={t('pivotGroup')} path="Pivot/Group" testId={`${testId}-group`}>
-            {GROUPS.map((by) => (
-              <MenuItem key={by} label={t(`pivotGroup:${by}`)} checked={axis.group === by} onSelect={() => run({ command: 'pivot.group', params: { ...params, by } })} testId={`${testId}-group-${by}`} />
-            ))}
-          </SubMenu>
-        ) : null}
-        {folds
-          ? [false, true].map((collapse) => (
-              <MenuItem key={String(collapse)} label={t(collapse ? 'pivotCollapse' : 'pivotExpand')} onSelect={() => run({ command: 'pivot.collapse', params: { ...params, collapse } })} testId={`${testId}-${collapse ? 'collapse' : 'expand'}`} />
-            ))
-          : null}
-        <MenuSeparator />
-        {item.from === 'values' ? (
-          <MenuItem label={t('pivotValueSettings')} onSelect={() => openValueSettings(editor, pivot, pivot.values[item.index])} testId={`${testId}-settings`} />
         ) : (
-          <MenuItem label={t('pivotFilter')} onSelect={() => openPivotFilter({ pivot: pivot.id, field: item.field })} testId={`${testId}-filter`} />
+          <>
+            {moves.slice(0, 2).map(move)}
+            <MenuSeparator />
+            {moves.slice(2).map(move)}
+            {axis ? (
+              <>
+                <MenuSeparator />
+                {(['asc', 'desc', 'none'] as const).map((order) => (
+                  <MenuItem key={order} label={t(`pivotSort:${order}`)} checked={axis.sort === order} onSelect={() => choose({ sort: order })} testId={`${testId}-sort-${order}`} />
+                ))}
+              </>
+            ) : null}
+            {axis && date ? (
+              <SubMenu label={t('pivotGroup')} path="Pivot/Group" testId={`${testId}-group`}>
+                {GROUPS.map((by) => (
+                  <MenuItem key={by} label={t(`pivotGroup:${by}`)} checked={axis.group === by} onSelect={() => choose({ group: by })} testId={`${testId}-group-${by}`} />
+                ))}
+              </SubMenu>
+            ) : null}
+            {folds
+              ? [false, true].map((collapse) => (
+                  <MenuItem key={String(collapse)} label={t(collapse ? 'pivotCollapse' : 'pivotExpand')} disabled={!collapse && !axis.collapsed.length} onSelect={() => choose({ collapse })} testId={`${testId}-${collapse ? 'collapse' : 'expand'}`} />
+                ))
+              : null}
+            <MenuSeparator />
+            {item.from === 'values' ? (
+              <MenuItem label={t('pivotValueSettings')} onSelect={() => openValueSettings(editor, pivot, pivot.values[item.index])} testId={`${testId}-settings`} />
+            ) : (
+              <MenuItem label={t('pivotFilter')} onSelect={() => openPivotFilter({ pivot: pivot.id, field: item.field })} testId={`${testId}-filter`} />
+            )}
+            {remove}
+          </>
         )}
-        <MenuItem label={t('pivotRemove')} onSelect={() => run({ command: 'pivot.removeField', params: { ...params, area: item.from } })} testId={`${testId}-remove`} />
       </MenuButton>
     </div>
   )

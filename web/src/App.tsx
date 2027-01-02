@@ -981,7 +981,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   // The pivot table the active cell is in: its fields in a panel beside the grid, until the person closes that. Where it
   // would leave the grid no room (a phone), it waits for the Field List button.
   const [fieldList, setFieldList] = useState(() => window.innerWidth >= 720)
-  const pivot = usePivot(editor, host.readOnly === true ? null : (state?.pivotInfo?.id ?? null))
+  const { pivot, act } = usePivot(editor, host.readOnly === true ? null : (state?.pivotInfo?.id ?? null))
   const tabs: FrameTab[] = [
     // File: Save a Copy…, Export…, Print…, the workbook in its other format, Properties…
     // (the host keeps New, Open, Save, Save As and Close). A document opened to view (a preview)
@@ -1085,7 +1085,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
         tab={activeTab}
         onTab={setTab}
         canvas={frameCanvas}
-        panels={state?.pivotInfo && fieldList && host.readOnly !== true ? <PivotPanel pivot={pivot} onClose={() => setFieldList(false)} /> : null}
+        panels={state?.pivotInfo && fieldList && host.readOnly !== true ? <PivotPanel pivot={pivot} act={act} onClose={() => setFieldList(false)} /> : null}
         autosave
         zoom={zoom}
         zoomControl={{ fit: false, presets: ZOOM_PRESETS, min: MIN_ZOOM, max: MAX_ZOOM, step: 'tens', testIds: { out: 'sheet-zoom-out', in: 'sheet-zoom-in' }, commands: 'frame' }}

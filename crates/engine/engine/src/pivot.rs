@@ -197,6 +197,8 @@ struct Item {
     first: usize,
     /// The value is a number shown with the source format.
     formatted: bool,
+    /// Its field shows nothing under it.
+    folded: bool,
 }
 
 #[derive(Default)]
@@ -257,6 +259,7 @@ fn make_item(wb: &Workbook, v: &Value, group: PivotDateGroup, fmt: &str, first: 
         num,
         first,
         formatted,
+        folded: false,
     };
     match v {
         Value::Empty => it(Value::text("(blank)"), "(blank)".into(), 4, 0.0, false),
@@ -302,6 +305,21 @@ impl FieldItems {
     fn label(&self, i: u32) -> String {
         self.get(i).map(|x| x.label.clone()).unwrap_or_default()
     }
+    /// Marks the items the field shows folded.
+    fn fold(&mut self, field: &PivotField) {
+        let folded = same_letters(&field.collapsed_items);
+        for item in &mut self.items {
+            item.folded = folded.contains(&item.text);
+        }
+    }
+    fn is_folded(&self, i: u32) -> bool {
+        self.get(i).is_some_and(|x| x.folded)
+    }
+}
+
+/// The items a list of labels names, to look a label up in by its letters, whatever their case ([`ItemKey`]).
+pub(crate) fn same_letters(labels: &[String]) -> HashSet<String> {
+    labels.iter().map(|label| label.to_lowercase()).collect()
 }
 
 /// The label of a source value under a date grouping (for filters and field lists).
@@ -473,10 +491,6 @@ fn build_tree(paths: &[&[u32]], depth: usize, fields: &[&PivotField], items: &[F
     nodes
 }
 
-fn is_collapsed(field: &PivotField, label: &str) -> bool {
-    field.collapsed_items.iter().any(|c| c.eq_ignore_ascii_case(label))
-}
-
 fn collect_siblings(nodes: &[Node], prefix: &mut Vec<u32>, out: &mut HashMap<Vec<u32>, Vec<u32>>) {
     out.insert(prefix.clone(), nodes.iter().map(|n| n.item).collect());
     for n in nodes {
@@ -619,7 +633,7 @@ impl Ctx<'_> {
             prefix.push(node.item);
             let (v, fmt, label) = self.label_cell(depth, node.item);
             let (col, indent) = if outline { (depth, 0) } else { (0, depth.min(250) as u8) };
-            let collapsed = depth + 1 < n && self.rows.get(depth).is_some_and(|f| is_collapsed(f, &label));
+            let collapsed = depth + 1 < n && self.row_items.get(depth).is_some_and(|fi| fi.is_folded(node.item));
             if depth + 1 >= n || collapsed || node.children.is_empty() {
                 out.push(Line { kind: LineKind::Item(depth + 1 < n), path: prefix.clone(), values: true, labels: vec![(col, v, indent, fmt)] });
             } else {
@@ -653,7 +667,7 @@ impl Ctx<'_> {
             let (v, fmt, label) = self.label_cell(depth, node.item);
             let mut labels: Vec<(usize, Value, u8, Option<String>)> = if i == 0 { pending.to_vec() } else { vec![] };
             labels.push((depth, v, 0, fmt));
-            let collapsed = depth + 1 < n && self.rows.get(depth).is_some_and(|f| is_collapsed(f, &label));
+            let collapsed = depth + 1 < n && self.row_items.get(depth).is_some_and(|fi| fi.is_folded(node.item));
             if depth + 1 >= n || collapsed || node.children.is_empty() {
                 out.push(Line { kind: LineKind::Item(false), path: prefix.clone(), values: true, labels });
             } else {
@@ -684,8 +698,7 @@ fn flatten_cols(
     let n = fields.len();
     for node in nodes {
         prefix.push(node.item);
-        let label = items.get(depth).map(|fi| fi.label(node.item)).unwrap_or_default();
-        let collapsed = depth + 1 < n && fields.get(depth).is_some_and(|f| is_collapsed(f, &label));
+        let collapsed = depth + 1 < n && items.get(depth).is_some_and(|fi| fi.is_folded(node.item));
         if depth + 1 >= n || collapsed || node.children.is_empty() {
             out.push(ColSpec { kind: ColKind::Leaf, path: prefix.clone() });
         } else {
@@ -701,13 +714,8 @@ fn flatten_cols(
 /// Where the sums of a row path and a column path are kept.
 type AggMap = HashMap<(Vec<u32>, Vec<u32>), usize>;
 
-/// Computes a pivot table report from the workbook.
-pub fn compute(wb: &Workbook, pt: &PivotTable, pivot_sheet: usize) -> Result<Output, String> {
-    compute_from(wb, pt, &read_source(wb, &pt.source, pivot_sheet)?)
-}
-
-/// Computes a pivot table report from its source, read already.
-fn compute_from(wb: &Workbook, pt: &PivotTable, src: &Source) -> Result<Output, String> {
+/// Computes a pivot table report from its source.
+fn compute(wb: &Workbook, pt: &PivotTable, src: &Source) -> Result<Output, String> {
     let fmt_of = |c: usize| src.formats.get(c).cloned().unwrap_or_else(|| "General".into());
     let rows: Vec<(usize, &PivotField)> = pt.rows.iter().filter_map(|f| src.col(&f.source_col).map(|c| (c, f))).collect();
     let cols: Vec<(usize, &PivotField)> = pt.columns.iter().filter_map(|f| src.col(&f.source_col).map(|c| (c, f))).collect();
@@ -747,13 +755,14 @@ fn compute_from(wb: &Workbook, pt: &PivotTable, src: &Source) -> Result<Output, 
     let mut row_set: HashSet<Vec<u32>> = HashSet::new();
     let mut col_set: HashSet<Vec<u32>> = HashSet::new();
     let filter_fmts: Vec<String> = filters.iter().map(|f| fmt_of(f.0)).collect();
+    let selected: Vec<Option<HashSet<String>>> = filters.iter().map(|f| f.1.selected.as_deref().map(same_letters)).collect();
     let row_fmts: Vec<String> = rows.iter().map(|(c, _)| fmt_of(*c)).collect();
     let col_fmts: Vec<String> = cols.iter().map(|(c, _)| fmt_of(*c)).collect();
     'rec: for (ri, rec) in src.rows.iter().enumerate() {
-        for ((c, f, g, _), fmt) in filters.iter().zip(filter_fmts.iter()) {
-            if let Some(sel) = &f.selected {
+        for (((c, _, g, _), fmt), selected) in filters.iter().zip(filter_fmts.iter()).zip(selected.iter()) {
+            if let Some(selected) = selected {
                 let label = item_label(wb, rec.get(*c).unwrap_or(&Value::Empty), *g, fmt);
-                if !sel.iter().any(|s| s.eq_ignore_ascii_case(&label)) {
+                if !selected.contains(&label.to_lowercase()) {
                     continue 'rec;
                 }
             }
@@ -796,6 +805,9 @@ fn compute_from(wb: &Workbook, pt: &PivotTable, src: &Source) -> Result<Output, 
     }
 
     // ---- axes
+    for ((_, field), items) in rows.iter().zip(row_items.iter_mut()).chain(cols.iter().zip(col_items.iter_mut())) {
+        items.fold(field);
+    }
     let row_fields: Vec<&PivotField> = rows.iter().map(|(_, f)| *f).collect();
     let col_fields: Vec<&PivotField> = cols.iter().map(|(_, f)| *f).collect();
     let row_paths: Vec<&[u32]> = row_set.iter().map(Vec::as_slice).collect();
@@ -1145,16 +1157,15 @@ fn cell_style(lk: &Look, rk: RowKind, cell: &OutCell, last_header: bool) -> Styl
 /// Recomputes a pivot and writes its report. With `replace` false, refuses when the target area
 /// holds other data. Returns the written area.
 pub fn refresh(wb: &mut Workbook, sheet: usize, idx: usize, replace: bool) -> Result<RangeRef, String> {
-    refresh_from(wb, sheet, idx, replace, None)
+    let pt = wb.sheet(sheet).and_then(|s| s.pivots.get(idx)).ok_or("There's no such pivot table.")?;
+    let src = read_source(wb, &pt.source, sheet)?;
+    refresh_from(wb, sheet, idx, replace, &src)
 }
 
-/// As [`refresh`], with the table's source when it was read already: reading it is much of the work.
-pub fn refresh_from(wb: &mut Workbook, sheet: usize, idx: usize, replace: bool, read: Option<&Source>) -> Result<RangeRef, String> {
+/// As [`refresh`], with the table's source, read already: reading it is much of the work.
+pub fn refresh_from(wb: &mut Workbook, sheet: usize, idx: usize, replace: bool, src: &Source) -> Result<RangeRef, String> {
     let pt = wb.sheet(sheet).and_then(|s| s.pivots.get(idx)).cloned().ok_or("There's no such pivot table.")?;
-    let out = match read {
-        Some(src) => compute_from(wb, &pt, src)?,
-        None => compute(wb, &pt, sheet)?,
-    };
+    let out = compute(wb, &pt, src)?;
     let h = out.height().max(1);
     let w = out.width.max(1);
     let k = out.body_offset;

@@ -22,6 +22,8 @@ export type AskField = {
   hint?: string
   /** It may stay empty. */
   optional?: boolean
+  /** Spaces at its ends are part of it. */
+  exact?: boolean
   /** Asked only with these values in the other fields (a date's unit, for a series of dates); left out of them else. */
   when?: (values: Record<string, string>) => boolean
 }
@@ -96,7 +98,7 @@ export function AskDialog() {
   const fields = ask.fields.filter((field) => !field.when || field.when(now))
   const ok = async () => {
     if (busy.current) return
-    const plain = (field: AskField, value: string) => (field.kind === 'text' ? value : value.trim())
+    const plain = (field: AskField, value: string) => (field.exact || field.kind === 'text' ? value : value.trim())
     const given = Object.fromEntries(fields.map((field) => [field.key, plain(field, valueOf(field))]))
     const changed = new Set(fields.filter((field) => given[field.key] !== plain(field, first(field))).map(({ key }) => key))
     const empty = fields.find((field) => !field.optional && field.kind !== 'check' && !given[field.key].trim())

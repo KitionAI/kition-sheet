@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-pivot-filter-names
+feature: sheet.pivot.tables
+intent: >-
+  The filter of a pivot table finds its items by the names they have. Items whose letters outside A to Z differ in case
+  are one item and are kept together, where records were left out of the totals. Dates grouped otherwise are all shown, as
+  their items have new names, where the table came out empty. A field moved to the report filters keeps its filter.
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: crates/engine/engine/src/cmd/pivot.rs
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, filter: items_are_filtered_and_folded_by_their_letters_whatever_the_alphabet }
+  - cargo-test: { package: kition-sheet-engine, filter: a_filter_goes_when_its_items_get_other_names }
+  - cargo-test: { package: kition-sheet-engine, filter: a_field_keeps_its_filter_on_the_way_to_the_report_filters }
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2027-01-02"

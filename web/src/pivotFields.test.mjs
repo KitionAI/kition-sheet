@@ -2,7 +2,7 @@
 // node --test src/pivotFields.test.mjs
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { askedItems, boxOf, dropped, fieldsLike, itemsLike, landsAt, movesOf, shownItems, ticked, toggled } from './pivotFields.ts'
+import { askedItems, boxOf, chosen, dropped, droppedOn, fieldsLike, itemsLike, landsAt, movesOf, shownItems, spelled, ticked, toggled } from './pivotFields.ts'
 
 /** What `pivot.fields` answers for rows by Region then City, columns by Quarter and two sums. */
 const pivot = {
@@ -63,6 +63,61 @@ test('a field ticked goes where its data fit: numbers to the values, words and d
 
 test('a field unticked leaves the table, from every box', () => {
   assert.deepEqual(ticked(pivot, field('Amount'), false), { command: 'pivot.removeField', params: { pivot: 7, field: 'Amount' } })
+})
+
+test('ticked twice before the panel shows the first, a field is there once', () => {
+  assert.equal(ticked(pivot, { ...field('Amount'), areas: [] }, true), null)
+  assert.equal(ticked(pivot, { ...field('Units'), areas: ['values'] }, false), null)
+  assert.equal(ticked(pivot, { ...field('Units'), name: 'Gone' }, true), null)
+})
+
+test('a drop on a panel that is a step behind goes by the table as it is', () => {
+  // Region was dropped on an empty box, which still looks empty as City is dropped there: City goes under it.
+  const seen = { ...pivot, rows: [] }
+  const now = { ...pivot, rows: [pivot.rows[0]], filters: [] }
+  const city = { from: null, field: 'City' }
+  assert.deepEqual(droppedOn(now, seen, city, { area: 'rows', gap: 0 }), { command: 'pivot.addField', params: { pivot: 7, field: 'City', area: 'rows' } })
+  // Before the field it was let go over, wherever that is now.
+  const [, held] = boxOf(pivot, 'rows')
+  const more = { ...pivot, rows: [{ ...pivot.rows[0], field: 'Product' }, ...pivot.rows], filters: [] }
+  assert.deepEqual(droppedOn(more, pivot, held, { area: 'rows', gap: 0 }), { command: 'pivot.moveField', params: { pivot: 7, field: 'City', from: 'rows', to: 'rows', position: 1 } })
+  // One that has left its box meanwhile is not moved again.
+  assert.equal(droppedOn(now, pivot, held, { area: 'columns', gap: 0 }), null)
+  assert.equal(droppedOn(now, pivot, held, null), null)
+  // With nothing between, it is the drop itself.
+  for (const gap of [0, 1, 2]) {
+    const both = [droppedOn(pivot, pivot, held, { area: 'rows', gap }), dropped(pivot, held, { area: 'rows', gap })]
+    assert.deepEqual(both[0], both[1])
+  }
+})
+
+test('a row of the menu that is so already, or whose field has gone, does nothing', () => {
+  const [region, city] = boxOf(pivot, 'rows')
+  const [date] = boxOf(pivot, 'columns')
+  assert.deepEqual(chosen(pivot, region, { sort: 'desc' }), { command: 'pivot.sort', params: { pivot: 7, field: 'Region', order: 'desc' } })
+  assert.equal(chosen(pivot, region, { sort: 'asc' }), null)
+  assert.deepEqual(chosen(pivot, date, { group: 'none' }), { command: 'pivot.group', params: { pivot: 7, field: 'Date', by: 'none' } })
+  assert.equal(chosen(pivot, date, { group: 'quarters' }), null)
+  assert.deepEqual(chosen(pivot, region, { collapse: true }), { command: 'pivot.collapse', params: { pivot: 7, field: 'Region', collapse: true } })
+  assert.equal(chosen(pivot, region, { collapse: false }), null, 'nothing is folded')
+  const folded = { ...pivot, rows: [{ ...pivot.rows[0], collapsed: ['East'] }, pivot.rows[1]] }
+  assert.deepEqual(chosen(folded, region, { collapse: false })?.params, { pivot: 7, field: 'Region', collapse: false })
+  assert.deepEqual(chosen(pivot, city, { move: 'up' }), movesOf(pivot, city)[0].step)
+  assert.deepEqual(chosen(pivot, region, { remove: true }), { command: 'pivot.removeField', params: { pivot: 7, field: 'Region', area: 'rows' } })
+  const without = { ...pivot, rows: [pivot.rows[1]] }
+  for (const what of [{ sort: 'desc' }, { move: 'columns' }, { collapse: true }, { remove: true }]) assert.equal(chosen(without, region, what), null)
+})
+
+test('a heading of the data whose case was changed is the same field; one renamed is lost', () => {
+  const now = spelled({ ...pivot, fields: pivot.fields.map((item) => ({ ...item, name: { Region: 'REGION', Date: 'date', City: 'Town', Product: 'product' }[item.name] ?? item.name })) })
+  assert.deepEqual(boxOf(now, 'rows').map(({ source, lost }) => [source, lost]), [['REGION', false], ['City', true]])
+  assert.deepEqual(boxOf(now, 'columns').map(({ source, lost }) => [source, lost]), [['date', false]])
+  assert.deepEqual(boxOf(now, 'filters').map(({ source, filtered }) => [source, filtered]), [['product', true]])
+  assert.deepEqual(boxOf(now, 'values').map(({ label, lost }) => [label, lost]), [['Sum of Amount', false], ['Average of Amount', false]])
+  assert.equal(dropped(now, { from: null, field: 'REGION' }, { area: 'rows', gap: 1 }), null, 'it is there')
+  // The engine tells other letters than A to Z apart by their case.
+  const accents = spelled({ ...pivot, rows: [{ ...pivot.rows[0], field: 'ÉTAT' }], fields: [{ ...pivot.fields[0], name: 'état' }] })
+  assert.equal(boxOf(accents, 'rows')[0].lost, true)
 })
 
 test('dropped from the list, a field is added at its place', () => {

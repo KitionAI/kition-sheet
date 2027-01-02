@@ -34,7 +34,7 @@ export type Pivot = {
 
 export type PivotStep = { command: string; params: Record<string, unknown> }
 /** A field in a box. `field` is the name a command takes: of a value, its heading, as one field can be counted in several ways. */
-export type PlacedField = { key: string; from: PivotArea; index: number; field: string; source: string; label: string; /** It shows only some of its items. */ filtered: boolean }
+export type PlacedField = { key: string; from: PivotArea; index: number; field: string; source: string; label: string; /** It shows only some of its items. */ filtered: boolean; /** The data have no field of its name any more: the table leaves it out. */ lost: boolean }
 /** What is dragged: a field of the list (`from` null), or one in a box. */
 export type Dragged = { from: null; field: string } | PlacedField
 /** Where it is let go: a box, before its field `gap` (without one, after the last). */
@@ -44,19 +44,31 @@ export type DropPlace = { area: PivotArea; gap?: number }
 const kept = (pivot: Pivot, area: PivotArea): Array<PivotAxisField | PivotValueField | PivotFilterField> => pivot[area]
 const nameIn = (area: PivotArea, held: PivotAxisField | PivotValueField | PivotFilterField) => (area === 'values' ? (held as PivotValueField).name : held.field)
 
+/** A name as the engine compares it: whatever the case of its letters A to Z. */
+const plain = (name: string) => name.replace(/[A-Z]+/g, (letters) => letters.toLowerCase())
+/** The table with its fields called as its data call them now: a heading whose case was changed is the same field. */
+export function spelled(pivot: Pivot): Pivot {
+  const names = new Map(pivot.fields.map(({ name }) => [plain(name), name]))
+  const now = <Held extends { field: string }>(held: Held[]) => held.map((item) => ({ ...item, field: names.get(plain(item.field)) ?? item.field }))
+  return { ...pivot, rows: now(pivot.rows), columns: now(pivot.columns), values: now(pivot.values), filters: now(pivot.filters) }
+}
+
 /** The fields a box lists. */
 export function boxOf(pivot: Pivot, area: PivotArea): PlacedField[] {
   const held = area === 'filters' ? pivot.filters.filter((filter) => filter.report) : kept(pivot, area)
   return held.map((item, index) => {
     const field = nameIn(area, item)
     const filtered = area !== 'values' && pivot.filters.some((filter) => filter.field === item.field && filter.selected != null)
-    return { key: `${area}:${field}`, from: area, index, field, source: item.field, label: field, filtered }
+    const lost = !pivot.fields.some(({ name }) => name === item.field)
+    return { key: `${area}:${field}`, from: area, index, field, source: item.field, label: field, filtered, lost }
   })
 }
 
-/** A field of the list ticked or unticked: numbers are added up, anything else (and a date) names the rows. */
-export function ticked(pivot: Pivot, field: PivotSourceField, on: boolean): PivotStep {
-  const params = { pivot: pivot.id, field: field.name }
+/** A field of the list ticked or unticked: numbers are added up, anything else (and a date) names the rows. Null when it is so already. */
+export function ticked(pivot: Pivot, { name }: PivotSourceField, on: boolean): PivotStep | null {
+  const field = pivot.fields.find((held) => held.name === name)
+  if (!field || field.areas.length > 0 === on) return null
+  const params = { pivot: pivot.id, field: name }
   if (!on) return { command: 'pivot.removeField', params }
   return { command: 'pivot.addField', params: { ...params, area: field.numeric && !field.date ? 'values' : 'rows' } }
 }
@@ -87,6 +99,36 @@ export function movesOf(pivot: Pivot, item: PlacedField): Array<{ id: 'up' | 'do
     { id: 'down', step: item.index < last ? dropped(pivot, item, { area: item.from, gap: item.index + 2 }) : null },
     ...PIVOT_AREAS.filter((area) => area !== item.from).map((area) => ({ id: area, step: dropped(pivot, item, { area }) })),
   ]
+}
+
+/** A placed field as the table has it `now`; undefined when it has left its box. */
+const placedNow = (now: Pivot, item: PlacedField) => boxOf(now, item.from).find(({ key }) => key === item.key)
+
+/** What a drop made on the panel while that showed `seen` does to the table as it is `now`, a step or more further on. */
+export function droppedOn(now: Pivot, seen: Pivot, dragged: Dragged, place: DropPlace | null): PivotStep | null {
+  const held = dragged.from ? placedNow(now, dragged) : dragged
+  if (!held) return null
+  if (!place) return dropped(now, held, null)
+  // The gap is the one before the field that was under it; under the last one, and in an empty box, it is the end.
+  const next = place.gap == null ? undefined : boxOf(seen, place.area)[place.gap]
+  const gap = next ? boxOf(now, place.area).findIndex(({ key }) => key === next.key) : -1
+  return dropped(now, held, { area: place.area, ...(gap < 0 ? {} : { gap }) })
+}
+
+/** A row of a placed field's menu. */
+export type Choice = { move: 'up' | 'down' | PivotArea } | { sort: PivotAxisField['sort'] } | { group: PivotAxisField['group'] } | { collapse: boolean } | { remove: true }
+/** What a row of a field's menu does to the table as it is `now`; null when it is so already, or the field has left its box. */
+export function chosen(now: Pivot, item: PlacedField, what: Choice): PivotStep | null {
+  const held = placedNow(now, item)
+  if (!held) return null
+  const params = { pivot: now.id, field: held.field }
+  if ('remove' in what) return { command: 'pivot.removeField', params: { ...params, area: held.from } }
+  if ('move' in what) return movesOf(now, held).find(({ id }) => id === what.move)?.step ?? null
+  const axis = held.from === 'rows' || held.from === 'columns' ? now[held.from][held.index] : undefined
+  if (!axis) return null
+  if ('sort' in what) return axis.sort === what.sort ? null : { command: 'pivot.sort', params: { ...params, order: what.sort } }
+  if ('group' in what) return axis.group === what.group ? null : { command: 'pivot.group', params: { ...params, by: what.group } }
+  return what.collapse || axis.collapsed.length ? { command: 'pivot.collapse', params: { ...params, collapse: what.collapse } } : null
 }
 
 /** The gap `y` is at among rows drawn one under another: before the first whose middle is below it. */

@@ -20,22 +20,21 @@ const plain = (source: string) => {
 /** Value Field Settings: a value's heading, how it is worked out, how it is shown, and its number format. */
 export function openValueSettings(editor: Editor, pivot: Pivot, value: PivotValueField) {
   const { t } = editor
-  const was = { name: value.name, function: value.function, showAs: value.showAs, numberFormat: value.numberFormat ?? '' }
   openAsk({
     title: t('pivotValueTitle', { field: value.field }),
     testId: 'sheet-pivot-value',
     fields: [
-      { key: 'function', kind: 'choice', label: t('pivotFunction'), value: was.function, choices: FUNCTIONS.map((name) => ({ value: name, label: t(`pivotFunction:${name}`) })) },
-      { key: 'showAs', kind: 'choice', label: t('pivotShowAs'), value: was.showAs, choices: SHOWN_AS.map((name) => ({ value: name, label: t(`pivotShowAs:${name}`) })) },
-      { key: 'name', label: t('pivotValueName'), value: was.name },
-      { key: 'numberFormat', label: t('pivotNumberFormat'), value: was.numberFormat, hint: '#,##0.00', optional: true },
+      { key: 'function', kind: 'choice', label: t('pivotFunction'), value: value.function, choices: FUNCTIONS.map((name) => ({ value: name, label: t(`pivotFunction:${name}`) })) },
+      { key: 'showAs', kind: 'choice', label: t('pivotShowAs'), value: value.showAs, choices: SHOWN_AS.map((name) => ({ value: name, label: t(`pivotShowAs:${name}`) })) },
+      { key: 'name', label: t('pivotValueName'), value: value.name, exact: true },
+      { key: 'numberFormat', label: t('pivotNumberFormat'), value: value.numberFormat ?? '', hint: '#,##0.00', optional: true, exact: true },
     ],
     start: 'function',
-    onOk: async (values) => {
+    onOk: async (values, changed) => {
+      if (!changed.size) return true
       // Only what changed: a heading the table made up follows the function, one typed here stays.
-      const changed = Object.fromEntries(Object.entries(was).flatMap(([key, held]) => (values[key] === held ? [] : [[key, key === 'numberFormat' ? values[key] || null : values[key]]])))
-      if (!Object.keys(changed).length) return true
-      return runPivot(editor, { command: 'pivot.valueSettings', params: { pivot: pivot.id, field: value.name, ...changed } })
+      const given = Object.fromEntries([...changed].map((key) => [key, key === 'numberFormat' ? values[key] || null : values[key]]))
+      return runPivot(editor, { command: 'pivot.valueSettings', params: { pivot: pivot.id, field: value.name, ...given } })
     },
   })
 }
@@ -48,7 +47,7 @@ export function openChangeSource(editor: Editor, pivot: Pick<Pivot, 'id' | 'sour
     testId: 'sheet-pivot-source',
     about: t('pivotSourceAbout'),
     fields: [{ key: 'source', label: t('pivotSource'), value: plain(pivot.source), hint: t('pivotSourceHint') }],
-    onOk: async ({ source }) => (source === plain(pivot.source) ? true : runPivot(editor, { command: 'pivot.changeSource', params: { pivot: pivot.id, source } })),
+    onOk: async ({ source }, changed) => (!changed.size ? true : runPivot(editor, { command: 'pivot.changeSource', params: { pivot: pivot.id, source } })),
   })
 }
 

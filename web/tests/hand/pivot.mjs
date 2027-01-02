@@ -238,9 +238,27 @@ const list = [
     await choose(e, 'rows:Region', 'filter')
     await shown(e, 'sheet-pivot-filter-item-North')
     assert.deepEqual(await Promise.all(REGIONS.map((region) => T(e, `sheet-pivot-filter-item-${region}`).isChecked())), [false, true, true, false])
+    // As it was opened, OK changes nothing; nor does the sorting it has already.
+    const before = await revision(e)
+    await T(e, 'sheet-pivot-filter-ok').click()
+    assert(await shown(e, 'sheet-pivot-filter', false))
+    await choose(e, 'rows:Region', 'sort-asc')
+    await e.wait(300)
+    assert.equal(await revision(e), before)
+    await choose(e, 'rows:Region', 'filter')
+    await shown(e, 'sheet-pivot-filter-item-North')
     await T(e, 'sheet-pivot-filter-all').click()
     await T(e, 'sheet-pivot-filter-ok').click()
     await reads(e, 'A8', [['Grand Total', sum(SALES)]])
+    // In the filters box a field shows the items it showed in the rows.
+    await choose(e, 'rows:Region', 'filter')
+    assert(await shown(e, 'sheet-pivot-filter-item-West'))
+    for (const region of ['East', 'North', 'South']) await T(e, `sheet-pivot-filter-item-${region}`).click()
+    await T(e, 'sheet-pivot-filter-ok').click()
+    await reads(e, 'A4', [['West', sum(of('West'))]])
+    await choose(e, 'rows:Region', 'filters')
+    await holds(e, 'filters', ['Region'])
+    await reads(e, 'A1', [['Region', 'West'], [null, null], ['Sum of Amount', null], [sum(of('West')), null]])
   }],
   ['dates', async (e) => {
     await made(e, 'Dates', { rows: ['Day'], columns: [] })
@@ -248,6 +266,65 @@ const list = [
     const year = (day) => (day < 46023 ? '2025' : '2026')
     const total = (wanted) => sum(SALES.filter(({ day }) => year(day) === wanted))
     await reads(e, 'B4', [[total('2025')], [total('2026')], [sum(SALES)]])
+    // A year left out, then the months: every month is there, and ticked in the filter.
+    await choose(e, 'rows:Day', 'filter')
+    await T(e, 'sheet-pivot-filter-item-2025').click()
+    await T(e, 'sheet-pivot-filter-ok').click()
+    await reads(e, 'A4', [['2026', total('2026')], ['Grand Total', total('2026')]])
+    await choose(e, 'rows:Day', 'group', 'group-months')
+    await reads(e, 'A4', [['Jan']])
+    assert.equal(await item(e, 'rows:Day').getByRole('img', { name: 'Filtered' }).count(), 0)
+    await choose(e, 'rows:Day', 'filter')
+    assert(await shown(e, 'sheet-pivot-filter-item-Jan'))
+    assert(await T(e, 'sheet-pivot-filter-all').isChecked())
+    await T(e, 'sheet-pivot-filter-cancel').click()
+  }],
+  ['quick', async (e) => {
+    // Pressed again before the panel shows the first: each goes by what the one before it left.
+    await create(e, 'Quick')
+    await e.frame().evaluate(() => {
+      for (const name of ['Amount', 'Amount', 'Region', 'Quarter', 'Region']) document.querySelector(`[data-testid="sheet-pivot-field-${name}"] input`).click()
+    })
+    await holds(e, 'rows', ['Region', 'Quarter'])
+    await holds(e, 'values', ['Sum of Amount'])
+    await e.wait(300)
+    await holds(e, 'rows', ['Region', 'Quarter'])
+    await holds(e, 'values', ['Sum of Amount'])
+    for (const fields of [['Region'], [], []]) {
+      await undo(e)
+      await holds(e, 'rows', fields)
+    }
+    await holds(e, 'values', [])
+  }],
+  ['lost', async (e) => {
+    // A heading of the data gets another name: the field stands in its box crossed out, and can only leave.
+    await made(e, 'Lost')
+    const { id } = (await e.details()).pivotInfo
+    const rename = (cell, name) => e.agent([{ command: 'cell.set', params: { cell: `Lost!${cell}`, input: name } }, { command: 'pivot.refresh', params: { pivot: id } }])
+    await rename('A1', 'REGION')
+    await holds(e, 'rows', ['REGION'])
+    await rename('A1', 'Area')
+    await shown(e, 'sheet-pivot-field-Area')
+    assert.match(await item(e, 'rows:Region').getAttribute('title'), /no longer has a field “Region”/)
+    await item(e, 'rows:Region').click()
+    assert(await shown(e, 'sheet-pivot-item-rows:Region-lost'))
+    assert.equal(await T(e, 'sheet-pivot-item-rows:Region-filter').count(), 0)
+    await T(e, 'sheet-pivot-item-rows:Region-remove').click()
+    await holds(e, 'rows', [])
+    await field(e, 'Area').locator('input').click()
+    await holds(e, 'rows', ['Area'])
+    await reads(e, 'A4', table(sum))
+    // A heading is taken away: the data is no list any more, and the table is given other cells from the panel.
+    await e.agent([{ command: 'cell.set', params: { cell: 'Lost!B1', input: '' } }])
+    await e.click('A6')
+    assert(await shown(e, 'sheet-pivot-lost'))
+    await T(e, 'sheet-pivot-lost').getByRole('button').click()
+    assert(await shown(e, 'sheet-pivot-source'))
+    await T(e, 'sheet-pivot-source-source').fill('Lost!C1:D49')
+    await T(e, 'sheet-pivot-source-ok').click()
+    assert(await shown(e, 'sheet-pivot-list'), 'its fields are back')
+    await holds(e, 'rows', [])
+    await reads(e, 'A3', [['Sum of Amount'], [sum(SALES)]])
   }],
   ['tabs', async (e) => {
     await made(e, 'Tabs')
@@ -294,6 +371,26 @@ const list = [
     assert(await shown(e, 'sheet-pivot-source', false))
     await e.wait(300)
     assert.equal(await revision(e), before)
+    // A heading that ends with a space is as good as any: confirmed it stays, and the value can be changed.
+    await e.agent([{ command: 'pivot.valueSettings', params: { pivot: id, index: 0, name: 'Amount ' } }])
+    await holds(e, 'values', ['Amount '])
+    for (const [made, change] of [[sum, null], [mean, 'average'], [sum, 'sum']]) {
+      const then = await revision(e)
+      await choose(e, 'values:Amount ', 'settings')
+      assert(await shown(e, 'sheet-pivot-value'))
+      if (change) await T(e, 'sheet-pivot-value-function').selectOption(change)
+      await T(e, 'sheet-pivot-value-ok').click()
+      assert(await shown(e, 'sheet-pivot-value', false), 'it is not refused')
+      if (!change) assert.equal(await revision(e), then)
+      await reads(e, 'C7', [[made(of('South', 'Q2'))]])
+    }
+    // The last column goes with the cell that is selected in it: the panel and the tabs stay, in the table.
+    await e.click('E9')
+    await choose(e, 'columns:Quarter', 'remove')
+    await holds(e, 'columns', [])
+    assert.equal((await e.details()).active, 'B8')
+    await undo(e)
+    await holds(e, 'columns', ['Quarter'])
     await T(e, 'sheet-pivot-delete').click()
     await reads(e, 'A4', [[null, null], [null, null]])
     assert((await revision(e)) > before)
@@ -380,6 +477,7 @@ const list = [
     await e.until(async () => (await e.details()).sheet != null, 60)
     await e.click('B6')
     assert.ok((await e.details()).pivotInfo, 'the cell is in the table')
+    await e.wait(500)
     assert.equal(await T(e, 'sheet-pivot-panel').count(), 0, 'a viewer has no fields to drag')
     assert.equal(await e.kit.locator('[data-testid^=ribbon-tab-pivot]').count(), 0)
   }],

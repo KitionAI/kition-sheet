@@ -169,6 +169,11 @@ test('what a pivot table, a table or a size refuses is in the language of the ed
 test('a refusal written for an agent tells a person what to do, without the names of parameters', () => {
   const [en, zh] = [strings('en-US'), strings('zh-CN')]
   for (const [message, english, chinese] of [
+    ['invalid parameters for `pivot.moveField`: no field `Region` in the source data', 'The data of this pivot table has no field “Region”.', '此数据透视表的数据源中没有“Region”字段。'],
+    ["invalid parameters for `pivot.moveField`: `City` isn't in the rows area", '“City” is no longer where it was in the pivot table.', '“City”已不在数据透视表的原位置。'],
+    ["invalid parameters for `pivot.removeField`: `City` isn't in the pivot table", '“City” is no longer where it was in the pivot table.', '“City”已不在数据透视表的原位置。'],
+    ['invalid parameters for `pivot`: no pivot table `3`', 'This pivot table is no longer in the workbook.', '工作簿中已没有此数据透视表。'],
+    ['command `pivot` is not available right now: select a cell in a pivot table (or pass `pivot`)', 'Select a cell in a pivot table first.', '请先选定数据透视表中的一个单元格。'],
     [
       "The reference isn't valid. Select a cell in a range with labeled columns, or pass `source`.",
       "The reference isn't valid. Select a cell in a range with labeled columns.",

@@ -1163,7 +1163,7 @@ features:
     paths: [crates/engine/engine/src/cmd/pivot.rs, bindings/wasm/src/pivots.rs, bindings/wasm/tests/pivot_info.rs, web/src/pivotFields.ts, web/src/pivotFields.test.mjs, web/src/pivotRun.ts, web/src/PivotPanel.tsx, web/src/PivotFilter.tsx, web/src/ribbon/PivotTabs.tsx, web/src/ribbon/pivotWindows.ts, web/tests/hand/pivot.mjs]
     target: "Excel"
     gap: "Calculated fields and items, slicers, timelines and pivot charts are missing, and so are renaming, moving, clearing and selecting a table, blank rows between groups, banding and header choices for its style, and the grid's own + and − buttons and filter arrows on its headings. Numbers are not grouped. A source is typed, not picked on the grid. A field's filter lists its items by name, without conditions."
-    cases: [regressions/issue-pivot-place, sheet.pivot.tables/save-reopen, sheet.pivot.tables/by-hand, regressions/issue-pivot-field-leaves-its-values, regressions/issue-pivot-bool-error-source, regressions/issue-pivot-filter-of-an-error-item]
+    cases: [regressions/issue-pivot-place, sheet.pivot.tables/save-reopen, sheet.pivot.tables/by-hand, regressions/issue-pivot-field-leaves-its-values, regressions/issue-pivot-lost-source, regressions/issue-pivot-filter-names, regressions/issue-pivot-bool-error-source, regressions/issue-pivot-filter-of-an-error-item]
     since: "2026-11-17"
   - id: sheet.review.comments
     title: "Notes and threaded comments"
