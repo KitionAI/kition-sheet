@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-undo-once-more-in-chinese
+feature: sheet.editor.ribbon-answers
+intent: >-
+  Undo or Redo pressed once more than there are steps, and Fill at the edge of the sheet, say so in the editor's
+  language.
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/src/localizeError.test.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, --test, --test-name-pattern, "nothing to undo", src/localizeError.test.mjs]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: []
+timeout_s: 120
+since: "2027-01-02"

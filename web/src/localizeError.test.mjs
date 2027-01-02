@@ -190,3 +190,11 @@ test('what the Data and Draw tabs refuse says what to do next, without a command
     assert.equal(localizeError(zh.phrase, zh.t, message), chinese)
   }
 })
+
+test('nothing to undo, to redo or to fill from is said in Chinese', () => {
+  const { t, phrase } = strings('zh-CN')
+  assert.equal(localizeError(phrase, t, 'command `edit.undo` is not available right now: nothing to undo'), '没有可撤销的操作。')
+  assert.equal(localizeError(phrase, t, 'command `edit.redo` is not available right now: nothing to redo'), '没有可恢复的操作。')
+  for (const edge of ['above row 1', 'below the last row', 'before column A', 'after the last column'])
+    assert.equal(localizeError(phrase, t, `Nothing was filled: there are no cells ${edge} to take from.`), '没有填充：那一侧没有可以取用的单元格。')
+})

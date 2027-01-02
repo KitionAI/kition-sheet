@@ -78,6 +78,7 @@
   Print boxes and Sheet Right-to-Left say what they did or found.
 - Every function has its description in Chinese in a Chinese editor, and a search in Insert Function lists the function of that
   name first.
+- File › Properties, and Undo pressed once more than there are steps, are in the editor's language.
 
 ## 0.2.2027010117
 

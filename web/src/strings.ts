@@ -1411,6 +1411,8 @@ const enUS: Catalog = {
   notesConverted: 'Notes that are comments now: {count}.',
   notesNoneHere: 'This sheet has no notes.',
   noteNone: '{cell} has no note.',
+  errorNothingToUndo: 'There is nothing to undo.',
+  errorNothingToRedo: 'There is nothing to redo.',
   errorNothingToFillFrom: 'Nothing was filled: there are no cells on that side to take from.',
   pageAbout: 'How the sheet "{sheet}" is printed, and saved as a PDF.',
   'page:orientation': 'Orientation',
@@ -2476,6 +2478,8 @@ const zhCN: Catalog = {
   notesConverted: '已将 {count} 条备注转换为批注。',
   notesNoneHere: '此工作表中没有备注。',
   noteNone: '单元格 {cell} 没有备注。',
+  errorNothingToUndo: '没有可撤销的操作。',
+  errorNothingToRedo: '没有可恢复的操作。',
   errorNothingToFillFrom: '没有填充：那一侧没有可以取用的单元格。',
   pageAbout: '工作表“{sheet}”打印和存为 PDF 时的页面。',
   'page:orientation': '纸张方向',
@@ -2794,6 +2798,12 @@ export const PHRASES: Record<string, Record<string, string>> = {
     Bad: '差',
     Neutral: '适中',
     Title: '标题',
+    // The workbook's own properties (File › Properties).
+    Author: '作者',
+    Company: '单位',
+    Description: '说明',
+    Keywords: '关键字',
+    Subject: '主题',
     Total: '汇总',
     'Heading 1': '标题 1',
     'Heading 2': '标题 2',
@@ -3031,6 +3041,9 @@ type Translate = (key: string, params?: Record<string, string | number>) => stri
 
 /** Open-failure and other engine messages with a part that varies, and their catalog keys. */
 const ERROR_PATTERNS: Array<[RegExp, string, string[]]> = [
+  // Undo pressed once more than there are steps, before its button greyed.
+  [/^command `[^`]+` is not available right now: nothing to undo$/, 'errorNothingToUndo', []],
+  [/^command `[^`]+` is not available right now: nothing to redo$/, 'errorNothingToRedo', []],
   [/^Nothing was filled: there are no cells (?:above|below|before|after) [\w ]+ to take from\.$/, 'errorNothingToFillFrom', []],
   [/^command `([^`]+)` is not available right now: ([\s\S]*)$/, 'errorUnavailable', ['command', 'reason']],
   [/^invalid parameters for `data\.dataTable`: no formula to calculate in (\S+): /, 'errorDataTableEmpty', ['range']],
