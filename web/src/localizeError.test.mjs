@@ -118,3 +118,60 @@ test('cells that would move a part of merged cells or of a header are refused in
     assert.equal(localizeError(zh.phrase, zh.t, message), chinese)
   }
 })
+
+test('the reason a formula is refused for is in the language of the editor', () => {
+  const [en, zh] = [strings('en-US'), strings('zh-CN')]
+  for (const [reason, chinese] of [
+    ['unexpected `)`', '“)”的位置不对'],
+    ['unexpected a space', '空格的位置不对'],
+    ['unexpected `"1 or 2, `"`', '“"1 or 2, `"”的位置不对'],
+    ['expected `)`, found end of formula', '这里应为“)”，却是公式结尾'],
+    ['expected `,`, `;` or `}`, found `(`', '这里应为“,”、“;”或“}”，却是“(”'],
+    ['unterminated text', '文本缺少右引号'],
+    ['unexpected character `§`', '不能使用字符“§”'],
+    ['ROUND takes 2 arguments, not 1', 'ROUND 的参数个数不对：应为 2 个，现有 1 个'],
+    ['TODAY takes no arguments, not 1', 'TODAY 的参数个数不对：不应有参数，现有 1 个'],
+    ['SUM takes at least 1 argument, not 0', 'SUM 的参数个数不对：至少 1 个，现有 0 个'],
+    ['VLOOKUP takes 3 to 4 arguments, not 2', 'VLOOKUP 的参数个数不对：应为 3 到 4 个，现有 2 个'],
+  ]) {
+    const message = `There's a problem with this formula: ${reason}`
+    assert.equal(localizeError(en.phrase, en.t, message), message)
+    assert.equal(localizeError(zh.phrase, zh.t, 'step 0 (`cell.input`) failed: ' + message), `公式存在错误：${chinese}`)
+  }
+})
+
+test('what a pivot table, a table or a size refuses is in the language of the editor', () => {
+  const [en, zh] = [strings('en-US'), strings('zh-CN')]
+  for (const [message, chinese] of [
+    ['A pivot table can have at most 32 row and column fields.', '数据透视表最多可以有 32 个行字段和列字段。'],
+    ['A pivot table report cannot overlap a table.', '数据透视表不能与表格重叠。'],
+    ['The table needs a header row to be used as a pivot table source.', '表格要有标题行，才能用作数据透视表的数据源。'],
+    ['Cannot group that selection.', '选定区域不能分组。'],
+    ['A table style named “Ledger” already exists. Enter another name.', '已有名为“Ledger”的表格样式。请输入其他名称。'],
+    ['Row height must be between 0 and 409.5 points.', '行高必须介于 0 到 409.5 磅之间。'],
+  ]) {
+    assert.equal(localizeError(en.phrase, en.t, message), message)
+    assert.equal(localizeError(zh.phrase, zh.t, message), chinese)
+  }
+  const refused = 'command `table.insert` is not available right now: select one range (not several) to format as a table'
+  assert.equal(localizeError(zh.phrase, zh.t, refused), '命令现在不可用：只能选定一个区域来套用表格样式，不能选定多个区域')
+})
+
+test('a refusal written for an agent tells a person what to do, without the names of parameters', () => {
+  const [en, zh] = [strings('en-US'), strings('zh-CN')]
+  for (const [message, english, chinese] of [
+    [
+      "The reference isn't valid. Select a cell in a range with labeled columns, or pass `source`.",
+      "The reference isn't valid. Select a cell in a range with labeled columns.",
+      '引用无效。请选定有列标题的数据区域中的一个单元格。',
+    ],
+    [
+      'invalid parameters for `data.dataTable`: no formula to calculate in B1:C1: a data table has its formulas there (with `columnInput`, in the first row of `range` from its second column), nothing was written',
+      'There is no formula in B1:C1. A data table calculates with the formulas there: type one, then make the table again.',
+      'B1:C1 中没有公式。模拟运算表要用那里的公式来计算：请先输入公式，再建立模拟运算表。',
+    ],
+  ]) {
+    assert.equal(localizeError(en.phrase, en.t, message), english)
+    assert.equal(localizeError(zh.phrase, zh.t, message), chinese)
+  }
+})

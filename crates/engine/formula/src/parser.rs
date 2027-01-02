@@ -43,13 +43,30 @@ pub(crate) fn read(src: &str, locale: crate::FormulaLocale) -> Result<(Expr, boo
     }
 }
 
+/// A token as it is typed, for a message to the person who typed it.
 fn describe(t: &Tok) -> String {
-    match t {
-        Tok::RParen => "`)`".into(),
-        Tok::Comma => "`,`".into(),
-        Tok::Eof => "end of formula".into(),
-        other => format!("{other:?}"),
-    }
+    let typed = match t {
+        Tok::Eof => return "end of formula".into(),
+        Tok::Space => return "a space".into(),
+        Tok::Number(n) => n.to_string(),
+        Tok::Text(text) => format!("\"{text}\""),
+        Tok::Bool(value) => value.to_string().to_uppercase(),
+        Tok::Error(error) => error.as_str().into(),
+        Tok::Word(word) => word.clone(),
+        Tok::Sheet(name, None) => format!("{name}!"),
+        Tok::Sheet(first, Some(last)) => format!("{first}:{last}!"),
+        Tok::Func(name) => format!("{name}("),
+        Tok::Struct(body) => format!("[{body}]"),
+        Tok::Op(op) => (*op).into(),
+        Tok::LParen => "(".into(),
+        Tok::RParen => ")".into(),
+        Tok::LBrace => "{".into(),
+        Tok::RBrace => "}".into(),
+        Tok::Comma => ",".into(),
+        Tok::Semicolon => ";".into(),
+        Tok::Colon => ":".into(),
+    };
+    format!("`{typed}`")
 }
 
 /// Keeps a space token only where it is the intersection operator: between the end of an

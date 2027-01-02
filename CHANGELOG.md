@@ -13,6 +13,8 @@
   Dependents, Recommended Pivot Tables, Circle Invalid Data, Custom Views, Selection Pane, Workbook Statistics and Check
   Accessibility. Watch Window, Remove Arrows, Thesaurus, Queries & Connections and the View tab's Hide and Unhide, which have
   nothing behind them in the editor, are off the ribbon; an agent still runs their commands.
+- The reason a formula is refused for names what was typed as it was typed, and is said in Chinese in a Chinese editor, as
+  are the refusals of pivot tables, tables and line sizes.
 
 ## 0.2.2027010117
 

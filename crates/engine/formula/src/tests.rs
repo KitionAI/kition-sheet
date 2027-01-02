@@ -231,6 +231,23 @@ fn errors() {
     }
 }
 
+/// An error names what was typed as it was typed, not how the parser holds it.
+#[test]
+fn errors_name_what_was_typed() {
+    for (bad, message) in [
+        (")", "unexpected `)`"),
+        ("1 2", "unexpected `2`"),
+        ("1 TRUE", "unexpected `TRUE`"),
+        ("1 \"two\"", "unexpected `\"two\"`"),
+        ("1 SUM(2)", "unexpected `SUM(`"),
+        ("{1,A1}", "array constants may only contain constants, found `A1`"),
+        ("(1;2)", "expected `)`, found `;`"),
+        ("SUM(1", "expected `,` or `)`, found end of formula"),
+    ] {
+        assert_eq!(parse(bad).unwrap_err().msg, message, "{bad}");
+    }
+}
+
 #[test]
 fn no_panic_on_garbage() {
     let samples =

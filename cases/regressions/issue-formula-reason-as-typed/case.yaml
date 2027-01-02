@@ -1,0 +1,27 @@
+format: 1
+id: regressions/issue-formula-reason-as-typed
+feature: sheet.editor.shortcuts
+intent: >-
+  The reason a formula is refused for names what was typed as it was typed (`2`, `SUM(`), not how the parser holds it,
+  and the editor says every such reason, and what a pivot table, a table or a line's size refuses, in Chinese too.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: crates/engine/formula/src/tests.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-formula
+      filter: errors_name_what_was_typed
+  - exec:
+      cmd: [node, --test, web/src/localizeError.test.mjs]
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+  - actual: out:exec
+    compare: exit
+    value: 0
+since: "2027-01-01"
