@@ -123,7 +123,7 @@ test('the reason a formula is refused for is in the language of the editor', () 
   const [en, zh] = [strings('en-US'), strings('zh-CN')]
   for (const [reason, chinese] of [
     ['unexpected `)`', '“)”的位置不对'],
-    ['unexpected a space', '空格的位置不对'],
+    ['unexpected space', '空格的位置不对'],
     ['unexpected `"1 or 2, `"`', '“"1 or 2, `"”的位置不对'],
     ['expected `)`, found end of formula', '这里应为“)”，却是公式结尾'],
     ['expected `,`, `;` or `}`, found `(`', '这里应为“,”、“;”或“}”，却是“(”'],

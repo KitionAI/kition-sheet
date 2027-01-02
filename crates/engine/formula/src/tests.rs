@@ -243,6 +243,12 @@ fn errors_name_what_was_typed() {
         ("{1,A1}", "array constants may only contain constants, found `A1`"),
         ("(1;2)", "expected `)`, found `;`"),
         ("SUM(1", "expected `,` or `)`, found end of formula"),
+        // Its number, its case and its quotes as they were typed.
+        ("(1 2.50", "expected `)`, found `2.50`"),
+        ("1 true", "unexpected `true`"),
+        ("1 \"a \"\"b\"\"\"", "unexpected `\"a \"\"b\"\"\"`"),
+        ("1 'My Sheet'!A1", "unexpected `'My Sheet'!`"),
+        ("1 Sales[Count]", "unexpected `Sales`"),
     ] {
         assert_eq!(parse(bad).unwrap_err().msg, message, "{bad}");
     }

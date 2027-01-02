@@ -2077,6 +2077,7 @@ export const PHRASES: Record<string, Record<string, string>> = {
     'There is nothing in the selected rows or columns to format as a table.': '所选行或列中没有可套用表格样式的内容。',
     "There's a problem with this formula.": '公式存在错误。',
     'unexpected end of formula': '公式没有写完',
+    'unexpected space': '空格的位置不对',
     'a parameter in square brackets can only be followed by others in square brackets': '方括号里的参数后面，只能再写方括号里的参数',
     'end of formula': '公式结尾',
     'a space': '空格',
