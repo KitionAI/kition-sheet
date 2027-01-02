@@ -401,11 +401,13 @@ pub fn series(cx: &mut Ctx, sheet: usize, r: RangeRef, rows: bool, kind: &str, s
         let first_cell = if rows { CellRef::new(lane, r.start.col) } else { CellRef::new(r.start.row, lane) };
         let Some(start) = sh.value(first_cell).as_f64() else { continue };
         let style = sh.style_id(first_cell);
+        // From a number that is no date, the step is added as in a linear series.
+        let dated = kind == "date" && datetime_from_serial(sys, start).is_some();
         let mut v = start;
         for i in 1..len {
             v = match kind {
                 "growth" => v * step,
-                "date" => {
+                "date" if dated => {
                     let months = |each: i64| (step as i64).checked_mul(each)?.checked_mul(i64::from(i));
                     let next = match unit {
                         "month" => months(1).and_then(|m| add_months_clamped(sys, start, m)),

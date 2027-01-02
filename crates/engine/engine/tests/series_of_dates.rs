@@ -77,6 +77,31 @@ fn filled_back(unit: &str) -> (Session, Result<Value, String>) {
     filled(day(1910, 12, 31), 40_000, json!({ "dateUnit": unit, "step": -1, "stop": day(1900, 1, 2) }))
 }
 
+/// Columns are filled each by itself: one that does not start with a date goes on by the step, and the dates beside it are
+/// filled all the same.
+#[test]
+fn a_column_that_starts_with_no_date_does_not_stop_the_others() {
+    let today = day(2027, 1, 1);
+    let first = [("day", day(2027, 1, 2)), ("weekday", day(2027, 1, 4)), ("month", day(2027, 2, 1)), ("year", day(2028, 1, 1))];
+    for (unit, next) in first {
+        for other in [-200.0, 3_000_000.0] {
+            let mut s = Session::new();
+            s.new_workbook();
+            s.execute("range.setValues", json!({ "range": "A1", "values": [[today, other, "text"]] })).unwrap();
+            s.execute("edit.fillSeries", json!({ "range": "A1:C10", "direction": "columns", "kind": "date", "dateUnit": unit }))
+                .unwrap_or_else(|why| panic!("{unit}, beside {other}: {why}"));
+            let sheet = s.doc().unwrap().wb.active().unwrap();
+            let at = |row, col| sheet.value(CellRef::new(row, col));
+            assert_eq!(at(1, 0), CellValue::Number(next), "{unit}, beside {other}");
+            assert!(matches!(at(9, 0), CellValue::Number(last) if last > next), "{unit}, beside {other}");
+            for row in 0..10 {
+                assert_eq!(at(row, 1), CellValue::Number(other + f64::from(row)), "{unit}, from {other}, row {row}");
+            }
+            assert_eq!(at(1, 2), CellValue::Empty, "{unit}: nothing goes on from text");
+        }
+    }
+}
+
 /// Every step from every day of a week is as many weekdays on, as counted one by one.
 #[test]
 fn weekdays_are_counted_one_by_one_whatever_the_step() {
