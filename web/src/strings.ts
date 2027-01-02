@@ -2305,6 +2305,9 @@ export const PHRASES: Record<string, Record<string, string>> = {
     Window: '窗口',
     // Engine messages the editor shows (a command refused).
     "You can't change part of an array.": '不能更改数组的某一部分。',
+    'Another editor removed the object you were editing.': '正在编辑的内容已被他人删除。',
+    "The object you had selected isn't there any more. To type in a cell, click the cell first.": '所选对象已不存在。要在单元格中输入，请先单击该单元格。',
+    'No object is selected now. To clear cells, click them first.': '当前没有选中的对象。要清除单元格内容，请先单击单元格。',
     "A checkbox can't be typed in. Clear its contents, then type.": '复选框不可直接编辑，请删除后再插入',
     "A checkbox cell can't hold a link.": '复选框单元格不能插入链接。',
     "A table's header row can't hold pictures.": '标题行不能包含图片。',

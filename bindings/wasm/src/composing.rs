@@ -10,6 +10,7 @@
 //! window opens beside the cell.
 
 use super::*;
+use crate::objects::Gone;
 
 /// The longest composition shown, in characters.
 const LONGEST: usize = 1000;
@@ -40,7 +41,7 @@ impl SheetDocument {
         }
         if self.editing.is_none() {
             let cell = self.active();
-            if self.shape_edit.is_some() || self.session.selected_shape.is_some() || self.shows_checkbox(cell) {
+            if self.shape_edit.is_some() || self.session.selected_shape.is_some() || self.gone == Some(Gone::Lost) || self.shows_checkbox(cell) {
                 return Ok(json!({ "editing": false }));
             }
             // In a locked cell the first of it is refused, once for the composition.

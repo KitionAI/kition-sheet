@@ -98,6 +98,7 @@ impl SheetDocument {
     fn select_drawing(&mut self, drawing: Option<u32>) {
         self.session.selected_shape = drawing;
         self.also_selected.clear();
+        self.gone = None;
         self.edits += 1;
     }
 }

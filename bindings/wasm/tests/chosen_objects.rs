@@ -185,6 +185,138 @@ fn a_shape_in_a_group_is_selected_with_it_and_delete_never_reaches_the_cell() {
     assert_eq!(doc.inspect().unwrap()["shapes"], json!([]));
 }
 
+fn press(doc: &mut SheetDocument, key: &str) {
+    KitTools::key(doc, key, ToolMods::default(), 1.0).unwrap();
+}
+
+/// What the cell `B2` holds.
+fn held(doc: &mut SheetDocument) -> Value {
+    run(doc, "cell.get", json!({ "cell": "B2" }))["value"].clone()
+}
+
+/// How many notices the person was shown, and the last one.
+fn told(doc: &SheetDocument) -> (u64, String) {
+    let notice = doc.inspect().unwrap()["notice"].clone();
+    (notice["seq"].as_u64().unwrap_or(0), notice["text"].as_str().unwrap_or_default().to_owned())
+}
+
+/// Two shapes chosen with Shift over a cell with 7: a key does to both what it does to one, in one undo step, and the
+/// next Delete, pressed because it seemed to have left one, is not for the cell.
+#[test]
+fn a_key_is_for_every_selected_object_and_never_for_the_cell_under_them() {
+    let mut doc = SheetDocument::create("Several.xlsx", 0, 0).unwrap();
+    run(&mut doc, "cell.set", json!({ "cell": "B2", "input": "7" }));
+    run(&mut doc, "select.set", json!({ "range": "B2" }));
+    let ids: Vec<String> = ["E2", "E12", "E22"].map(|at| insert(&mut doc, "shape.insert", json!({ "kind": "rectangle", "at": at }))).to_vec();
+    let [first, second, third] = [0, 1, 2].map(|at| middle(&mut doc, &ids[at]));
+    click(&mut doc, &[first, second]);
+    press(&mut doc, "ArrowDown");
+    let moved = [0, 1, 2].map(|at| middle(&mut doc, &ids[at]).1);
+    assert!(moved[0] > first.1 && (moved[1] - second.1 - (moved[0] - first.1)).abs() < 0.01, "both move: {moved:?}");
+    assert!((moved[2] - third.1).abs() < 0.01, "the other stays");
+
+    let left = |doc: &mut SheetDocument| run(doc, "arrange.selectionPane", json!({})).as_array().unwrap().len();
+    press(&mut doc, "Delete");
+    assert_eq!((left(&mut doc), doc.inspect().unwrap()["shapes"].clone()), (1, json!([])), "both are deleted");
+    let before = told(&doc).0;
+    for key in ["Delete", "Backspace"] {
+        press(&mut doc, key);
+        assert_eq!(held(&mut doc), json!(7.0), "{key}");
+    }
+    let sentence = "No object is selected now. To clear cells, click them first.";
+    assert_eq!(told(&doc), (before + 2, sentence.to_owned()));
+    run(&mut doc, "edit.undo", json!({}));
+    assert_eq!((left(&mut doc), held(&mut doc)), (3, json!(7.0)), "one step brings both back");
+    press(&mut doc, "Delete");
+    assert_eq!((left(&mut doc), held(&mut doc), told(&doc)), (3, json!(7.0), (before + 3, sentence.to_owned())), "back, and not selected");
+
+    // The cells take the keys again once one is used for them, and typing at once.
+    click(&mut doc, &[third]);
+    press(&mut doc, "Delete");
+    press(&mut doc, "ArrowUp");
+    press(&mut doc, "ArrowDown");
+    press(&mut doc, "Delete");
+    assert_eq!(held(&mut doc), Value::Null);
+    click(&mut doc, &[first]);
+    press(&mut doc, "Delete");
+    KitTools::text(&mut doc, "9", 1.0).unwrap();
+    press(&mut doc, "Enter");
+    assert_eq!(held(&mut doc), json!(9.0));
+}
+
+/// One of two selected objects deleted by someone else: Delete deletes the one there is.
+#[test]
+fn a_selected_object_that_is_gone_does_not_keep_the_others() {
+    let mut doc = SheetDocument::create("Several.xlsx", 0, 0).unwrap();
+    let ids: Vec<String> = ["E2", "E12"].map(|at| insert(&mut doc, "shape.insert", json!({ "kind": "rectangle", "at": at }))).to_vec();
+    let [first, second] = [0, 1].map(|at| middle(&mut doc, &ids[at]));
+    click(&mut doc, &[first, second]);
+    deleted_by_another(&mut doc, &ids[1]);
+    press(&mut doc, "Delete");
+    assert_eq!(run(&mut doc, "arrange.selectionPane", json!({})), json!([]));
+}
+
+/// Someone else deletes the object `id`, and this editor takes their change in.
+fn deleted_by_another(doc: &mut SheetDocument, id: &str) {
+    let mut other = SheetDocument::open_with_kdm_state("Gone.xlsx", &[], &doc.snapshot().unwrap(), &doc.blobs().unwrap()).unwrap();
+    run(&mut other, "drawing.delete", json!({ "ids": [id] }));
+    let changes = other.export_changes(&doc.version().unwrap()).unwrap();
+    doc.import_changes(&changes).unwrap();
+}
+
+/// A word typed at an object that someone else deleted goes to no cell, by key or from an input method, whether the
+/// object was selected or typed in, and whether another editor or an agent in this one deleted it. The person is told.
+#[test]
+fn nothing_typed_at_an_object_that_is_gone_goes_to_a_cell() {
+    for typing in [false, true] {
+        for by_agent in [false, true] {
+            let case = format!("typing {typing}, by an agent {by_agent}");
+            let mut doc = SheetDocument::create("Gone.xlsx", 0, 0).unwrap();
+            run(&mut doc, "cell.set", json!({ "cell": "B2", "input": "7" }));
+            run(&mut doc, "select.set", json!({ "range": "B2" }));
+            let shape = insert(&mut doc, "shape.insert", json!({ "kind": "rectangle", "at": "B2" }));
+            run(&mut doc, "select.gridPoints", json!({ "id": shape }));
+            if typing {
+                KitTools::text(&mut doc, "Su", 1.0).unwrap();
+            }
+            if by_agent {
+                // As the editor runs an agent's commands: in a state of their own, and the person's put back after them.
+                let state = doc.editor_state();
+                doc.execute_as("drawing.delete", json!({ "ids": [format!("drawing:{shape}")] }), &kition_sheet_engine::Origin::agent("ada")).unwrap();
+                doc.restore_editor_state(&state).unwrap();
+            } else {
+                deleted_by_another(&mut doc, &shape);
+            }
+            let before = told(&doc).0;
+            for letter in ["T", "o", "t", "a", "l"] {
+                run(&mut doc, "editor.preedit", json!({ "text": letter }));
+                assert_eq!(doc.inspect().unwrap()["editing"], json!(false), "{case}: {letter} composed");
+                run(&mut doc, "editor.preedit", json!({ "text": "" }));
+                KitTools::text(&mut doc, letter, 1.0).unwrap();
+            }
+            press(&mut doc, "Backspace");
+            press(&mut doc, "Delete");
+            let shown = doc.inspect().unwrap();
+            assert_eq!((&shown["editing"], &shown["active"], held(&mut doc)), (&json!(false), &json!("B2"), json!(7.0)), "{case}");
+            assert_eq!(
+                told(&doc),
+                (before + 7, "The object you had selected isn't there any more. To type in a cell, click the cell first.".to_owned()),
+                "{case}"
+            );
+            // A cell clicked takes the keys again, and so does one gone to by its name.
+            if typing {
+                click(&mut doc, &[(160.0, 52.0)]);
+            } else {
+                run(&mut doc, "edit.goTo", json!({ "reference": "B3" }));
+                run(&mut doc, "edit.goTo", json!({ "reference": "B2" }));
+            }
+            KitTools::text(&mut doc, "8", 1.0).unwrap();
+            press(&mut doc, "Enter");
+            assert_eq!(held(&mut doc), json!(8.0), "{case}");
+        }
+    }
+}
+
 /// An object another editor deleted: what is pressed next was for it, and does nothing to the cell under it.
 #[test]
 fn a_key_for_an_object_that_is_gone_does_nothing_to_the_cell() {
@@ -207,7 +339,10 @@ fn a_key_for_an_object_that_is_gone_does_nothing_to_the_cell() {
         let shown = doc.inspect().unwrap();
         assert_eq!((&shown["editing"], &shown["active"], &shown["shapes"]), (&json!(false), &json!("B2"), &json!([])), "{press}");
         assert_eq!(run(&mut doc, "cell.get", json!({ "cell": "B2" }))["value"], json!(7.0), "{press}");
-        // The next one is the cell's.
+        // The next one is not the cell's either, until the cell is clicked.
+        KitTools::key(&mut doc, "Delete", ToolMods::default(), 1.0).unwrap();
+        assert_eq!(run(&mut doc, "cell.get", json!({ "cell": "B2" }))["value"], json!(7.0), "{press}");
+        click(&mut doc, &[(160.0, 52.0)]);
         KitTools::key(&mut doc, "Delete", ToolMods::default(), 1.0).unwrap();
         assert_eq!(run(&mut doc, "cell.get", json!({ "cell": "B2" }))["value"], Value::Null, "{press}");
     }

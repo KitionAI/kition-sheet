@@ -124,10 +124,12 @@ impl SheetDocument {
         }) {
             self.shape_edit = None;
             self.session.selected_shape = None;
+            self.also_selected.clear();
+            self.gone = Some(crate::objects::Gone::Lost);
             removed = true;
         }
         if removed {
-            self.notify("Another editor removed the object you were editing.");
+            self.notify(crate::objects::REMOVED);
         }
         Ok(damage)
     }

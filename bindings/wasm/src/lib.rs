@@ -172,6 +172,8 @@ pub struct SheetDocument {
     shape_edit: Option<objects::ShapeEdit>,
     /// Drawing objects added to the selection with Shift (for Group), besides the selected one.
     also_selected: Vec<u32>,
+    /// What became of the object selected last, until the person chooses something (`objects`).
+    gone: Option<objects::Gone>,
     /// What an agent's call copied, apart from the person's clipboard ([`copying`]).
     call_clipboard: copying::CallClipboard,
     /// The pointer is on the line after a row's heading (`true`) or a column's.
@@ -773,6 +775,7 @@ impl SheetDocument {
             drag: Drag::None,
             shape_edit: None,
             also_selected: Vec::new(),
+            gone: None,
             call_clipboard: Default::default(),
             edge_hover: None,
             point: None,
@@ -3032,9 +3035,14 @@ impl KitDocument for SheetDocument {
     /// Another's command that changes what the grid draws moves the revision ([`drawn`]).
     fn execute(&mut self, command: &str, params: Json) -> Result<Json, String> {
         let before = drawn::Drawn::before(self);
+        let person = !self.through_tools();
+        if person {
+            // Before it runs: one that this command deletes is not lost.
+            self.object_lost();
+        }
+        let chosen = self.gone.and_then(|_| self.chosen_cells());
         let result = self.with_call_clipboard(|doc| doc.execute_step(command, params));
         // The person's copy (Cmd+C, Cmd+X, the menus): the grid marks it (`copying`).
-        let person = !self.through_tools();
         if result.is_ok() && matches!(command, "edit.copy" | "edit.cut") && person {
             self.copy_marked();
         }
@@ -3043,6 +3051,10 @@ impl KitDocument for SheetDocument {
         }
         if person {
             self.drop_lost_objects();
+            // Cells chosen by it (the Name Box, a sheet's tab) take the keys again.
+            if chosen.is_some() && chosen != self.chosen_cells() {
+                self.gone = None;
+            }
         }
         if let Some(before) = before
             && !before.same(self)
@@ -3572,6 +3584,9 @@ impl SheetDocument {
     }
 
     fn pointer_event(&mut self, event: &ToolPointer) -> Result<(), String> {
+        if matches!(event.action, PointerAction::Down | PointerAction::DoubleClick) {
+            self.gone = None;
+        }
         let hit = self.hit(event.x, event.y);
         // In the cell being typed: a press places the caret (Shift extends), a drag selects, a
         // double-click selects a word.

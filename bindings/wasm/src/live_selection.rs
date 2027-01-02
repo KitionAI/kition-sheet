@@ -51,7 +51,7 @@ impl GridPlace {
                     doc.preedit = None;
                     doc.point = None;
                     doc.hint_pick = 0;
-                    doc.notify("Another editor removed the object you were editing.");
+                    doc.notify(crate::objects::REMOVED);
                     return;
                 }
                 if let Some(r) = moved(&scope, RangeRef::cell(at), std::slice::from_ref(m)) {

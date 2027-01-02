@@ -29,6 +29,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 
 use crate::ids::{self, ToolId};
+use crate::objects::{Gone, REMOVED};
 use crate::{SheetDocument, engine_error};
 
 /// What the binding keeps of the editor besides the engine's state: drawing objects added to the
@@ -38,6 +39,9 @@ use crate::{SheetDocument, engine_error};
 pub(crate) struct Snapshot {
     pub engine: EditorState,
     pub also_selected: Vec<u32>,
+    /// What became of the object selected last (`objects`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gone: Option<Gone>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub grid_anchors: Vec<Vec<String>>,
     /// The clipboard of the agent's call whose state this is (`copying::CallClipboard`), told and
@@ -135,7 +139,7 @@ impl SheetDocument {
                 grid_anchors.push(kdm.comment_anchor(si, r).unwrap_or_default());
             }
         }
-        Some(Snapshot { engine, also_selected: self.also_selected.clone(), grid_anchors, call_clipboard: None })
+        Some(Snapshot { engine, also_selected: self.also_selected.clone(), gone: self.gone, grid_anchors, call_clipboard: None })
     }
 
     pub(crate) fn put_back(&mut self, snapshot: &Snapshot) -> Result<(), String> {
@@ -155,6 +159,12 @@ impl SheetDocument {
         self.session.restore_editor_state(&engine).map_err(engine_error)?;
         let selected = self.session.selected_shape;
         let wb = self.doc_state()?.wb.clone();
+        // The run deleted what was selected, or typed in: what comes next from the keyboard is for no cell.
+        self.gone = if snapshot.engine.drawing.is_some() && selected.is_none() { Some(Gone::Lost) } else { snapshot.gone };
+        if self.shape_edit.as_ref().is_some_and(|edit| ids::drawing_sheet(&wb, edit.id).is_none()) {
+            self.shape_edit = None;
+            self.notify(REMOVED);
+        }
         self.also_selected =
             snapshot.also_selected.iter().copied().filter(|id| selected.is_some() && ids::drawing_sheet(&wb, *id).is_some()).collect();
         Ok(())

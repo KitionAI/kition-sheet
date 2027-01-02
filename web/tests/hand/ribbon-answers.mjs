@@ -817,6 +817,45 @@ const list = [
     assert.match(await why(e, 'sheet-series'), /D1 holds no number to go on from/)
     await e.kit.getByTestId('sheet-series-cancel').click()
   }],
+  ['keys-for-objects', async (e) => {
+    await sheet(e, 'Keys', [[null, null], [null, 7]])
+    const made = await e.agent(['D4', 'D12'].map((at) => ({ command: 'shape.insert', params: { kind: 'rectangle', at: `Keys!${at}` } })))
+    const [first, second] = made.map((shape) => String(shape.id))
+    const left = async () => (await e.ask('arrange.selectionPane')).length
+    await e.click('B2')
+    for (const [at, shape] of [['D5', first], ['D13', second]]) {
+      const point = await e.cellPoint(at)
+      if (shape === second) await e.page.keyboard.down('Shift')
+      await e.page.mouse.click(point.x, point.y)
+      await e.page.keyboard.up('Shift')
+      await e.until(async () => (await e.details()).shapes?.includes(shape), 30)
+    }
+    assert.deepEqual((await e.details()).shapes, [first, second])
+    await e.page.keyboard.press('Delete')
+    await e.until(async () => (await left()) === 0, 30)
+    assert.equal(await left(), 0, 'both are deleted')
+    await e.page.keyboard.press('Delete')
+    const toast = (words) => e.until(async () => (await e.kit.locator('.kui-toast').allInnerTexts()).some((text) => words.test(text)), 30)
+    assert(await toast(/click them first/), 'the person is told')
+    assert.equal(await e.value('B2'), 7)
+    await e.page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z')
+    await e.until(async () => (await left()) === 2, 30)
+    assert.equal(await left(), 2, 'one step brings both back')
+    // Someone else deletes the one selected: what is typed on goes to no cell.
+    const point = await e.cellPoint('D5')
+    await e.page.mouse.click(point.x, point.y)
+    await e.until(async () => (await e.details()).shapes?.[0] === first, 30)
+    await e.agent([{ command: 'drawing.delete', params: { ids: [first] } }])
+    await e.page.keyboard.type('Total', { delay: 30 })
+    assert(await toast(/isn't there any more/), 'the person is told')
+    await e.page.keyboard.press('Enter')
+    assert.deepEqual([(await e.details()).editing, await e.value('B2')], [false, 7])
+    await e.click('B2')
+    await e.page.keyboard.type('8')
+    await e.page.keyboard.press('Enter')
+    await e.until(async () => (await e.value('B2')) === 8, 30)
+    assert.equal(await e.value('B2'), 8)
+  }],
   ['off-the-ribbon', async (e) => {
     for (const [tab, names] of [['formulas', ['Watch Window', 'Remove Arrows']], ['review', ['Thesaurus']], ['data', ['Queries & Connections']], ['view', ['Hide', 'Unhide…']]]) {
       await showTab(e, tab)

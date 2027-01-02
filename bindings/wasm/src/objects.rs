@@ -12,8 +12,10 @@ use kition_office_core::kurbo::{Affine, Vec2};
 use kition_office_core::model::{DrawingObject, ObjectKind};
 use kition_office_core::ops::{DrawingOp, FrameChange};
 use kition_office_core::{Point, Xfrm};
+use kition_sheet_engine::Selection;
 use kition_sheet_engine::cmd::lengths;
 use kition_sheet_engine::model::{Shape, ShapeKind};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
 
 use crate::{ACCENT, Drag, SheetDocument, engine_error, header_h, header_w, ids, sheet_corner};
@@ -23,6 +25,21 @@ const REACH_PX: f64 = 4.0;
 const HANDLE: [u8; 4] = [255, 255, 255, 255];
 /// Adjust handles are yellow.
 const ADJUST: [u8; 4] = [255, 214, 0, 255];
+
+/// An object that had the keyboard is gone, and the person chose nothing since: what they press next may be meant for it.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Gone {
+    /// They deleted it with a key. Another Delete is not for the cell under it; typing is for the cell, as it shows.
+    Deleted,
+    /// Someone else deleted it: nothing pressed or typed is for the cell.
+    Lost,
+}
+
+/// Said of a cell or an object that was being typed in.
+pub(crate) const REMOVED: &str = "Another editor removed the object you were editing.";
+const LOST: &str = "The object you had selected isn't there any more. To type in a cell, click the cell first.";
+const DELETED: &str = "No object is selected now. To clear cells, click them first.";
 
 /// The text of a shape being typed, before it is set.
 #[derive(Clone, PartialEq)]
@@ -164,13 +181,43 @@ impl SheetDocument {
         (self.session.selected_shape, self.also_selected) = (first, rest);
     }
 
-    /// Whether an object was selected that is gone without this person's doing (someone else deleted it): what they
-    /// pressed or typed was for it, so it is for nothing, not for the cell under it. Nothing is selected then.
-    fn object_lost(&mut self) -> bool {
-        if self.session.selected_shape.is_none() || self.selected_object().is_some() {
+    /// Whether the object selected is gone without this person's doing (someone else deleted it). Nothing is selected
+    /// then, and [`Gone::Lost`] keeps what they press and type from the cells.
+    pub(crate) fn object_lost(&mut self) -> bool {
+        let there = |id| self.session.doc().ok().and_then(|doc| doc.wb.active()).is_some_and(|sheet| ids::selectable(sheet, id));
+        if self.session.selected_shape.is_none_or(there) {
             return false;
         }
-        self.drop_lost_objects();
+        self.session.selected_shape = None;
+        self.also_selected.clear();
+        self.gone = Some(Gone::Lost);
+        self.edits += 1;
+        true
+    }
+
+    /// The sheet shown and the cells selected on it.
+    pub(crate) fn chosen_cells(&self) -> Option<(usize, Selection)> {
+        let doc = self.session.doc().ok()?;
+        Some((doc.wb.active_sheet, doc.selection.clone()))
+    }
+
+    /// Whether a key (`Some`) or typed text is for an object that is gone, so for no cell; the person is told. Any other
+    /// key is for the cells again.
+    fn for_gone_object(&mut self, key: Option<&str>) -> bool {
+        let just_lost = self.object_lost();
+        if self.session.selected_shape.is_some() {
+            self.gone = None;
+        }
+        let delete = matches!(key, Some("Delete" | "Backspace"));
+        let why = match self.gone {
+            Some(Gone::Lost) if just_lost || delete || key.is_none() => LOST,
+            Some(Gone::Deleted) if delete => DELETED,
+            _ => {
+                self.gone = None;
+                return false;
+            }
+        };
+        self.notify(why);
         true
     }
 
@@ -529,10 +576,13 @@ impl SheetDocument {
             self.edits += 1;
             return Ok(true);
         }
-        if self.object_lost() {
+        if self.for_gone_object(Some(key)) {
             return Ok(true);
         }
         let Some(id) = self.session.selected_shape else { return Ok(false) };
+        // Every object selected, less one added with Shift that someone else deleted.
+        self.drop_lost_objects();
+        let all: Vec<String> = std::iter::once(&id).chain(&self.also_selected).map(u32::to_string).collect();
         let step = if mods.alt { 1.0 } else { 6.0 };
         let nudge = match key {
             "ArrowLeft" => Some((-step, 0.0)),
@@ -542,14 +592,19 @@ impl SheetDocument {
             _ => None,
         };
         if let Some((dx, dy)) = nudge {
-            self.run_in_pixels("drawing.transform", json!({ "ids": [id.to_string()], "dx": dx, "dy": dy }))?;
+            self.run_in_pixels("drawing.transform", json!({ "ids": all, "dx": dx, "dy": dy }))?;
             return Ok(true);
         }
         match key {
             "Delete" | "Backspace" => {
-                self.session.execute("drawing.delete", json!({ "ids": [id.to_string()] })).map_err(engine_error)?;
+                self.session.execute("drawing.delete", json!({ "ids": all })).map_err(engine_error)?;
+                self.also_selected.clear();
+                self.gone = Some(Gone::Deleted);
             }
-            "Escape" => self.session.selected_shape = None,
+            "Escape" => {
+                self.session.selected_shape = None;
+                self.also_selected.clear();
+            }
             "Enter" | "F2" if self.selected_object().is_some_and(|o| !matches!(o.kind, ObjectKind::Chart | ObjectKind::Ink)) => {
                 let text = self.selected_object().map(|o| self.shown_text(&o)).unwrap_or_default();
                 self.shape_edit = Some(ShapeEdit { id, text });
@@ -563,6 +618,9 @@ impl SheetDocument {
     /// Text inserted (Insert › Symbol) into drawing objects: at the end of the shape being typed,
     /// or after the selected shape's text, the shape then being typed. `true` when it was theirs.
     pub(crate) fn object_insert(&mut self, text: &str) -> bool {
+        if self.shape_edit.is_none() && self.for_gone_object(None) {
+            return true;
+        }
         if self.shape_edit.is_none()
             && let Some(o) = self.selected_object().filter(|o| !matches!(o.kind, ObjectKind::Chart | ObjectKind::Ink))
             && let Some(id) = self.session.selected_shape
@@ -669,7 +727,7 @@ impl SheetDocument {
     /// Typed text for drawing objects: into the shape being typed, or (a shape selected) its
     /// text replaced, as typing on a selected shape does. `true` when it was theirs.
     pub(crate) fn object_text(&mut self, text: &str) -> bool {
-        if self.shape_edit.is_none() && self.object_lost() {
+        if self.shape_edit.is_none() && self.for_gone_object(None) {
             return true;
         }
         if self.shape_edit.is_none()

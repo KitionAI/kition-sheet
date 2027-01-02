@@ -1,0 +1,30 @@
+format: 1
+id: regressions/issue-keys-for-selected-objects
+feature: sheet.drawing.objects
+intent: >-
+  Delete and the arrows are for every object selected with Shift, in one undo step, and the next Delete is not for the
+  cells under them. A word typed at an object that someone else deleted goes to no cell, by key or from an input
+  method, until the person clicks a cell or goes to one; a notice says so.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/chosen_objects.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      test: chosen_objects
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/ribbon-answers.mjs, chromium, keys-for-objects]
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 300
+since: "2027-01-01"
