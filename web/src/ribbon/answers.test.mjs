@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { CATALOGS } from '../strings.ts'
 import { ruleText } from './ruleText.ts'
-import { absolute, besides, cellsOf, firstCell, isCell, isRange, listed, nameOn, placed, sameCells, spansOf, stillAt } from './answers.ts'
+import { absolute, besides, cellsOf, firstCell, isCell, isRange, listed, nameOn, placed, sameCells, spansOf, stillAt, within } from './answers.ts'
 
 test('the columns and rows of a selection', () => {
   assert.deepEqual(spansOf('B2:C4,E1', false), [[1, 2], [4, 4]])
@@ -97,6 +97,11 @@ test('every theme the engine has is named in each language', () => {
   assert.ok(themes.length > 3)
   for (const [locale, catalog] of Object.entries(CATALOGS)) for (const name of themes) assert.ok(catalog[`theme:${name}`], `${name} in ${locale}`)
   assert.ok(themes.every((name) => /^[\u4e00-\u9fff]+$/.test(CATALOGS['zh-CN'][`theme:${name}`])))
+})
+
+test('a selection is within the cells of a rule', () => {
+  for (const [selection, ranges] of [['B2', 'A1:C3'], ['B2:B3', 'A1:A9,B1:B9'], ['A2,B5:B6', 'A1:A9,B1:B9'], ['B5', 'B:B'], ['C3:C4', '3:4'], ['B:C', 'A:D']]) assert.ok(within(selection, ranges), `${selection} in ${ranges}`)
+  for (const [selection, ranges] of [['C4', 'A1:C3'], ['A2:B2', 'A1:A9,B1:B9'], ['A2,C5', 'A1:A9,B1:B9'], ['B:B', 'B1:B9'], ['AA1', 'A1:B3']]) assert.ok(!within(selection, ranges), `${selection} not in ${ranges}`)
 })
 
 test('the cells a chart shows, written another way, are the same cells', () => {

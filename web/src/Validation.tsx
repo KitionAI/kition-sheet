@@ -4,6 +4,7 @@ import { ChevronDownIcon as ChevronDown } from '@kition/tessera/icons/react'
 import { Tabs, tabIdOf } from '@kition/tessera/ui'
 import { toScreen, type Pins } from './commentAnchors'
 import type { ViewStore } from './CommentMarks'
+import { within } from './ribbon/answers'
 import { backToGrid, type SheetInfo, type ValidationRule } from './sheet'
 import { localizeError } from './strings'
 
@@ -223,12 +224,14 @@ export function ValidationDialog({ info }: { info: SheetInfo }) {
   const open = useStore(dialog)
   const [tab, setTab] = useState<'settings' | 'input' | 'error'>('settings')
   const [rule, setRule] = useState<ValidationRule>(BLANK_RULE)
+  const opened = useRef(BLANK_RULE)
   const pages = useId()
   useEffect(() => {
     if (!open) return
     setTab('settings')
     // The selection gets the rule, so its formulas are those of the selection's first cell.
-    setRule(info.validation ? { ...BLANK_RULE, ...info.validation.rule, ...info.validation.selected } : BLANK_RULE)
+    opened.current = info.validation ? { ...BLANK_RULE, ...info.validation.rule, ...info.validation.selected } : BLANK_RULE
+    setRule(opened.current)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per opening
   }, [open])
   if (!open) return null
@@ -242,6 +245,8 @@ export function ValidationDialog({ info }: { info: SheetInfo }) {
   const ok = async () => {
     const range = info.selection
     close()
+    // The rule as it was, for cells that all have it: there is no step to undo.
+    if (info.validation && JSON.stringify(rule) === JSON.stringify(opened.current) && within(range, info.validation.rule.range)) return
     if (rule.kind === 'any' && !rule.inputTitle && !rule.inputMessage) {
       // One cell without a rule has none to lose, and there is no step to undo.
       if (!info.validation && range === info.active) return

@@ -28,6 +28,14 @@ export function spansOf(selection: string, rows: boolean): Array<[number, number
   })
 }
 
+/** Whether every area of `selection` lies in one of the areas of `ranges`, both without a sheet: `B2:B3` in `A1:A9,B1:B9`. */
+export function within(selection: string, ranges: string) {
+  const columns = [selection, ranges].map((text) => spansOf(text, false))
+  const rows = [selection, ranges].map((text) => spansOf(text, true))
+  const inside = ([from, to]: [number, number], [first, last]: [number, number]) => first <= from && to <= last
+  return columns[0].every((area, i) => columns[1].some((other, j) => inside(area, other) && inside(rows[0][i], rows[1][j])))
+}
+
 /** Whether two references with their sheets name the same cells, however they are written: `data!$A$1:b3` and `Data!A1:B3`. */
 export const sameCells = (one: string, other: string) => {
   const plain = (text: string) => {

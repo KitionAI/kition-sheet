@@ -1434,6 +1434,38 @@ const list = [
     await button(e, 'Protect Workbook').click()
     await said(e, /The workbook is no longer protected/)
   }],
+  // Data Validation as it opens, confirmed, leaves the cells' rule as it is; given to other cells, it is theirs too.
+  ['rule-unchanged', async (e) => {
+    await sheet(e, 'Ruled', [['Count'], [3], [4], [5], [6]])
+    await e.agent([{ command: 'data.validation', params: { range: 'A2:A4', kind: 'whole', operator: 'between', value: 1, secondValue: 10, errorTitle: 'Count' } }])
+    const steps = async () => (await e.ask('history.list')).undo.length
+    const before = await steps()
+    const confirm = async (what) => {
+      await showTab(e, 'data')
+      await button(e, 'Data Validation').click()
+      await e.kit.getByTestId('sheet-validation-dialog').waitFor()
+      if (what) await e.kit.getByTestId('sheet-validation-type').selectOption(what)
+      if (what) await e.kit.getByTestId('sheet-validation-source').fill('3,4,5')
+      await e.kit.getByTestId('sheet-validation-ok').click()
+      await gone(e, 'sheet-validation-dialog')
+      await e.wait(300)
+    }
+    const rule = async () => (await e.details()).validation.rule
+    await e.click('A3')
+    const was = await rule()
+    await confirm()
+    assert.deepEqual([await rule(), await steps()], [was, before], 'one cell of it')
+    await choose(e, 'A2', 'A4')
+    await confirm()
+    assert.deepEqual([await rule(), await steps()], [was, before], 'all its cells')
+    await choose(e, 'A4', 'A5')
+    await confirm()
+    assert.equal(await steps(), before + 1, 'A5 had none')
+    await e.click('A5')
+    assert.equal((await rule()).kind, 'whole')
+    await confirm('list')
+    assert.deepEqual([(await rule()).kind, await steps()], ['list', before + 2], 'another rule')
+  }],
   ['off-the-ribbon', async (e) => {
     for (const [tab, names] of [['formulas', ['Watch Window', 'Remove Arrows']], ['review', ['Thesaurus']], ['data', ['Queries & Connections']], ['view', ['Hide', 'Unhide…']]]) {
       await showTab(e, tab)

@@ -1,0 +1,16 @@
+format: 1
+id: regressions/issue-same-rule-is-no-step
+feature: sheet.editor.data-validation
+intent: >-
+  Data Validation as it opens, confirmed, is no step to undo for cells that all have that rule. It wrote the rule again.
+layer: gate
+dimension: function
+source: { kind: probe, from: web/tests/hand/ribbon-answers.mjs, license: owned }
+input: []
+steps:
+  - exec: { cmd: [pnpm, --dir, web, exec, node, tests/hand/ribbon-answers.mjs, chromium, rule-unchanged] }
+expected:
+  - { actual: out:exit, compare: exit, value: 0 }
+requires: [chromium]
+timeout_s: 300
+since: "2027-01-02"
