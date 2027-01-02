@@ -312,7 +312,7 @@ fn a_host_without_attachments_is_pasted_no_picture() {
 fn a_copy_with_pictures_too_large_keeps_its_formulas() {
     let mut s = one_picture([255, 0, 0]);
     run(&mut s, "cell.set", json!({"cell": "B2", "input": "=1+2"}));
-    let large = CellPicture { data: vec![7; 5 * 1024 * 1024], mime: "image/png".into(), alt: String::new(), awaited: None };
+    let large = CellPicture { data: vec![7; 5 * 1024 * 1024].into(), mime: "image/png".into(), alt: String::new(), awaited: None };
     Arc::make_mut(&mut s.doc_mut().unwrap().wb).sheet_mut(0).unwrap().set_picture(at("A2"), Arc::new(large));
     let copied = run(&mut s, "edit.copy", json!({"range": "A2:B2", "html": true}));
     let mut other = Session::new();
@@ -329,7 +329,7 @@ fn a_copy_with_pictures_too_large_keeps_its_formulas() {
 fn a_copy_of_another_large_picture_does_not_move_the_one_cut_here() {
     let with = |byte: u8, alt: &str| {
         let mut s = one_picture([255, 0, 0]);
-        let large = CellPicture { data: vec![byte; 5 * 1024 * 1024], mime: "image/png".into(), alt: alt.into(), awaited: None };
+        let large = CellPicture { data: vec![byte; 5 * 1024 * 1024].into(), mime: "image/png".into(), alt: alt.into(), awaited: None };
         Arc::make_mut(&mut s.doc_mut().unwrap().wb).sheet_mut(0).unwrap().set_picture(at("A2"), Arc::new(large));
         s
     };
@@ -350,7 +350,7 @@ fn a_copy_of_another_large_picture_does_not_move_the_one_cut_here() {
 #[test]
 fn a_paste_takes_no_picture_that_is_none() {
     let mut s = one_picture([255, 0, 0]);
-    let none = CellPicture { data: b"<svg/>".to_vec(), mime: "image/png".into(), alt: String::new(), awaited: None };
+    let none = CellPicture { data: b"<svg/>".to_vec().into(), mime: "image/png".into(), alt: String::new(), awaited: None };
     Arc::make_mut(&mut s.doc_mut().unwrap().wb).sheet_mut(0).unwrap().set_picture(at("A2"), Arc::new(none));
     let copied = run(&mut s, "edit.copy", json!({"range": "A2", "html": true}));
     let mut other = Session::new();
@@ -369,7 +369,9 @@ fn a_column_of_pictures_alone_is_compared() {
     }
     for (cell, colour) in [("A2", [255, 0, 0]), ("A3", [0, 0, 255])] {
         let data = kition_sheet_engine::io::base64_decode(&picture(colour)).unwrap();
-        sheet.cell_pictures.insert(at(cell), Arc::new(CellPicture { data, mime: "image/png".into(), alt: String::new(), awaited: None }));
+        sheet
+            .cell_pictures
+            .insert(at(cell), Arc::new(CellPicture { data: data.into(), mime: "image/png".into(), alt: String::new(), awaited: None }));
     }
     let stored = kdm_model::SheetSession::create(&wb).unwrap();
     let mut s = Session::new();
@@ -383,14 +385,19 @@ fn a_column_of_pictures_alone_is_compared() {
 /// parts kept of its file have loaded: they were written as empty ones.
 #[test]
 fn pictures_and_kept_parts_that_have_not_loaded_stay_themselves() {
-    let part = |data: &[u8]| DiagramPart { role: "data".into(), content_type: "application/xml".into(), data: data.to_vec(), ..Default::default() };
+    let part =
+        |data: &[u8]| DiagramPart { role: "data".into(), content_type: "application/xml".into(), data: data.to_vec().into(), ..Default::default() };
     let mut s = Session::new();
     s.new_workbook();
     run(&mut s, "image.insert", json!({"placement": "overCells", "at": "B2", "base64": picture([255, 0, 0])}));
     {
         let wb = Arc::make_mut(&mut s.doc_mut().unwrap().wb);
-        let kept =
-            KeptPart { name: "xl/custom.bin".into(), content_type: "application/octet-stream".into(), data: vec![1, 2, 3], ..Default::default() };
+        let kept = KeptPart {
+            name: "xl/custom.bin".into(),
+            content_type: "application/octet-stream".into(),
+            data: vec![1, 2, 3].into(),
+            ..Default::default()
+        };
         wb.kept = KeptParts { parts: vec![kept], ..Default::default() };
         wb.sheet_mut(0).unwrap().diagrams =
             vec![Diagram { id: 9, parts: vec![part(b"<a/>")], drawing_parts: vec![part(b"<b/>")], ..Default::default() }];
@@ -399,10 +406,10 @@ fn pictures_and_kept_parts_that_have_not_loaded_stay_themselves() {
     let held = |s: &Session| {
         let wb = &s.doc().unwrap().wb;
         let of = |sheet: &kition_sheet_model::Sheet| {
-            let parts = sheet.diagrams.iter().flat_map(|d| d.parts.iter().chain(&d.drawing_parts)).map(|part| part.data.clone());
-            sheet.images.iter().map(|image| image.data.clone()).chain(parts).collect::<Vec<_>>()
+            let parts = sheet.diagrams.iter().flat_map(|d| d.parts.iter().chain(&d.drawing_parts)).map(|part| part.data.to_vec());
+            sheet.images.iter().map(|image| image.data.to_vec()).chain(parts).collect::<Vec<_>>()
         };
-        (wb.sheets.iter().map(|sheet| of(sheet)).collect::<Vec<_>>(), wb.kept.parts[0].data.clone())
+        (wb.sheets.iter().map(|sheet| of(sheet)).collect::<Vec<_>>(), wb.kept.parts[0].data.to_vec())
     };
     let whole = held(&s);
     assert_eq!(held(&bare), (vec![vec![vec![]; 3]], vec![]), "nothing is here");

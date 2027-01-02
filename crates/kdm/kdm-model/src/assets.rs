@@ -15,8 +15,8 @@
 //! the editor asks the host for them and hands them in ([`crate::SheetSession::add_assets`]).
 
 use kition_kit::kdm::asset::{AssetRef, asset_hash_of};
-use kition_kit::session::{BlobSink, BlobSource, MemoryBlobs};
-use kition_sheet_model::{CellPicture, Workbook};
+use kition_kit::session::{BlobSink, BlobSource, MemoryBlobs, sha256_hex};
+use kition_sheet_model::{CellPicture, SharedBytes, Workbook};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -38,11 +38,11 @@ pub fn value(reference: &AssetRef) -> Value {
 
 /// The bytes the stored asset reference `v` names; when this session does not have them (yet), none
 /// and that reference.
-pub fn read(blobs: &dyn BlobSource, v: &Value) -> (Vec<u8>, Option<AssetRef>) {
+pub fn read(blobs: &dyn BlobSource, v: &Value) -> (SharedBytes, Option<AssetRef>) {
     match v.get("asset").and_then(Value::as_str).and_then(asset_hash_of).map(|hash| blobs.get(hash)) {
-        Some(Some(bytes)) => (bytes.to_vec(), None),
-        Some(None) => (Vec::new(), serde_json::from_value(v.clone()).ok()),
-        None => (Vec::new(), None),
+        Some(Some(bytes)) => (bytes.into(), None),
+        Some(None) => (SharedBytes::default(), serde_json::from_value(v.clone()).ok()),
+        None => (SharedBytes::default(), None),
     }
 }
 
@@ -73,27 +73,26 @@ pub fn data_to_refs(v: &mut Value, blobs: &mut dyn BlobSink) {
     }
 }
 
-/// The reverse of [`data_to_refs`]: `data` and `contentType` again, the data empty and the
-/// reference beside it (`awaited`) when the bytes are not here yet.
-pub fn refs_to_data(v: &mut Value, blobs: &dyn BlobSource) {
-    let part = v.get("mime").is_some_and(Value::is_string) && v.get("asset").and_then(Value::as_str).and_then(asset_hash_of).is_some();
-    let read = part.then(|| read(blobs, v));
+/// The reverse of [`data_to_refs`]: `data` and `contentType` again, the data empty and the reference
+/// beside it (`awaited`), whose bytes [`fill`] gives the workbook read from `v`.
+pub fn refs_to_data(v: &mut Value) {
+    let mime = v.get("mime").and_then(Value::as_str);
+    let hash = v.get("asset").and_then(Value::as_str).and_then(asset_hash_of);
+    let reference = mime.zip(hash).map(|(mime, hash)| serde_json::from_value(v.clone()).unwrap_or_else(|_| AssetRef::new(hash, mime)));
     match v {
         Value::Object(map) => {
-            if let Some((data, awaited)) = read {
+            if let Some(reference) = reference {
                 let mime = map.remove("mime").unwrap_or(Value::Null);
                 map.remove("asset");
                 map.remove("size");
-                map.insert("data".into(), json!(kition_sheet_model::b64::encode(&data)));
+                map.insert("data".into(), json!(""));
                 map.insert("contentType".into(), mime);
-                if let Some(reference) = awaited {
-                    map.insert("awaited".into(), value(&reference));
-                }
+                map.insert("awaited".into(), value(&reference));
                 return;
             }
-            map.values_mut().for_each(|item| refs_to_data(item, blobs));
+            map.values_mut().for_each(refs_to_data);
         }
-        Value::Array(items) => items.iter_mut().for_each(|item| refs_to_data(item, blobs)),
+        Value::Array(items) => items.iter_mut().for_each(refs_to_data),
         _ => {}
     }
 }
@@ -103,9 +102,9 @@ pub fn refs_to_data(v: &mut Value, blobs: &dyn BlobSource) {
 pub(crate) fn fill(wb: &mut Workbook, blobs: &dyn BlobSource) -> bool {
     let come = |data: &[u8], awaited: &Option<AssetRef>| blobs.get(awaited.as_ref().filter(|_| data.is_empty())?.hash()?);
     let mut filled = false;
-    let mut give = |data: &mut Vec<u8>, awaited: &mut Option<AssetRef>| {
+    let mut give = |data: &mut SharedBytes, awaited: &mut Option<AssetRef>| {
         if let Some(bytes) = come(data, awaited) {
-            (*data, *awaited, filled) = (bytes.to_vec(), None, true);
+            (*data, *awaited, filled) = (bytes.into(), None, true);
         }
     };
     let mut pictures: HashMap<(String, String, String), Arc<CellPicture>> = HashMap::new();
@@ -123,7 +122,7 @@ pub(crate) fn fill(wb: &mut Workbook, blobs: &dyn BlobSource) -> bool {
         for picture in sheet.cell_pictures.values_mut() {
             if let Some(bytes) = come(&picture.data, &picture.awaited) {
                 let which = (picture.media(), picture.mime.clone(), picture.alt.clone());
-                *picture = pictures.entry(which).or_insert_with(|| Arc::new(picture.arrived(bytes.to_vec()))).clone();
+                *picture = pictures.entry(which).or_insert_with(|| Arc::new(picture.arrived(bytes.into()))).clone();
                 in_cells = true;
             }
         }
@@ -151,9 +150,9 @@ pub fn hashes(value: &Value, out: &mut Vec<String>) {
 /// can show and save before the host's store answers.
 pub fn of_workbook(wb: &Workbook) -> MemoryBlobs {
     let mut out = MemoryBlobs::default();
-    let mut add = |data: &[u8]| {
+    let mut add = |data: &SharedBytes| {
         if !data.is_empty() {
-            out.put(data, "");
+            out.0.entry(sha256_hex(data)).or_insert_with(|| data.clone().into());
         }
     };
     for sheet in &wb.sheets {

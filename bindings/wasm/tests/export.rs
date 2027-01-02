@@ -315,7 +315,7 @@ fn an_export_as_an_excel_workbook_says_what_it_leaves_out() {
         parts: vec![KeptPart {
             name: "xl/vbaProject.bin".into(),
             content_type: "application/vnd.ms-office.vbaProject".into(),
-            data: vec![0xD0, 0xCF, 0x11, 0xE0, 1, 2, 3],
+            data: vec![0xD0, 0xCF, 0x11, 0xE0, 1, 2, 3].into(),
             awaited: None,
             rels: vec![],
         }],

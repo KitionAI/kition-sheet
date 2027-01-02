@@ -1,0 +1,17 @@
+format: 1
+id: regressions/issue-steps-share-picture-bytes
+feature: sheet.edit.clipboard
+intent: >-
+  The steps that Undo keeps share the bytes of the pictures over the cells and in them, of a smart graphic's pictures
+  and of the parts kept of the file: each step held its own copy, 12 MB for every key beside one photograph. So do
+  copies of the sheet, a workbook read again after another editor's change, and the bytes kept for the host.
+layer: gate
+dimension: performance
+source: { kind: synthetic, from: crates/engine/engine/tests/shared_bytes.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: shared_bytes }
+expected:
+  - { actual: out:cargo-test, compare: exit, value: 0 }
+since: "2027-01-02"
+timeout_s: 180

@@ -135,7 +135,7 @@ impl<'r> Reader<'r> {
         let mut wb = Workbook::new();
         wb.sheets.clear();
         let mut props = kdm_state.get(&root, "props")?;
-        crate::assets::refs_to_data(&mut props, r.blobs);
+        crate::assets::refs_to_data(&mut props);
         read_workbook_props(&props, &mut wb);
         crate::features::read_properties(&kdm_state.get(&root, "properties")?, &mut wb);
         if let Some(theme) = from_json(kdm_state.get(&root, "theme")?) {
@@ -206,6 +206,7 @@ impl<'r> Reader<'r> {
 
         wb.apply_name_call_case();
         dedupe_local_ids(&mut wb);
+        crate::assets::fill(&mut wb, blobs);
         Ok((wb, ids))
     }
 
@@ -435,7 +436,7 @@ impl<'r> Reader<'r> {
         // The sheet's id (its tool id `sheet:<id>`); a KDM state without one is numbered below.
         sheet.sheet_id = kdm_state.get(&object, "sheetId")?.as_u64().and_then(|id| u32::try_from(id).ok()).unwrap_or(0);
         let mut props = kdm_state.get(&object, "props")?;
-        crate::assets::refs_to_data(&mut props, self.blobs);
+        crate::assets::refs_to_data(&mut props);
         read_sheet_props(&*self, k, &props, &mut sheet);
         let features = read_features(kdm_state, &*self, k, &object, &mut sheet);
 

@@ -81,6 +81,8 @@
 - Every function has its description in Chinese in a Chinese editor, and a search in Insert Function lists the function of that
   name first.
 - File › Properties, and Undo pressed once more than there are steps, are in the editor's language.
+- An edit beside large pictures takes no more memory than one without them: each step to undo held a copy of every picture
+  over the sheet's cells and in its smart graphics, and of all the parts kept of the file.
 
 ## 0.2.2027010117
 

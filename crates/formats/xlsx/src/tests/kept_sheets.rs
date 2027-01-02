@@ -239,7 +239,7 @@ fn a_kept_chart_and_a_sheet_s_own_chart_do_not_share_a_part() {
     wb.sheet_mut(0).unwrap().images.push(kition_sheet_model::Image {
         id: 9,
         anchor: kition_sheet_model::Anchor { width: 40.0, height: 30.0, ..Default::default() },
-        data: png,
+        data: png.into(),
         awaited: None,
         mime: "image/png".into(),
         alt: String::new(),
@@ -261,7 +261,7 @@ fn a_kept_part_without_its_bytes_is_left_out_with_what_names_it() {
     let (mut wb, _) = read_xlsx(&workbook()).unwrap();
     let whole = write_xlsm(&wb).unwrap();
     for part in wb.kept.parts.iter_mut().filter(|part| part.name == "xl/drawings/drawing1.xml") {
-        part.data.clear();
+        part.data = Default::default();
     }
     let out = write_xlsm(&wb).unwrap();
     assert_eq!(titles(&out), ["First", "Second", "Ask", "Third", "Macro1"]);
@@ -279,7 +279,7 @@ fn a_kept_part_without_its_bytes_is_left_out_with_what_names_it() {
     // A dialog without its bytes: its tab goes, and the chart sheet stays.
     let (mut wb, _) = read_xlsx(&workbook()).unwrap();
     for part in wb.kept.parts.iter_mut().filter(|part| part.name == "xl/dialogsheets/sheet1.xml") {
-        part.data.clear();
+        part.data = Default::default();
     }
     let out = write_xlsm(&wb).unwrap();
     assert_eq!(titles(&out), ["First", "Totals & more", "Second", "Third", "Macro1"]);

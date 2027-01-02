@@ -284,7 +284,7 @@ pub fn rich() -> Workbook {
         d.images = vec![Image {
             id: 6,
             anchor: Anchor { cell: at("K8"), dx: 1.0, dy: 1.0, width: 30.0, height: 20.0, mode: Default::default(), one_cell: false },
-            data: PNG.to_vec(),
+            data: PNG.to_vec().into(),
             awaited: None,
             mime: "image/png".into(),
             alt: "logo".into(),
@@ -321,7 +321,7 @@ pub fn rich() -> Workbook {
         );
         d.hyperlinks.insert(at("A3"), Hyperlink::new("https://example.com".into(), Some("site".into())));
         d.hyperlinks.insert(at("A400001"), Hyperlink::new("Summary!A1".into(), None));
-        d.set_picture(at("J2"), Arc::new(CellPicture { data: PNG.to_vec(), mime: "image/png".into(), alt: "in cell".into(), awaited: None }));
+        d.set_picture(at("J2"), Arc::new(CellPicture { data: PNG.to_vec().into(), mime: "image/png".into(), alt: "in cell".into(), awaited: None }));
         d.print.print_area = Some(range("A1:D20"));
         d.print.title_rows = Some((0, 0));
         d.print.row_breaks = vec![9];

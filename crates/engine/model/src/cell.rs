@@ -7,6 +7,7 @@ use kition_sheet_core::{RangeRef, Value};
 use kition_sheet_formula::Expr;
 use serde::{Deserialize, Serialize};
 
+use crate::SharedBytes;
 use crate::rich::RichText;
 use crate::style::StyleId;
 
@@ -48,9 +49,9 @@ impl Formula {
 /// A static picture stored as cell content, independent of floating drawing anchors.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CellPicture {
-    /// Encoded PNG/JPEG bytes, base64 in JSON. Sheet entries share the payload through Arc.
+    /// Encoded PNG/JPEG bytes, base64 in JSON.
     #[serde(with = "crate::b64")]
-    pub data: Vec<u8>,
+    pub data: SharedBytes,
     pub mime: String,
     pub alt: String,
     /// The reference the bytes are stored under while `data` is empty because the host has not given
@@ -66,7 +67,7 @@ impl CellPicture {
     }
 
     /// This picture with the bytes it waited for.
-    pub fn arrived(&self, data: Vec<u8>) -> Self {
+    pub fn arrived(&self, data: SharedBytes) -> Self {
         Self { data, mime: self.mime.clone(), alt: self.alt.clone(), awaited: None }
     }
 

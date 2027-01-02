@@ -178,8 +178,8 @@ fn csv_can_carry_a_byte_order_mark() {
 /// type, byte for byte) and leaves it out of an `.xlsx`.
 #[test]
 fn an_xlsm_keeps_its_macros_and_an_xlsx_leaves_them_out() {
-    use kition_sheet_engine::model::{KeptPart, KeptParts, KeptRel, Workbook};
-    let vba = vec![0xD0, 0xCF, 0x11, 0xE0, 1, 2, 3];
+    use kition_sheet_engine::model::{KeptPart, KeptParts, KeptRel, SharedBytes, Workbook};
+    let vba = SharedBytes::from(vec![0xD0, 0xCF, 0x11, 0xE0, 1, 2, 3]);
     let mut wb = Workbook::new();
     wb.kept = KeptParts {
         parts: vec![KeptPart {

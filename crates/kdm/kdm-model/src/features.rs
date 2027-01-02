@@ -25,7 +25,7 @@ use kition_kit::kdm::asset::AssetRef;
 use kition_kit::kdm::{KdmState, ObjectId, Tx};
 use kition_sheet_core::RangeRef;
 use kition_sheet_model::{
-    AutoFilter, CfRule, CfValueKind, Chart, CondFormat, Diagram, FileRule, Hyperlink, Image, LineInfo, PivotTable, PrintSettings, Sheet,
+    AutoFilter, CfRule, CfValueKind, Chart, CondFormat, Diagram, FileRule, Hyperlink, Image, LineInfo, PivotTable, PrintSettings, SharedBytes, Sheet,
     SheetProtection, Sparkline, Table, TableColumn, TotalsFn, Validation, Workbook,
 };
 use serde::Serialize;
@@ -1169,7 +1169,7 @@ pub(crate) fn image_props(img: &Image) -> KdmResult<Json> {
 
 /// An image from its `frame` (where it sits) and its `props` (the rest), and its bytes
 /// ([`crate::assets::read`]).
-pub(crate) fn read_image<D: Decode + ?Sized>(d: &D, s: usize, frame: &Json, v: &Json, (data, awaited): (Vec<u8>, Option<AssetRef>)) -> Image {
+pub(crate) fn read_image<D: Decode + ?Sized>(d: &D, s: usize, frame: &Json, v: &Json, (data, awaited): (SharedBytes, Option<AssetRef>)) -> Image {
     Image {
         id: field(v, "id").unwrap_or(0),
         anchor: read_anchor(d, s, frame).unwrap_or_default(),

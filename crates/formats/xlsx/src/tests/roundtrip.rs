@@ -292,7 +292,7 @@ fn sample() -> Workbook {
         id: 10,
         // A non-default anchor mode, to prove it survives an xlsx round-trip.
         anchor: Anchor { cell: at("C10"), dx: 5.0, dy: 4.0, width: 120.0, height: 80.0, mode: AnchorMode::MoveOnly, one_cell: false },
-        data: png,
+        data: png.into(),
         awaited: None,
         mime: "image/png".into(),
         alt: "Logo \"x\"".into(),

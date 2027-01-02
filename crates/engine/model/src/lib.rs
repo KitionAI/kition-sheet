@@ -15,6 +15,7 @@ pub mod identities;
 pub mod kept;
 pub mod rich;
 pub mod shape_text;
+mod shared_bytes;
 pub mod sheet;
 pub mod store;
 pub mod structure;
@@ -39,6 +40,7 @@ pub mod stored {
     pub use kition_office_core::stored::*;
 }
 pub use rich::{RichText, RunColor, RunFont, TextRun};
+pub use shared_bytes::SharedBytes;
 pub use sheet::{DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, LineIndex, Sheet, Visibility};
 pub use store::CellStore;
 pub use structure::StructuralEdit;

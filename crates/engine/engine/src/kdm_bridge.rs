@@ -190,7 +190,7 @@ impl DocState {
     pub fn arrived(&self, picture: &Arc<CellPicture>) -> Arc<CellPicture> {
         let hash = picture.awaited.as_ref().filter(|_| picture.data.is_empty()).and_then(AssetRef::hash);
         match hash.and_then(|hash| self.kdm()?.asset(hash)) {
-            Some(bytes) => Arc::new(picture.arrived(bytes.to_vec())),
+            Some(bytes) => Arc::new(picture.arrived(bytes.into())),
             None => picture.clone(),
         }
     }

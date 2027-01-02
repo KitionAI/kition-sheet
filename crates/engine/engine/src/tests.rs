@@ -1608,7 +1608,7 @@ fn add_image(s: &mut Session, cell: &str, mode: kition_sheet_model::AnchorMode) 
             mode,
             one_cell: false,
         },
-        data: tiny_png(),
+        data: tiny_png().into(),
         awaited: None,
         mime: "image/png".into(),
         alt: String::new(),

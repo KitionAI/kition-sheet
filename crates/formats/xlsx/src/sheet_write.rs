@@ -603,7 +603,7 @@ pub fn write_sheet(wb: &Workbook, si: usize, id: u32, selected: bool, out: &mut 
             let ext = image_ext(&img.mime, &img.data);
             let name = format!("xl/media/image{}.{ext}", out.images);
             out.default_type(ext, image_content_type(ext));
-            out.part(&name, None, img.data.clone());
+            out.part(&name, None, img.data.to_vec());
             out.is(&name, Role::Picture(img.id));
             let rid = drels.add("image", &format!("../media/image{}.{ext}", out.images));
             objs.push(Obj::Image(img, rid));

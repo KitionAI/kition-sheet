@@ -36,6 +36,7 @@ Layering is enforced by `cargo xtask layers`. Line counts are Rust lines includi
    is its `menu` path. `Session::execute` catches escaped panics and
    restores the workbook (never-crash guard).
 2. **Edits** change the model through copy-on-write bands; undo keeps the previous snapshot.
+   The bytes of pictures and of parts kept from a file are one value in all of them (`SharedBytes`).
 3. **Recalc** marks dependents of changed cells dirty through the dependency graph (with range
    nodes for range dependents), evaluates in topological order, spills dynamic arrays and reports
    `#SPILL!`/cycles. A chain of cells of any length is worked through on a list, not on the call

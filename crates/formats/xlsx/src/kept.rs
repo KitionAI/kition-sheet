@@ -232,7 +232,7 @@ impl Keeper {
         let Some(data) = self.readable(&name, pkg.read(&name).map(Option::unwrap_or_default))? else { return Ok(None) };
         self.kept.insert(normalize(&name));
         let at = self.parts.len();
-        self.parts.push(KeptPart { name: name.clone(), content_type: self.content_types.of(&name), data, awaited: None, rels: vec![] });
+        self.parts.push(KeptPart { name: name.clone(), content_type: self.content_types.of(&name), data: data.into(), awaited: None, rels: vec![] });
         let own = self.readable(&name, pkg.rels(&name))?.unwrap_or_default();
         let rels = self.keep_rels(pkg, &own, true, from)?;
         if let Some(p) = self.parts.get_mut(at) {
@@ -842,7 +842,7 @@ impl Placement {
     pub(crate) fn write_parts(&self, kept: &KeptParts, out: &mut Out, skip: &HashSet<String>) {
         for part in kept.parts.iter().filter(|p| !skip.contains(&p.name)) {
             let name = self.of(&part.name).to_owned();
-            out.part(&name, Some(&part.content_type), part.data.clone());
+            out.part(&name, Some(&part.content_type), part.data.to_vec());
             out.is(&name, Role::Kept(part.name.clone()));
             if !part.rels.is_empty() {
                 let (dir, file) = split_dir(&name);

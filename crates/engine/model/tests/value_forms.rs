@@ -140,7 +140,7 @@ fn an_image_and_a_smart_graphic() {
     let image = Image {
         id: 6,
         anchor: Anchor::default(),
-        data: vec![1, 2, 3],
+        data: vec![1, 2, 3].into(),
         awaited: None,
         mime: "image/png".into(),
         alt: "logo".into(),
@@ -161,7 +161,7 @@ fn an_image_and_a_smart_graphic() {
             rel_type: "http://example.com/rel".into(),
             content_type: "application/xml".into(),
             ext: "xml".into(),
-            data: vec![1, 2, 3],
+            data: vec![1, 2, 3].into(),
             awaited: None,
         }],
         drawing_parts: vec![],
@@ -526,7 +526,7 @@ fn parts_kept_as_written() {
         parts: vec![KeptPart {
             name: "xl/vbaProject.bin".into(),
             content_type: "application/vnd.ms-office.vbaProject".into(),
-            data: vec![1, 2, 3],
+            data: vec![1, 2, 3].into(),
             awaited: None,
             rels: vec![],
         }],

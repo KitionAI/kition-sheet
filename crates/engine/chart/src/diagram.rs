@@ -167,7 +167,7 @@ mod tests {
             rel_type: String::new(),
             content_type: String::new(),
             ext: "xml".into(),
-            data: data.as_bytes().to_vec(),
+            data: data.as_bytes().to_vec().into(),
             awaited: None,
         }
     }

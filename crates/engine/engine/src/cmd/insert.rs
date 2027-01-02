@@ -1708,7 +1708,7 @@ fn insert_picture_input(s: &mut Session, p: &Json, input: PictureInput, at: Cell
         if sh.is_protected() && d.wb.styles.get(style).protection.locked {
             return Err(EngineError::Other("The cell you're trying to change is on a protected sheet.".into()));
         }
-        let picture = CellPicture { data, mime: mime.into(), alt: alt.into(), awaited: None };
+        let picture = CellPicture { data: data.into(), mime: mime.into(), alt: alt.into(), awaited: None };
         return edit(s, |cx| {
             cx.sheet_mut(sheet)?.set_picture(at, std::sync::Arc::new(picture));
             cx.touch(sheet, at);
@@ -1734,7 +1734,7 @@ fn insert_picture_input(s: &mut Session, p: &Json, input: PictureInput, at: Cell
             mode: anchor_mode_param("image.insert", p)?.unwrap_or(kition_sheet_model::AnchorMode::MoveOnly),
             one_cell: false,
         },
-        data,
+        data: data.into(),
         awaited: None,
         mime,
         alt: alt.into(),

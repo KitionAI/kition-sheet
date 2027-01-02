@@ -330,7 +330,7 @@ fn read_diagram(cx: &mut Ctx<'_>, dr: &DrawingRead<'_>, gd: &El) -> Result<Optio
             rel_type: diagram_rel_type(&rel.kind),
             content_type: diagram_content_type(role).into(),
             ext: "xml".into(),
-            data: bytes,
+            data: bytes.into(),
             awaited: None,
         });
     }
@@ -350,7 +350,7 @@ fn read_diagram(cx: &mut Ctx<'_>, dr: &DrawingRead<'_>, gd: &El) -> Result<Optio
         rel_type: diagram_rel_type(&rel.kind),
         content_type: diagram_content_type("drawing").into(),
         ext: "xml".into(),
-        data: bytes,
+        data: bytes.into(),
         awaited: None,
     });
     // The drawing's pictures, by the ids it names them by.
@@ -364,7 +364,7 @@ fn read_diagram(cx: &mut Ctx<'_>, dr: &DrawingRead<'_>, gd: &El) -> Result<Optio
                 rel_type: format!("http://schemas.openxmlformats.org/officeDocument/2006/relationships/{}", r.kind),
                 content_type: mime_for(&r.target).to_string(),
                 ext,
-                data: bytes,
+                data: bytes.into(),
                 awaited: None,
             });
         }
@@ -382,14 +382,14 @@ pub fn write_diagram(out: &mut crate::write::Out, drels: &mut crate::write::Rels
     let n = out.diagrams;
     let drawing = d.part("drawing").map(|p| {
         let name = format!("drawing{n}.xml");
-        out.part(&format!("xl/diagrams/{name}"), Some(&p.content_type), p.data.clone());
+        out.part(&format!("xl/diagrams/{name}"), Some(&p.content_type), p.data.to_vec());
         out.is(&format!("xl/diagrams/{name}"), Role::Diagram(d.id, "drawing"));
         let mut rels = crate::write::Rels::default();
         for q in &d.drawing_parts {
             out.images += 1;
             let target = format!("media/image{}.{}", out.images, q.ext);
             out.default_type(&q.ext, &q.content_type);
-            out.part(&format!("xl/{target}"), None, q.data.clone());
+            out.part(&format!("xl/{target}"), None, q.data.to_vec());
             out.is(&format!("xl/{target}"), Role::DiagramPicture(d.id, q.role.clone()));
             rels.add_as(&q.role, &q.rel_type, &format!("../{target}"));
         }
@@ -403,7 +403,7 @@ pub fn write_diagram(out: &mut crate::write::Out, drels: &mut crate::write::Rels
         let Some(p) = d.part(role) else { continue };
         let data = match (role, &drawing) {
             ("data", Some(rid)) => retarget_drawing(&p.data, rid),
-            _ => p.data.clone(),
+            _ => p.data.to_vec(),
         };
         out.part(&format!("xl/diagrams/{file}{n}.xml"), Some(&p.content_type), data);
         out.is(&format!("xl/diagrams/{file}{n}.xml"), Role::Diagram(d.id, role));
@@ -479,7 +479,17 @@ fn read_object(
             let blip_ext = obj.path(&["nvPicPr", "cNvPr"]).and_then(|c| c.attr("id")).and_then(|id| dr.blip_exts.get(id)).cloned();
             // Its crop and corrections, as the shared picture's.
             let (crop, adjust) = obj.child("blipFill").map(dml::read_picture).unwrap_or_default();
-            sheet.images.push(Image { id, anchor, data, awaited: None, mime: mime_for(&target).to_string(), alt, blip_ext, crop, adjust });
+            sheet.images.push(Image {
+                id,
+                anchor,
+                data: data.into(),
+                awaited: None,
+                mime: mime_for(&target).to_string(),
+                alt,
+                blip_ext,
+                crop,
+                adjust,
+            });
         }
         "graphicFrame" => {
             let Some(gd) = obj.path(&["graphic", "graphicData"]) else { return Ok(()) };

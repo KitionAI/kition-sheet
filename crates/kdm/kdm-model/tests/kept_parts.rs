@@ -13,7 +13,7 @@ fn with_kept() -> Workbook {
         parts: vec![KeptPart {
             name: "xl/vbaProject.bin".into(),
             content_type: "application/vnd.ms-office.vbaProject".into(),
-            data: vec![0xD0, 0xCF, 0x11, 0xE0, 0, 255],
+            data: vec![0xD0, 0xCF, 0x11, 0xE0, 0, 255].into(),
             awaited: None,
             rels: vec![],
         }],
@@ -85,7 +85,7 @@ fn smart_graphics_and_form_controls_survive_a_co_edit_with_their_bytes_as_refere
                 rel_type: "http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramData".into(),
                 content_type: "application/vnd.openxmlformats-officedocument.drawingml.diagramData+xml".into(),
                 ext: "xml".into(),
-                data: b"<dgm:dataModel/>".to_vec(),
+                data: b"<dgm:dataModel/>".to_vec().into(),
                 awaited: None,
             }],
             drawing_parts: vec![DiagramPart {
@@ -93,7 +93,7 @@ fn smart_graphics_and_form_controls_survive_a_co_edit_with_their_bytes_as_refere
                 rel_type: "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image".into(),
                 content_type: "image/png".into(),
                 ext: "png".into(),
-                data: png.clone(),
+                data: png.clone().into(),
                 awaited: None,
             }],
         });
@@ -142,7 +142,7 @@ fn a_picture_is_a_reference_and_its_bytes_come_from_the_host() {
         sheet.images.push(Image {
             id: 77,
             anchor: Anchor { width: 40.0, height: 30.0, ..Anchor::default() },
-            data: png.clone(),
+            data: png.clone().into(),
             awaited: None,
             mime: "image/png".into(),
             alt: "Logo".into(),
@@ -160,7 +160,7 @@ fn a_picture_is_a_reference_and_its_bytes_come_from_the_host() {
     let snapshot = session.snapshot().unwrap_or_else(|e| panic!("snapshot: {e}"));
     let mut joined =
         kdm_model::SheetSession::open_snapshot(&snapshot, kition_kit::session::MemoryBlobs::default()).unwrap_or_else(|e| panic!("open: {e}"));
-    let logo = |s: &kdm_model::SheetSession| s.workbook().sheets[0].images.iter().find(|i| i.id == 77).map(|i| i.data.clone());
+    let logo = |s: &kdm_model::SheetSession| s.workbook().sheets[0].images.iter().find(|i| i.id == 77).map(|i| i.data.to_vec());
     assert_eq!(logo(&joined), Some(vec![]));
     assert!(joined.assets().contains(&(hash.clone(), false)), "{:?}", joined.assets());
     let mut wrong = kition_kit::session::MemoryBlobs::default();

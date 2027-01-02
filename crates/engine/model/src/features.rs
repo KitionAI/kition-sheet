@@ -5,6 +5,7 @@ use kition_kdm::asset::AssetRef;
 use kition_sheet_core::{CellRef, RangeRef};
 use serde::{Deserialize, Serialize};
 
+use crate::SharedBytes;
 use crate::stored;
 use kition_office_core::chart::{ChartKind, Grouping};
 use kition_office_core::ink::InkStroke;
@@ -415,7 +416,7 @@ pub struct DiagramPart {
     /// The part's file name extension (`xml`, `png`…).
     pub ext: String,
     #[serde(with = "crate::b64")]
-    pub data: Vec<u8>,
+    pub data: SharedBytes,
     /// The reference the bytes are stored under while they are not here ([`crate::CellPicture::awaited`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub awaited: Option<AssetRef>,
@@ -1200,7 +1201,7 @@ pub struct Image {
     pub anchor: Anchor,
     /// Encoded bytes (PNG/JPEG), base64 in JSON.
     #[serde(with = "crate::b64")]
-    pub data: Vec<u8>,
+    pub data: SharedBytes,
     /// The reference the bytes are stored under while they are not here ([`crate::CellPicture::awaited`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub awaited: Option<AssetRef>,

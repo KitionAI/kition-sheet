@@ -44,9 +44,9 @@ pub fn serialize<S: Serializer>(v: &[u8], s: S) -> Result<S::Ok, S::Error> {
     s.serialize_str(&encode(v))
 }
 
-pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
+pub fn deserialize<'de, T: From<Vec<u8>>, D: Deserializer<'de>>(d: D) -> Result<T, D::Error> {
     let s = String::deserialize(d)?;
-    decode(&s).ok_or_else(|| serde::de::Error::custom("invalid base64"))
+    decode(&s).map(T::from).ok_or_else(|| serde::de::Error::custom("invalid base64"))
 }
 
 #[cfg(test)]

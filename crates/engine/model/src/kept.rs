@@ -12,6 +12,8 @@
 use kition_kdm::asset::AssetRef;
 use serde::{Deserialize, Serialize};
 
+use crate::SharedBytes;
+
 /// A relationship to a kept part (or an external target), as the file had it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -42,7 +44,7 @@ pub struct KeptPart {
     pub name: String,
     pub content_type: String,
     #[serde(with = "crate::b64")]
-    pub data: Vec<u8>,
+    pub data: SharedBytes,
     /// The reference the bytes are stored under while they are not here ([`crate::CellPicture::awaited`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub awaited: Option<AssetRef>,

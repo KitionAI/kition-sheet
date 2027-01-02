@@ -2803,7 +2803,7 @@ fn clipboard_marks_end_when_a_copied_cells_picture_changes() {
     doc.session.open_snapshot(&snapshot, Default::default()).unwrap();
     let held = |doc: &SheetDocument, cell: &str| {
         let sheet = doc.session.doc().unwrap().wb.active().unwrap().clone();
-        sheet.cell_pictures.get(&CellRef::parse(cell).unwrap()).map(|picture| picture.data.clone())
+        sheet.cell_pictures.get(&CellRef::parse(cell).unwrap()).map(|picture| picture.data.to_vec())
     };
     assert_eq!(held(&doc, "A1"), Some(vec![]), "it has not loaded");
     doc.execute("select.set", json!({ "range": "A1" })).unwrap();

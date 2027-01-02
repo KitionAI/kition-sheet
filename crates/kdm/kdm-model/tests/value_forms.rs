@@ -311,7 +311,7 @@ fn every_feature() -> Workbook {
         parts: vec![KeptPart {
             name: "xl/vbaProject.bin".into(),
             content_type: "application/vnd.ms-office.vbaProject".into(),
-            data: vec![1, 2, 3],
+            data: vec![1, 2, 3].into(),
             awaited: None,
             rels: vec![],
         }],
@@ -342,7 +342,7 @@ fn every_feature() -> Workbook {
             rel_type: "http://example.com/diagramData".into(),
             content_type: "application/vnd.ms-office.drawingml.diagramData+xml".into(),
             ext: "xml".into(),
-            data: b"<dgm:dataModel/>".to_vec(),
+            data: b"<dgm:dataModel/>".to_vec().into(),
             awaited: None,
         }],
         drawing_parts: vec![],

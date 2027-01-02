@@ -2277,7 +2277,7 @@ mod tests {
                 mode: kition_sheet_model::AnchorMode::MoveAndSize,
                 one_cell: false,
             },
-            data: png,
+            data: png.into(),
             awaited: None,
             mime: "image/png".into(),
             alt: String::new(),
@@ -2339,7 +2339,7 @@ mod tests {
             rel_type: String::new(),
             content_type: String::new(),
             ext: "xml".into(),
-            data: xml.as_bytes().to_vec(),
+            data: xml.as_bytes().to_vec().into(),
             awaited: None,
         };
         let diagram = kition_sheet_model::Diagram {
