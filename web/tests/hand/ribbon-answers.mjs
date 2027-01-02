@@ -1415,6 +1415,25 @@ const list = [
     await e.until(async () => (await e.ask('comment.list')).length === 0, 30)
     assert.deepEqual(await e.kit.locator('.kui-toast').allInnerTexts().then((all) => all.filter((text) => /no comments/.test(text))), [])
   }],
+  // Protecting a sheet once more would take its password and what is allowed on it away.
+  ['protected-already', async (e) => {
+    await sheet(e, 'Locked', [['Name', 'Count'], ['North', 3]])
+    await e.agent([{ command: 'sheet.protect', params: { password: 'open', sort: true } }])
+    await e.until(async () => (await e.details()).tabs.find((tab) => tab.name === 'Locked').protected, 30)
+    const steps = async () => (await e.ask('history.list')).undo.length
+    const before = await steps()
+    await showTab(e, 'review')
+    await button(e, 'Protect Sheet').click()
+    await said(e, /Locked is protected already/)
+    assert.equal(await steps(), before, 'nothing was done')
+    await assert.rejects(e.ask('sheet.unprotect'), /password/, 'its password is still asked for')
+    await e.ask('sheet.unprotect', { password: 'open' })
+    // Protect Workbook names all that is refused.
+    await button(e, 'Protect Workbook').click()
+    await said(e, /no sheet can be added, deleted, renamed, moved, hidden or shown/)
+    await button(e, 'Protect Workbook').click()
+    await said(e, /The workbook is no longer protected/)
+  }],
   ['off-the-ribbon', async (e) => {
     for (const [tab, names] of [['formulas', ['Watch Window', 'Remove Arrows']], ['review', ['Thesaurus']], ['data', ['Queries & Connections']], ['view', ['Hide', 'Unhide…']]]) {
       await showTab(e, tab)

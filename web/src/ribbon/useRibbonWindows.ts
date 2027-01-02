@@ -351,6 +351,8 @@ function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInf
   const protect = async (id: 'sheet.protect' | 'sheet.unprotect') => {
     const was = state.tabs.find((tab) => tab.name === state.sheet)?.protected
     if (id === 'sheet.unprotect' && !was) say(id, t('sheetNotProtected', { sheet: state.sheet }))
+    // Once more, it would be protected without its password and with nothing allowed.
+    else if (id === 'sheet.protect' && was) say(id, t('sheetProtectedAlready', { sheet: state.sheet }))
     else if (await does(id, {})) say(id, t(id === 'sheet.protect' ? 'sheetProtected' : 'sheetUnprotected', { sheet: state.sheet }))
   }
 

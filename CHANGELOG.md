@@ -107,8 +107,9 @@
 - What leaves everything as it was is no step to undo: OK in Format Axis, Format Series, Move Chart, Resize Table, Data
   Validation and Calculation Options with nothing changed, `drawing.chart` and its like with what is there, Clear Comments on
   cells without one.
-- Protect Sheet, Unprotect Sheet, Protect Workbook and Delete Comment say what they did, or that there was nothing to do. The
-  Export window names its settings in the editor's language, and no longer asks for an id of a sheet.
+- Protect Sheet, Unprotect Sheet, Protect Workbook and Delete Comment say what they did, or that there was nothing to do. On a
+  sheet that is protected already, Protect Sheet no longer takes the password and what was allowed away. The Export window
+  names its settings in the editor's language, and no longer asks for an id of a sheet.
 - A sheet with many large photographs no longer decodes them all again at every step of the zoom.
 
 ## 0.2.2027010117
