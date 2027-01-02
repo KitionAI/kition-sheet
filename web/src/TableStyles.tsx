@@ -560,7 +560,7 @@ export function TableDesignTab({ info }: { info: SheetInfo }) {
           <RibbonButton label={p('Resize Table')} onClick={() => openResizeTable(table.range)} data-testid="sheet-table-resize" />
         </RibbonStack>
         <RibbonStack>
-          <RibbonButton label={p('Remove Duplicates')} onClick={() => void run('table.removeDuplicates', {})} data-testid="sheet-table-dedupe" />
+          <RibbonButton label={p('Remove Duplicates')} onClick={() => void run('table.removeDuplicates')} data-testid="sheet-table-dedupe" />
           <RibbonButton label={p('Convert to Range')} onClick={() => void run('table.convertToRange', {}).finally(backToGrid)} data-testid="sheet-table-to-range" />
         </RibbonStack>
       </RibbonGroup>

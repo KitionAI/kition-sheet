@@ -14,6 +14,9 @@ export function placed(sheet: string | null | undefined, range: string, here?: s
   return `${/^[A-Za-z_][A-Za-z0-9_.]*$/.test(sheet) && !/^[A-Za-z]{1,3}[0-9]+$/.test(sheet) ? sheet : `'${sheet.replaceAll("'", "''")}'`}!${range}`
 }
 
+/** The ways a comment's or a note's place names `cell` of `sheet`. */
+export const namesOf = (sheet: string, cell: string) => [placed(sheet, cell), `'${sheet.replaceAll("'", "''")}'!${cell}`, `${sheet}!${cell}`]
+
 /** A selection's columns (else rows) as spans from 0: `B2:C4,E1` → `[[1, 2], [4, 4]]`. */
 export function spansOf(selection: string, rows: boolean): Array<[number, number]> {
   return selection.split(',').flatMap((area) => {

@@ -1,7 +1,7 @@
 import { base64, toast } from '@kition/base/editor'
 import { openAsk, type AskField } from '../AskDialog'
 import { tell } from '../SheetDialogs'
-import { firstCell, isRange, letters, spansOf } from './answers'
+import { firstCell, isRange, letters, namesOf, spansOf } from './answers'
 import type { WindowTools } from './useRibbonWindows'
 
 /** The kinds of picture the engine reads. */
@@ -10,7 +10,7 @@ const SPECIAL = ['blanks', 'constants', 'formulas', 'numbers', 'text', 'errors',
 const DATE_UNITS = ['day', 'weekday', 'month', 'year']
 
 /** Insert Picture and Link, the Home tab's Go To Special and Series, and the comments there may be none of. */
-export function editWindows({ editor: { run, host }, state, t, title, answer, does }: WindowTools): Record<string, () => unknown> {
+export function editWindows({ editor: { run, host }, state, t, title, answer, does, say }: WindowTools): Record<string, () => unknown> {
   const choices = (prefix: string, values: string[]) => values.map((value) => ({ value, label: t(`${prefix}:${value}`) }))
 
   /** A picture of the workspace, which the host lets the person choose. */
@@ -120,7 +120,22 @@ export function editWindows({ editor: { run, host }, state, t, title, answer, do
     else tell(title('view.notes'), t('notesNone'), 'sheet-no-notes')
   }
 
+  /** The sheet's notes become comments a person answers, or there are none. */
+  const convert = async () => {
+    const made = await answer<{ converted: number }>('comment.convertNotes', {})
+    if (made) say('comment.convertNotes', t(made.converted ? 'notesConverted' : 'notesNoneHere', { count: made.converted }))
+  }
+  const showNote = async () => {
+    type Thread = { note?: boolean; anchor?: { label?: string } }
+    const threads = (await answer<Thread[]>('comment.list')) ?? []
+    const here = namesOf(state.sheet, state.active)
+    if (threads.some((thread) => thread.note && here.includes(thread.anchor?.label ?? ''))) await run('comment.showNote', {})
+    else say('comment.showNote', t('noteNone', { cell: state.active }))
+  }
+
   return {
+    'comment.convertNotes': convert,
+    'comment.showNote': showNote,
     'image.insert': picture,
     'link.insert': link,
     'edit.goToSpecial': special,

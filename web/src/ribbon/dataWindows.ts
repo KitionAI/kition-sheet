@@ -13,7 +13,7 @@ type Scenario = { name: string; changing: string; values: unknown[]; comment?: s
 type Value = string | number | boolean | null
 
 /** The Data tab's windows, and the rules of Conditional Formatting: lists to work on, and what a filter or a total is made from. */
-export function dataWindows({ editor: { run, host }, state, t, title, answer, does, say, may, goTo, cellsField, badCells, several }: WindowTools): Record<string, () => unknown> {
+export function dataWindows({ editor: { run, enabled, host }, state, t, title, answer, does, say, may, goTo, cellsField, badCells, several }: WindowTools): Record<string, () => unknown> {
   const advancedFilter = () =>
     openAsk({
       title: t('advancedTitle'),
@@ -57,7 +57,20 @@ export function dataWindows({ editor: { run, host }, state, t, title, answer, do
       },
     })
 
+  /** Deletes the repeated rows, and tells how many there were: none look the same as some. */
+  const duplicates = async (id: 'data.removeDuplicates' | 'table.removeDuplicates') => {
+    const found = await answer<{ removed: number }>(id, {})
+    if (found) say(id, t(found.removed ? 'duplicatesRemoved' : 'duplicatesNone', { count: found.removed }))
+  }
 
+  /** Clears or applies again the sheet's filter, when it has one that hides rows. */
+  const filter = async (id: 'data.clearFilter' | 'data.reapply') => {
+    const book = await answer<{ sheets: Array<{ name: string; filteredColumns: unknown[] }> }>('file.inspect')
+    if (!book) return
+    // (A table's own conditions are not told.)
+    if (!state.table && !book.sheets.find((sheet) => sheet.name === state.sheet)?.filteredColumns.length) say(id, t('filterNone'))
+    else await run(id, {})
+  }
 
   const columns = () =>
     openAsk({
@@ -98,6 +111,10 @@ export function dataWindows({ editor: { run, host }, state, t, title, answer, do
     }
   }
 
+  const refresh = async () => {
+    const found = await answer<{ refreshed: number }>('data.refreshAll', {})
+    if (found) say('data.refreshAll', t(found.refreshed ? 'refreshed' : 'refreshedNone', { count: found.refreshed }))
+  }
 
   /** A new scenario: its name and its cells, then the value each cell is to have in it. */
   const addScenario = (taken: string[]) =>
@@ -236,9 +253,19 @@ export function dataWindows({ editor: { run, host }, state, t, title, answer, do
     'data.advancedFilter': advancedFilter,
     'data.consolidate': consolidate,
     'data.scenarioManager': scenarios,
+    'data.removeDuplicates': () => duplicates('data.removeDuplicates'),
+    'table.removeDuplicates': () => duplicates('table.removeDuplicates'),
+    'data.clearFilter': () => filter('data.clearFilter'),
+    'data.reapply': () => filter('data.reapply'),
     'data.textToColumns': columns,
     'data.fromTextCsv': () => fromFile('data.fromTextCsv', ['csv', 'tsv', 'txt']),
     'data.getData': () => fromFile('data.getData', ['csv', 'tsv', 'txt', 'json']),
+    'data.refreshAll': refresh,
+    'data.ungroup': async () => {
+      // The engine greys these two where the selected rows are in no group.
+      const grouped = enabled('data.showDetail') || enabled('data.hideDetail')
+      if ((await run('data.ungroup', {})) != null && !grouped) say('data.ungroup', t('errorNoGroup'))
+    },
     'conditionalFormat.manageRules': () => rules(),
     'formula.errorChecking': errors,
   }

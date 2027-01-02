@@ -1191,6 +1191,43 @@ const list = [
     await e.ask('edit.undo', { scope: 'person' })
     assert.equal((await chart()).values.length, 2, 'both are back')
   }],
+  ['quiet-work', async (e) => {
+    await sheet(e, 'Rows', [['Name', 'Count'], ['North', 3], ['South', 4], ['South', 4]])
+    const click = async (tab, name) => {
+      await showTab(e, tab)
+      await button(e, name).click()
+    }
+    await choose(e, 'A1', 'B4')
+    await click('data', 'Remove Duplicates')
+    await said(e, /Repeated rows deleted: 1\./)
+    await click('data', 'Remove Duplicates')
+    await said(e, /No row repeats another/)
+    await click('data', 'Refresh All')
+    // (Another segment may have made one.)
+    await said(e, /no PivotTables|PivotTables refreshed: \d/)
+    for (const name of ['Clear', 'Reapply']) {
+      await click('data', name)
+      await said(e, /No filter hides rows/)
+    }
+    await choose(e, 'A1', 'B3')
+    await click('formulas', 'Create from Selection')
+    await said(e, /Names made: \d/)
+    await click('formulas', 'Create from Selection')
+    await said(e, /are there already/)
+    for (const [name, on, off] of [['Print Gridlines', /prints with gridlines/, /prints without gridlines/], ['Print Headings', /prints with its row numbers/, /prints without row numbers/]]) {
+      await click('pageLayout', name)
+      await said(e, on)
+      await click('pageLayout', name)
+      await said(e, off)
+    }
+    await click('review', 'Convert to Comments')
+    await said(e, /no notes/)
+    await click('review', 'Show/Hide Note')
+    await said(e, /has no note/)
+    await e.agent([{ command: 'comment.addNote', params: { cell: 'Rows!B2', body: 'Counted by hand' } }])
+    await click('review', 'Convert to Comments')
+    await said(e, /are comments now: 1\./)
+  }],
   ['off-the-ribbon', async (e) => {
     for (const [tab, names] of [['formulas', ['Watch Window', 'Remove Arrows']], ['review', ['Thesaurus']], ['data', ['Queries & Connections']], ['view', ['Hide', 'Unhide…']]]) {
       await showTab(e, tab)

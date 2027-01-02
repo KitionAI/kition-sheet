@@ -9,7 +9,7 @@ import { chartWindows } from './chartWindows'
 import { dataWindows } from './dataWindows'
 import { editWindows } from './editWindows'
 import { pageWindows } from './pageWindows'
-import { absolute, besides, isCell, isRange, nameOn, placed } from './answers'
+import { absolute, besides, isCell, isRange, nameOn, namesOf, placed } from './answers'
 
 /** The functions of each Function Library button, as Insert Function names their category. */
 const FUNCTION_BUTTONS: Record<string, string> = {
@@ -313,6 +313,12 @@ function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInf
     say(t(invalid.length > MAX_SELECTED ? 'invalidMany' : 'invalidFound', { count: invalid.length, selected: MAX_SELECTED, cells }))
   }
 
+  /** Names from the labels beside the selected cells, or that there are none. */
+  const namesFromLabels = async () => {
+    const made = await answer<{ created: number; skipped: unknown[] }>('name.addFromSelection', {})
+    if (made) say('name.addFromSelection', made.created ? t('namesMade', { count: made.created }) : t(made.skipped.length ? 'namesThere' : 'namesNoLabels'))
+  }
+
   /** When formulas are calculated: by themselves, or when the person asks. */
   const calculation = async () => {
     const book = await answer<{ calcMode: string }>('file.inspect')
@@ -333,12 +339,18 @@ function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInf
     })
   }
 
+  /** What only a printed page or the file shows, turned on or off. */
+  const turn = async (id: string, key: string) => {
+    const now = await answer<Record<string, boolean>>(id, {})
+    if (now) say(id, t(`${key}:${now[key] ? 'on' : 'off'}`))
+  }
+
   const note = async () => {
     type Thread = { id: string; note?: boolean; anchor?: { label?: string }; comments?: Array<{ body?: string }> }
     const threads = await answer<Thread[]>('comment.list')
     // Not known whether the cell has a note: a new one would take its place.
     if (!threads) return
-    const here = [placed(state.sheet, state.active), `'${state.sheet.replaceAll("'", "''")}'!${state.active}`, `${state.sheet}!${state.active}`]
+    const here = namesOf(state.sheet, state.active)
     const held = threads.find((thread) => thread.note && here.includes(thread.anchor?.label ?? ''))
     openAsk({
       title: held ? t('noteEditTitle') : title('comment.addNote'),
@@ -381,7 +393,11 @@ function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInf
       })
     },
     'name.manage': manageNames,
+    'name.addFromSelection': namesFromLabels,
     'formula.calculationOptions': calculation,
+    'page.printGridlines': () => turn('page.printGridlines', 'gridlines'),
+    'page.printHeadings': () => turn('page.printHeadings', 'headings'),
+    'view.rightToLeft': () => turn('view.rightToLeft', 'rightToLeft'),
     'name.define': defineName,
     'formula.tracePrecedents': () => trace('formula.tracePrecedents'),
     'formula.traceDependents': () => trace('formula.traceDependents'),

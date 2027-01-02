@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-quiet-buttons-say
+feature: sheet.editor.ribbon-answers
+intent: >-
+  Remove Duplicates, Clear, Reapply, Refresh All, Ungroup, Create from Selection, Convert to Comments, Show/Hide Note,
+  the two Print boxes and Sheet Right-to-Left say what they did, or that there was nothing to do.
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/tests/hand/ribbon-answers.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/ribbon-answers.mjs, chromium, quiet-work]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 240
+since: "2027-01-02"

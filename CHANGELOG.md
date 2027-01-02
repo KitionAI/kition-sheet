@@ -74,6 +74,8 @@
   with what the sheet has now. They changed the sheet without a word, or nothing at all.
 - Select Data, Change Colors and Move Chart ask for the cells, the colours and the place.
 - Text to Columns, Get Data, From Text/CSV and Calculation Options ask for what they need.
+- Remove Duplicates, Clear, Reapply, Refresh All, Ungroup, Create from Selection, Convert to Comments, Show/Hide Note, the two
+  Print boxes and Sheet Right-to-Left say what they did or found.
 
 ## 0.2.2027010117
 
