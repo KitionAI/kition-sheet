@@ -7,6 +7,7 @@ import { tell } from '../SheetDialogs'
 import { backToGrid, type SheetInfo } from '../sheet'
 import { dataWindows } from './dataWindows'
 import { editWindows } from './editWindows'
+import { pageWindows } from './pageWindows'
 import { absolute, besides, isCell, isRange, nameOn, placed } from './answers'
 
 /** The functions of each Function Library button, as Insert Function names their category. */
@@ -336,6 +337,7 @@ function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInf
   return {
     ...dataWindows(tools),
     ...editWindows(tools),
+    ...pageWindows(tools),
     ...Object.fromEntries(Object.entries(FUNCTION_BUTTONS).map(([id, category]) => [id, () => insertFunction(category)])),
     'formula.recentlyUsed': async () => insertFunction('recent', (await answer<string[]>('formula.recentlyUsed')) ?? []),
     'formula.useInFormula': async () => {

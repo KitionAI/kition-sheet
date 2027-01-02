@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-page-setup-asks
+feature: sheet.editor.ribbon-answers
+intent: >-
+  Orientation, Size, Margins, Scale to Fit, Page Setup, Print Area, Print Titles, Breaks and Header & Footer open a
+  window with what the sheet has now and change that alone. They ran without a word: the print area became the selected
+  cell, a page break was put in, and the others changed nothing.
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/tests/hand/ribbon-answers.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/ribbon-answers.mjs, chromium, page-setup]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 240
+since: "2027-01-02"

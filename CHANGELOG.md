@@ -70,6 +70,8 @@
   the sheet they say that there is nothing to take from, and a whole row under or over the list is filled from it.
 - A chart of several series becomes a pie or a doughnut of the one chosen: the editor asks which, and an agent names it. It was
   refused.
+- Orientation, Size, Margins, Scale to Fit, Page Setup, Print Area, Print Titles, Breaks and Header & Footer open a window
+  with what the sheet has now. They changed the sheet without a word, or nothing at all.
 
 ## 0.2.2027010117
 
