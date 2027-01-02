@@ -93,7 +93,9 @@ function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInf
       title: phrase(rows ? 'Row Height' : 'Column Width'),
       testId: rows ? 'sheet-row-height' : 'sheet-column-width',
       fields: [{ key: 'size', kind: 'number', label: t(rows ? 'askRowHeight' : 'askColumnWidth'), value: size == null ? '' : String(size) }],
-      onOk: async ({ size: given }) => {
+      onOk: async ({ size: given }, changed) => {
+        // A row left at the height its text gives it goes on following its text.
+        if (!changed.size) return true
         const points = Number(given)
         if (!Number.isFinite(points)) return t('askNumber')
         return rows ? does('row.setHeight', { height: points }) : does('column.setWidth', { width: points })

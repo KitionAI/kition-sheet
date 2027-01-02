@@ -33,8 +33,11 @@ export type Ask = {
   fields: AskField[]
   /** The field the keyboard starts in; the first without a value, else the first. */
   start?: string
-  /** Does it: true when it is done, false when a notice says why not, or why not in the window's own line. */
-  onOk: (values: Record<string, string>) => Promise<boolean | string>
+  /**
+   * Does it: true when it is done, false when a notice says why not, or why not in the window's own line. `changed` are
+   * the fields whose value is no longer the one the window opened with.
+   */
+  onOk: (values: Record<string, string>, changed: Set<string>) => Promise<boolean | string> | boolean | string
   /** One more thing that can be done (Remove Link), which closes the window. */
   also?: { id: string; label: string; run: () => void | Promise<unknown> }
 }
@@ -46,6 +49,8 @@ const show = (ask: Ask | null) => {
   for (const listener of listeners) listener(ask)
 }
 export const openAsk = (ask: Ask) => show(ask)
+/** What a field holds as its window opens. */
+const first = (field: AskField) => field.value ?? (field.kind === 'choice' ? (field.choices?.[0]?.value ?? '') : '')
 
 export function AskDialog() {
   const { t } = useKitEditor()
@@ -72,7 +77,7 @@ export function AskDialog() {
     const replaces = shown.current
     shown.current = ask != null
     if (!ask) return
-    setValues(Object.fromEntries(ask.fields.map((field) => [field.key, field.value ?? (field.kind === 'choice' ? (field.choices?.[0]?.value ?? '') : '')])))
+    setValues(Object.fromEntries(ask.fields.map((field) => [field.key, first(field)])))
     setWhy('')
     // One that takes the place of another (a scenario's values, after its name) is not opened anew.
     if (!replaces) return
@@ -90,7 +95,9 @@ export function AskDialog() {
   const fields = ask.fields.filter((field) => !field.when || field.when(now))
   const ok = async () => {
     if (busy.current) return
-    const given = Object.fromEntries(fields.map((field) => [field.key, field.kind === 'text' ? valueOf(field) : valueOf(field).trim()]))
+    const plain = (field: AskField, value: string) => (field.kind === 'text' ? value : value.trim())
+    const given = Object.fromEntries(fields.map((field) => [field.key, plain(field, valueOf(field))]))
+    const changed = new Set(fields.filter((field) => given[field.key] !== plain(field, first(field))).map(({ key }) => key))
     const empty = fields.find((field) => !field.optional && field.kind !== 'check' && !given[field.key].trim())
     if (empty) {
       setWhy(t('askMissing', { field: empty.label }))
@@ -99,7 +106,7 @@ export function AskDialog() {
     }
     busy.current = true
     try {
-      const done = await ask.onOk(given)
+      const done = await ask.onOk(given, changed)
       if (typeof done === 'string') setWhy(done)
       // What OK did may have opened a window of its own (Goal Seek's result): only this one closes.
       else if (done && current === ask) close()

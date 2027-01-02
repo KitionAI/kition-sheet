@@ -1,0 +1,19 @@
+format: 1
+id: regressions/issue-page-setup-sends-what-changed
+feature: sheet.editor.ribbon-answers
+intent: >-
+  OK in Page Setup and in Header & Footer changes what the person changed and nothing else, and a sheet may be fitted to
+  32767 pages: margins shown in rounded centimetres were written back another width, and a file with 9999 pages in it let
+  nothing be changed. And opening these windows, which asks for the settings, is no step to undo.
+layer: gate
+dimension: function
+source: { kind: probe, from: web/tests/hand/ribbon-answers.mjs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, filter: asking_for_the_page_setup_is_no_step_to_undo }
+  - exec: { cmd: [pnpm, --dir, web, exec, node, tests/hand/ribbon-answers.mjs, chromium, page-unchanged, page-setup] }
+expected:
+  - { actual: out:exit, compare: exit, value: 0 }
+requires: [chromium]
+timeout_s: 420
+since: "2027-01-02"

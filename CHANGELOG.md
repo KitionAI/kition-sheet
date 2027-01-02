@@ -98,6 +98,9 @@
 - Select Data shows the cells a chart plots, and changes nothing when they stay the same. Other cells keep the direction, a
   scatter chart's X values, and the name, look, type, axis and trendline of each series. `file.inspect` tells them for each
   chart (`source`, `byRows`).
+- Page Setup, Scale to Fit, Header & Footer, Row Height and Column Width change what was changed in them and nothing else: OK
+  set margins shown in rounded centimetres to other widths, and a row that fits its text to a fixed height. A sheet can be
+  fitted to 32767 pages. Asking for the page's settings is no longer a step to undo.
 
 ## 0.2.2027010117
 

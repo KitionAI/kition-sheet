@@ -26,6 +26,8 @@ const MARGINS: Record<string, number[]> = { normal: [54, 54, 50.4, 50.4], wide: 
 const FITS: Record<string, { width: number; height: number }> = { columns: { width: 1, height: 0 }, rows: { width: 0, height: 1 }, page: { width: 1, height: 1 } }
 /** What a header or a footer can say, and its codes in the file. */
 const LINES: Record<string, string> = { none: '', page: '&C&P', pages: '&C&P / &N', sheet: '&C&A', file: '&C&F', date: '&R&D' }
+/** The pages a sheet is fitted to, at most, wide and tall (the file's limit). */
+const MAX_PAGES = 32_767
 /** Points in a centimetre. */
 const CM = 72 / 2.54
 
@@ -59,28 +61,30 @@ export function pageWindows({ state, t, title, answer, does, cellsField, badCell
       testId: 'sheet-page-setup',
       about: t('pageAbout', { sheet: state.sheet }),
       fields: parts.flatMap((part) => fields[part]),
-      onOk: async (values) => {
+      onOk: async (values, changed) => {
+        // What the person left as it was is not sent: a margin shown in centimetres is not its own width again.
         const number = (key: string, least: number, most: number) => (values[key] && Number(values[key]) >= least && Number(values[key]) <= most ? Number(values[key]) : null)
         const given: Record<string, unknown> = {}
-        if (values.orientation) given.orientation = values.orientation
-        // A paper of the file's that is not in the list stays as it is.
-        if (PAPERS.includes(values.paper)) given.paper = values.paper
+        if (changed.has('orientation')) given.orientation = values.orientation
+        if (changed.has('paper')) given.paper = values.paper
         if (values.margins === 'own') {
-          const sides = SIDES.map((side) => number(side, 0, 50))
-          if (sides.includes(null)) return t('pageMarginRange')
-          given.margins = Object.fromEntries(SIDES.map((side, index) => [side, (sides[index] ?? 0) * CM]))
-        } else if (values.margins) given.margins = Object.fromEntries(SIDES.map((side, index) => [side, MARGINS[values.margins][index]]))
-        if (values.fit === 'percent') {
-          const percent = number('percent', 10, 400)
-          if (percent == null) return t('pagePercentRange')
-          given.scale = percent / 100
-        } else if (values.fit === 'pages') {
-          const [width, height] = [number('width', 0, 999), number('height', 0, 999)]
-          if (width == null || height == null || !Number.isInteger(width) || !Number.isInteger(height)) return t('pagePagesRange')
-          given.fitTo = { width, height }
-        } else if (values.fit) given.fitTo = FITS[values.fit]
-        if (parts.includes('center')) for (const key of ['centerHorizontally', 'centerVertically']) given[key] = values[key] === 'true'
-        return does('page.pageSetup', given)
+          const sides = SIDES.filter((side) => changed.has(side))
+          if (sides.some((side) => number(side, 0, 50) == null)) return t('pageMarginRange')
+          if (sides.length) given.margins = Object.fromEntries(sides.map((side) => [side, Number(values[side]) * CM]))
+        } else if (changed.has('margins')) given.margins = Object.fromEntries(SIDES.map((side, index) => [side, MARGINS[values.margins][index]]))
+        if (['fit', 'percent', 'width', 'height'].some((key) => changed.has(key))) {
+          if (values.fit === 'percent') {
+            const percent = number('percent', 10, 400)
+            if (percent == null) return t('pagePercentRange')
+            given.scale = changed.has('percent') ? percent / 100 : now.scale
+          } else if (values.fit === 'pages') {
+            const [width, height] = [number('width', 0, MAX_PAGES), number('height', 0, MAX_PAGES)]
+            if (width == null || height == null || !Number.isInteger(width) || !Number.isInteger(height)) return t('pagePagesRange', { most: MAX_PAGES })
+            given.fitTo = { width, height }
+          } else given.fitTo = FITS[values.fit]
+        }
+        for (const key of ['centerHorizontally', 'centerVertically']) if (changed.has(key)) given[key] = values[key] === 'true'
+        return !Object.keys(given).length || does('page.pageSetup', given)
       },
     })
   }
@@ -110,7 +114,8 @@ export function pageWindows({ state, t, title, answer, does, cellsField, badCell
         { key: 'rows', label: t('printTitlesRows'), value: shown(now.titleRows), hint: t('printTitlesRowsHint'), optional: true },
         { key: 'cols', label: t('printTitlesColumns'), value: shown(now.titleColumns), hint: t('printTitlesColumnsHint'), optional: true },
       ],
-      onOk: async (values) => {
+      onOk: async (values, changed) => {
+        if (!changed.size) return true
         const given: Record<string, string> = {}
         for (const [key, one, hint] of [['rows', /^[1-9]\d*(:[1-9]\d*)?$/, 'printTitlesRowsHint'], ['cols', /^[a-z]{1,3}(:[a-z]{1,3})?$/i, 'printTitlesColumnsHint']] as const) {
           const text = values[key].replaceAll('$', '')
@@ -151,9 +156,10 @@ export function pageWindows({ state, t, title, answer, does, cellsField, badCell
       testId: 'sheet-header-footer',
       about: t('headerFooterAbout'),
       fields: [...own('header'), ...own('footer')],
-      onOk: (values) => {
+      onOk: (values, changed) => {
         const codes = (key: 'header' | 'footer') => (values[key] === 'own' ? `${values[`${key}Text`].includes('&') ? '' : '&C'}${values[`${key}Text`]}` : LINES[values[key]])
-        return does('page.headerFooter', { header: codes('header'), footer: codes('footer') })
+        const lines = (['header', 'footer'] as const).filter((key) => changed.has(key) || changed.has(`${key}Text`))
+        return !lines.length || does('page.headerFooter', Object.fromEntries(lines.map((key) => [key, codes(key)])))
       },
     })
   }

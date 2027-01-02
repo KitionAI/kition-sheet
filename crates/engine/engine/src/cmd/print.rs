@@ -1922,6 +1922,10 @@ fn page_setup(s: &mut Session, p: &Json) -> Result<Json> {
         return Err(bad(CMD, format!("page.pageSetup has no `{key}`{hint}; it takes {}", PAGE_SETUP_KEYS.join(", "))));
     }
     let si = target_sheet(s, p)?;
+    // Asked for the settings and given none, it changes nothing: no step to undo.
+    if p.as_object().is_none_or(|given| given.keys().all(|key| matches!(key.as_str(), "sheet" | "range" | "cell"))) {
+        return page_answer(s, si);
+    }
     let orientation = match str_param(p, "orientation") {
         None => None,
         Some("portrait") => Some(Orientation::Portrait),
@@ -2087,6 +2091,11 @@ fn page_setup(s: &mut Session, p: &Json) -> Result<Json> {
         }
         Ok(())
     })?;
+    page_answer(s, si)
+}
+
+/// The print settings of a sheet, as [`page_setup`] takes them.
+fn page_answer(s: &Session, si: usize) -> Result<Json> {
     let wb = &s.doc()?.wb;
     let pr = wb.sheet(si).map(|sh| sh.print.clone()).unwrap_or_default();
     Ok(print_answer(&pr, &print_areas_of(wb, si), print_titles_of(wb, si)))
@@ -2396,6 +2405,18 @@ mod tests {
         // Undoable as one step.
         s.execute("edit.undo", json!({})).unwrap();
         assert!(s.doc().unwrap().wb.active().unwrap().print.print_area.is_some());
+    }
+
+    /// A window that shows the settings asks for them: Undo after it takes back what was done before.
+    /// Case: `regressions/issue-page-setup-sends-what-changed`.
+    #[test]
+    fn asking_for_the_page_setup_is_no_step_to_undo() {
+        let mut s = s();
+        let set = s.execute("page.pageSetup", json!({"orientation": "landscape"})).unwrap();
+        for asked in [json!({}), json!({"sheet": "Sheet1"})] {
+            assert_eq!(s.execute("page.pageSetup", asked).unwrap(), set);
+        }
+        assert_eq!(s.doc().unwrap().undo.len(), 1);
     }
 
     /// The heights of the baselines of `text` on its pages, in points from their bottom.

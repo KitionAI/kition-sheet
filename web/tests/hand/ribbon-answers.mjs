@@ -1095,6 +1095,34 @@ const list = [
     await e.page.keyboard.press('Escape')
     await gone(e, 'sheet-header-footer')
   }],
+  // OK sends what the person changed and no more: a margin is shown in rounded centimetres, and a file may ask for 9999 pages.
+  ['page-unchanged', async (e) => {
+    await sheet(e, 'Kept', [['Region', 'Sales'], ['North', 3], ['South', 4]])
+    await e.ask('page.pageSetup', { margins: { left: 54, top: 40 }, fitTo: { width: 1, height: 9999 }, header: 'Draft' })
+    const page = () => e.ask('page.pageSetup')
+    const was = await page()
+    const ok = async (window) => {
+      await e.kit.getByTestId(`${window}-ok`).click()
+      await gone(e, window)
+    }
+    const changes = async () => (await e.ask('history.list')).undo.length
+    const before = await changes()
+    await press(e, 'pageLayout', 'Page Setup', 'sheet-page-setup')
+    await ok('sheet-page-setup')
+    await press(e, 'insert', 'Header & Footer', 'sheet-header-footer')
+    await ok('sheet-header-footer')
+    assert.deepEqual([await page(), await changes()], [was, before], 'nothing changed, nothing done')
+    await press(e, 'pageLayout', 'Page Setup', 'sheet-page-setup')
+    await e.kit.getByTestId('sheet-page-setup-orientation').selectOption('landscape')
+    await ok('sheet-page-setup')
+    assert.deepEqual(await page(), { ...was, orientation: 'landscape' })
+    await press(e, 'pageLayout', 'Page Setup', 'sheet-page-setup')
+    await fill(e, 'sheet-page-setup', { height: '40000' })
+    await e.kit.getByTestId('sheet-page-setup-ok').click()
+    assert.match(await why(e, 'sheet-page-setup'), /0 to 32767/)
+    await e.page.keyboard.press('Escape')
+    await gone(e, 'sheet-page-setup')
+  }],
   // Cells that hold something are not written over without a question, and one column is split at a time.
   ['split-asks', async (e) => {
     await sheet(e, 'Visitors', [['Ann,Oslo', 555], ['Bo,Bergen', 556]])
