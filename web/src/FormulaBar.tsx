@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { CheckIcon as Check, ChevronDownIcon as ChevronDown, ChevronUpIcon as ChevronUp, SquareFunctionIcon as FunctionSquare, XIcon as X } from '@kition/tessera/icons/react'
-import { IconButton, TextInput, useKitEditor, useReadOnly } from '@kition/base/editor'
+import { IconButton, TextInput, toast, useKitEditor, useReadOnly } from '@kition/base/editor'
 import { backToGrid, type SheetInfo } from './sheet'
 import { focusGrid } from './focus'
 import { FormulaText } from './FormulaText'
@@ -47,8 +47,17 @@ export function FormulaBar({ info }: { info: SheetInfo }) {
   // A viewer can go to cells and read formulas, not enter them: the field shows the active cell's
   // content as text to read and select (no field's frame, no caret), with no ✕, ✓ or fx.
   const viewer = useReadOnly()
-  // A checkbox cell is not typed in: the field shows its TRUE or FALSE and stays shut.
-  const readOnly = viewer || (info.checkbox && !info.editing)
+  // Neither a checkbox cell nor a locked cell of a protected sheet is typed in: the field shows what it holds and stays shut.
+  const shut = (info.checkbox || info.locked) && !info.editing
+  const readOnly = viewer || shut
+  // A locked cell says why, once: at the first key pressed for it here.
+  const told = useRef('')
+  const sayLocked = () => {
+    const cell = `${info.sheet}!${info.active}`
+    if (viewer || !info.locked || !shut || told.current === cell) return
+    told.current = cell
+    toast('info', t('errorProtectedSheet'))
+  }
   const [reference, setReference] = useState<string | null>(null)
   /** The Name Box was just focused (its click's mouseup leaves the selection as it is). */
   const nameBoxFocused = useRef(false)
@@ -95,6 +104,11 @@ export function FormulaBar({ info }: { info: SheetInfo }) {
       }
       const state = answer ? (JSON.parse(answer) as BarState) : null
       setHint(state?.hint ?? null)
+      // The cell took none of it (locked a moment ago, which the engine said): nothing of it stays here.
+      if (state && !state.editing) {
+        owns.current = false
+        setDraft(null)
+      }
     })
   }
   /** The text and the caret set together (F4, a function from the list, Alt+Enter). */
@@ -327,8 +341,10 @@ export function FormulaBar({ info }: { info: SheetInfo }) {
           onMouseDown={(event) => {
             if (info.checkbox && !info.editing && !viewer) event.preventDefault()
           }}
+          onPaste={sayLocked}
           onFocus={() => {
             focused.current = true
+            told.current = ''
             if (readOnly) return
             // The cell being typed goes on here.
             if (info.editing) {
@@ -359,9 +375,11 @@ export function FormulaBar({ info }: { info: SheetInfo }) {
             if (owns.current && draft != null && focused.current) send(target.value, target.selectionStart ?? 0, target.selectionEnd ?? 0)
           }}
           onKeyDown={(event) => {
+            const command = event.metaKey || event.ctrlKey
+            // A key that would type or delete, an input method's too.
+            if (!command && (event.key.length === 1 || ['Process', 'Backspace', 'Delete'].includes(event.key))) sayLocked()
             // While an input method composes, it owns every key (Enter ends the composition).
             if (event.nativeEvent.isComposing || event.key === 'Process') return
-            const command = event.metaKey || event.ctrlKey
             const toggle = command && !event.altKey && !event.shiftKey ? FORMAT_SHORTCUTS[event.key.toLowerCase()] : undefined
             const target = event.currentTarget
             const listed = hint?.functions.length ?? 0

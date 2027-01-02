@@ -19,6 +19,7 @@
   are offered only for objects they take, and `arrange.align`, `arrange.bringForward` and `arrange.sendBackward` are refused on
   a protected sheet, as `drawing.transform` is. `arrange.selectionPane` lists a group before its shapes; the Selection Pane
   selects the group, and a key pressed for an object that another editor deleted no longer clears the cell under it.
+- The formula bar for a locked cell takes no typing and says why once; the text used to stay in it until Enter dropped it.
 
 ## 0.2.2027010117
 

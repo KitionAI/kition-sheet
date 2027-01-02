@@ -3308,6 +3308,8 @@ impl KitDocument for SheetDocument {
         out["defaultSize"] = json!([sheet.default_col_width, sheet.default_row_height]);
         out["notice"] = self.notice.1.as_ref().map_or(Json::Null, |text| json!({ "seq": self.notice.0, "text": text }));
         out["checkbox"] = json!(self.shows_checkbox(active));
+        // Nothing can be typed in the active cell: it is locked on a protected sheet.
+        out["locked"] = json!(kition_sheet_engine::cmd::is_locked(&st.wb, sheet, active));
         // A fingerprint of every comment thread of the workbook: the editor reads the threads
         // (`comment.list`) again only when it changes, not on a click that moves the selection.
         out["commentsKey"] = json!(comments_key(&st.wb));

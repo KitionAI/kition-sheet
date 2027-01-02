@@ -155,6 +155,8 @@ export type SheetInfo = {
   escape: boolean
   /** Whether the active cell shows a checkbox (it is not typed in; Insert Link and the formula bar stay shut). */
   checkbox: boolean
+  /** Whether the active cell is locked on a protected sheet: nothing is typed in it. */
+  locked: boolean
   /** The last notice the engine has for the person (shown once, by count). */
   notice: { seq: number; text: string } | null
   /** The active cell's data validation, if it has a rule. */
@@ -219,6 +221,7 @@ export function describe(info: KitEngineInfo): SheetInfo {
     chart: inspected.chart ?? null,
     escape: inspected.escape === true,
     checkbox: inspected.checkbox === true,
+    locked: inspected.locked === true,
     notice: inspected.notice && typeof inspected.notice === 'object' && typeof inspected.notice.text === 'string' ? inspected.notice : null,
     validation: inspected.validation && typeof inspected.validation === 'object' && Array.isArray(inspected.validation.rect) ? inspected.validation : null,
   }

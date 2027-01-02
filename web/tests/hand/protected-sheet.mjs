@@ -1,6 +1,6 @@
-// A protected sheet refuses aloud, and at once: the line between two headings dragged, the first key in a locked cell,
-// Delete. The notice says how to go on; the line's guide goes with the release; the headings' menu greys what cannot be
-// done. What the protection lets be done is done without a word.
+// A protected sheet refuses aloud, and at once: the line between two headings dragged, the first key in a locked cell
+// or in the formula bar for it, Delete. The notice says how to go on; the line's guide goes with the release; the
+// headings' menu greys what cannot be done. What the protection lets be done is done without a word.
 // A person's keys, clicks and drags; the engine's state read back.
 // node tests/hand/protected-sheet.mjs [chromium|webkit] [segment…]
 import assert from 'node:assert/strict'
@@ -86,6 +86,32 @@ await segments('protected-sheet', [
     await e.page.keyboard.press('Enter')
     await e.until(async () => (await e.value('B1')) === 7, 30)
     assert.equal(await e.value('B1'), 7)
+    assert.equal(await e.kit.locator('.kui-toast').count(), 0, 'without a word')
+  }],
+  ['formula-bar', async (e) => {
+    await protect(e, 'Bar')
+    await e.click('A1')
+    const field = e.kit.getByTestId('sheet-formula')
+    await field.click()
+    // Typed slowly: the field keeps showing what the cell holds, and one notice says why.
+    for (const key of ['N', 'e', 'w']) {
+      await e.page.keyboard.press(key)
+      await e.wait(1000)
+      assert.equal(await field.inputValue(), 'Name', `${key} does not stay in the field`)
+    }
+    await refused(e, 'typing in the formula bar')
+    assert.equal((await e.details()).editing, false, 'nothing is being typed')
+    await e.page.keyboard.press('Enter')
+    await e.wait(300)
+    assert.equal(await e.value('A1'), 'Name')
+    // The cell that is not locked is typed in there.
+    await e.click('B1')
+    await field.click()
+    await e.page.keyboard.press('End')
+    await e.page.keyboard.type('5')
+    await e.page.keyboard.press('Enter')
+    await e.until(async () => (await e.value('B1')) === 55, 30)
+    assert.equal(await e.value('B1'), 55)
     assert.equal(await e.kit.locator('.kui-toast').count(), 0, 'without a word')
   }],
   ['heading-menu', async (e) => {
