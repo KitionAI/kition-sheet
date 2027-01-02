@@ -157,16 +157,21 @@ impl SheetDocument {
             }
         }
         self.session.restore_editor_state(&engine).map_err(engine_error)?;
-        let selected = self.session.selected_shape;
         let wb = self.doc_state()?.wb.clone();
-        // The run deleted what was selected, or typed in: what comes next from the keyboard is for no cell.
-        self.gone = if snapshot.engine.drawing.is_some() && selected.is_none() { Some(Gone::Lost) } else { snapshot.gone };
+        self.gone = snapshot.gone;
+        self.also_selected = snapshot.also_selected.iter().copied().filter(|id| ids::drawing_sheet(&wb, *id).is_some()).collect();
         if self.shape_edit.as_ref().is_some_and(|edit| ids::drawing_sheet(&wb, edit.id).is_none()) {
             self.shape_edit = None;
+            // What is typed on was for that one.
+            self.also_selected.clear();
             self.notify(REMOVED);
         }
-        self.also_selected =
-            snapshot.also_selected.iter().copied().filter(|id| selected.is_some() && ids::drawing_sheet(&wb, *id).is_some()).collect();
+        if self.session.selected_shape.is_none() {
+            // The run deleted what was selected, or typed in: without another one, what comes next from the keyboard is
+            // for no cell.
+            self.session.selected_shape = snapshot.engine.drawing;
+            self.object_lost();
+        }
         Ok(())
     }
 

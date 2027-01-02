@@ -182,18 +182,27 @@ impl SheetDocument {
         (self.session.selected_shape, self.also_selected) = (first, rest);
     }
 
-    /// Whether the object selected is gone without this person's doing (someone else deleted it). Nothing is selected
-    /// then, and [`Gone::Lost`] keeps what they press and type from the cells.
+    /// Whether the object selected is gone without this person's doing (someone else deleted it). The others selected with
+    /// it stay so. With none, nothing is selected, and [`Gone::Lost`] keeps what they press and type from the cells.
     pub(crate) fn object_lost(&mut self) -> bool {
         let there = |id| self.session.doc().ok().and_then(|doc| doc.wb.active()).is_some_and(|sheet| ids::selectable(sheet, id));
         if self.session.selected_shape.is_none_or(there) {
             return false;
         }
-        self.session.selected_shape = None;
-        self.also_selected.clear();
+        self.drop_lost_objects();
+        if self.session.selected_shape.is_some() {
+            return false;
+        }
         self.gone = Some(Gone::Lost);
-        self.edits += 1;
         true
+    }
+
+    /// Someone else's change came in: of several objects selected, those still there stay selected, at once.
+    pub(crate) fn keep_the_others_selected(&mut self) {
+        let sheet = self.session.doc().ok().and_then(|doc| doc.wb.active());
+        if sheet.is_some_and(|sheet| self.also_selected.iter().any(|id| ids::selectable(sheet, *id))) {
+            self.drop_lost_objects();
+        }
     }
 
     /// The sheet shown and the cells selected on it.

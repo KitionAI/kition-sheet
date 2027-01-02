@@ -256,6 +256,31 @@ fn a_selected_object_that_is_gone_does_not_keep_the_others() {
     assert_eq!(run(&mut doc, "arrange.selectionPane", json!({})), json!([]));
 }
 
+/// The first of several selected objects deleted, by another editor or an agent in this one: the others stay selected, at
+/// once, and Delete deletes them and nothing else.
+#[test]
+fn the_others_stay_selected_when_the_first_is_deleted_by_someone_else() {
+    for by_agent in [false, true] {
+        let mut doc = SheetDocument::create("Several.xlsx", 0, 0).unwrap();
+        run(&mut doc, "cell.set", json!({ "cell": "B2", "input": "7" }));
+        run(&mut doc, "select.set", json!({ "range": "B2" }));
+        let ids: Vec<String> = ["E2", "E12", "E22"].map(|at| insert(&mut doc, "shape.insert", json!({ "kind": "rectangle", "at": at }))).to_vec();
+        let middles = [0, 1, 2].map(|at| middle(&mut doc, &ids[at]));
+        click(&mut doc, &middles);
+        assert_eq!(doc.inspect().unwrap()["shapes"], json!(ids));
+        if by_agent {
+            deleted_by_an_agent(&mut doc, &ids[0]);
+        } else {
+            deleted_by_another(&mut doc, &ids[0]);
+        }
+        assert_eq!(doc.inspect().unwrap()["shapes"], json!(ids[1..]), "by an agent: {by_agent}");
+        press(&mut doc, "Delete");
+        assert_eq!(run(&mut doc, "arrange.selectionPane", json!({})), json!([]), "by an agent: {by_agent}");
+        press(&mut doc, "Delete");
+        assert_eq!(held(&mut doc), json!(7.0), "by an agent: {by_agent}");
+    }
+}
+
 /// An object deleted over `B2`, by this person or by someone else, and then `B2` used, which is selected all the time: the
 /// keys are for the cells again, whatever way it was used. What is pressed before that is for no cell.
 #[test]
@@ -391,6 +416,14 @@ fn over_b2(by_another: bool) -> SheetDocument {
     doc
 }
 
+/// An agent in this editor deletes the object `id`, as the editor runs its commands: in a state of their own, and the
+/// person's put back after them.
+fn deleted_by_an_agent(doc: &mut SheetDocument, id: &str) {
+    let state = doc.editor_state();
+    doc.execute_as("drawing.delete", json!({ "ids": [format!("drawing:{id}")] }), &kition_sheet_engine::Origin::agent("ada")).unwrap();
+    doc.restore_editor_state(&state).unwrap();
+}
+
 /// Someone else deletes the object `id`, and this editor takes their change in.
 fn deleted_by_another(doc: &mut SheetDocument, id: &str) {
     let mut other = SheetDocument::open_with_kdm_state("Gone.xlsx", &[], &doc.snapshot().unwrap(), &doc.blobs().unwrap()).unwrap();
@@ -415,10 +448,7 @@ fn nothing_typed_at_an_object_that_is_gone_goes_to_a_cell() {
                 KitTools::text(&mut doc, "Su", 1.0).unwrap();
             }
             if by_agent {
-                // As the editor runs an agent's commands: in a state of their own, and the person's put back after them.
-                let state = doc.editor_state();
-                doc.execute_as("drawing.delete", json!({ "ids": [format!("drawing:{shape}")] }), &kition_sheet_engine::Origin::agent("ada")).unwrap();
-                doc.restore_editor_state(&state).unwrap();
+                deleted_by_an_agent(&mut doc, &shape);
             } else {
                 deleted_by_another(&mut doc, &shape);
             }

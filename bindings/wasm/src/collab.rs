@@ -131,6 +131,7 @@ impl SheetDocument {
         if removed {
             self.notify(crate::objects::REMOVED);
         }
+        self.keep_the_others_selected();
         Ok(damage)
     }
 

@@ -43,7 +43,8 @@
   another is added meanwhile.
 - Delete and the arrow keys are for every selected object, in one undo step; they took the first alone, and the next Delete
   cleared the cell under them. Nothing typed at an object that someone else deleted goes to a cell, and a notice says so;
-  once a cell is used, by typing, a paste, Go To or a right click, the keys are for the cells again.
+  once a cell is used, by typing, a paste, Go To or a right click, the keys are for the cells again. When someone else deletes
+  one of several selected objects, the others stay selected.
 - A series of dates that would leave the dates there are is refused with a reason; by weekday it never ended, and by year it
   went from 1900 to 3799. Series on a whole column or row goes to its stop value, and asks for one.
 - `formula.tracePrecedents` and `formula.traceDependents` follow names called as functions (a LAMBDA) and the cells an array

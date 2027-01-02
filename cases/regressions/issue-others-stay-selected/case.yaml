@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-others-stay-selected
+feature: sheet.drawing.objects
+intent: >-
+  When someone else, or an agent, deletes the first of several selected objects, the others stay selected, and Delete
+  deletes them.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/chosen_objects.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      test: chosen_objects
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+requires: []
+timeout_s: 300
+since: "2027-01-02"
