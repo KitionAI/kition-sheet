@@ -157,7 +157,8 @@ pub fn write_back(sheet: &Sheet, c: &mut Chart, before: &DrawingObject, after: &
     }
     // A pie or doughnut shows one series: made of a chart of several, given one of them alone, it keeps that one.
     let chosen = match now.series.as_slice() {
-        [one] if now.kind.is_pie() && was.series.len() > 1 => {
+        // (A doughnut of several rings that stays one is not given the others to lose.)
+        [one] if now.kind != was.kind && now.kind.is_pie() && was.series.len() > 1 => {
             was.series.iter().position(|series| series.name == one.name && series.values == one.values)
         }
         _ => None,

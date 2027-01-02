@@ -2,6 +2,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, clippy::panic)]
 
 use kition_sheet_engine::Session;
+use kition_sheet_engine::model::ChartKind;
 use serde_json::{Value, json};
 
 fn run(session: &mut Session, command: &str, params: Value) -> Value {
@@ -47,4 +48,24 @@ fn a_chart_of_several_series_becomes_a_pie_of_the_one_given() {
     assert!(refused.to_string().contains("one series"), "{refused}");
     let refused = s.execute("drawing.chart", json!({ "ids": [id], "kind": "line", "series": [first] })).unwrap_err();
     assert!(refused.to_string().contains("chart.series"), "only a pie has one: {refused}");
+}
+
+#[test]
+fn a_ring_given_alone_does_not_take_the_others_away() {
+    let mut s = book(json!([["Region", "Q1", "Q2"], ["North", 10, 4], ["South", 20, 6]]));
+    run(&mut s, "chart.insert", json!({ "kind": "column", "range": "A1:C3" }));
+    // A doughnut of two rings, as a file can have it.
+    std::sync::Arc::make_mut(&mut s.doc_mut().unwrap().wb).sheet_mut(0).unwrap().charts[0].kind = ChartKind::Doughnut;
+    let chart = |s: &mut Session| run(s, "drawing.describe", json!({}))["objects"][0].clone();
+    let before = chart(&mut s);
+    assert_eq!((&before["chart"]["kind"], before["chart"]["series"].as_array().unwrap().len()), (&json!("doughnut"), 2));
+    let ring = json!({ "name": "Q1", "values": [10, 20], "color": { "rgb": "#FF0000" } });
+    for params in [json!({ "ids": [before["id"]], "series": [ring] }), json!({ "ids": [before["id"]], "kind": "doughnut", "series": [ring] })] {
+        let refused = s.execute("drawing.chart", params).unwrap_err();
+        assert!(refused.to_string().contains("chart.series"), "{refused}");
+        assert_eq!(chart(&mut s), before, "both rings stay");
+    }
+    // Made a pie, it shows the one given.
+    run(&mut s, "drawing.chart", json!({ "ids": [before["id"]], "kind": "pie", "series": [{ "name": "Q2", "values": [4, 6] }] }));
+    assert_eq!(chart(&mut s)["chart"]["series"][0]["values"], json!([4.0, 6.0]));
 }

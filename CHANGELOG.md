@@ -83,6 +83,7 @@
 - File › Properties, and Undo pressed once more than there are steps, are in the editor's language.
 - An edit beside large pictures takes no more memory than one without them: each step to undo held a copy of every picture
   over the sheet's cells and in its smart graphics, and of all the parts kept of the file.
+- One series of a doughnut given to `drawing.chart` without another type is refused again: it took the other rings away.
 
 ## 0.2.2027010117
 
