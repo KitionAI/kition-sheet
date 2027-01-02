@@ -132,8 +132,8 @@ impl SheetDocument {
     /// a function chosen in Insert Function goes in at the caret of the formula being typed, or
     /// starts one (`=SUM(`).
     pub(crate) fn begin_edit(&mut self, text: Option<&str>) {
-        // A checkbox cell is not typed in (Insert Function, F2): a notice says why.
-        if self.editing.is_none() && self.refuse_checkbox(self.active()) {
+        // A locked cell and a checkbox are not typed in (Insert Function, F2): a notice says why.
+        if self.editing.is_none() && self.refuse_typing(self.active()) {
             return;
         }
         let Some(text) = text else {

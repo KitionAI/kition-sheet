@@ -1,0 +1,29 @@
+format: 1
+id: regressions/issue-protected-sheet-says-why
+feature: sheet.review.protect-proof
+intent: >-
+  On a protected sheet a line dragged between two headings, the first key in a locked cell (a letter, F2, a
+  double-click, the formula bar, an input method) and Delete are refused with one notice each, and the dragged line goes
+  with the release; before, nothing was said and the line stayed. The menus grey what the protection refuses and nothing
+  else. The editor says it in English and Chinese, with what to do.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/protected_sheet.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      test: protected_sheet
+  - exec:
+      cmd: [node, --test, web/src/localizeError.test.mjs]
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+  - actual: out:exec
+    compare: exit
+    value: 0
+since: "2027-01-01"

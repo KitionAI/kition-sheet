@@ -19,6 +19,17 @@ test('a refusal the engine words whole is shown in Chinese', () => {
   assert.equal(localizeError(phrase, t, "This action won't work on multiple selections."), '不能对多重选定区域使用此命令。')
 })
 
+test('a change a protected sheet refuses says how to go on, in English too', () => {
+  for (const english of ["The cell or chart you're trying to change is on a protected sheet.", "The cell you're trying to change is on a protected sheet."]) {
+    for (const [locale, review, unprotect] of [['en-US', 'Review', 'Unprotect Sheet'], ['zh-CN', '审阅', '撤销工作表保护']]) {
+      const { t, phrase } = strings(locale)
+      const told = localizeError(phrase, t, english)
+      assert.ok(told.includes(review) && told.includes(unprotect), told)
+      assert.equal(phrase('Unprotect Sheet'), unprotect, 'named as the button is')
+    }
+  }
+})
+
 test('open failures name the file in Chinese, with what it is', () => {
   const { t, phrase } = strings('zh-CN')
   assert.equal(localizeError(phrase, t, "'空白.xlsx' is empty (0 bytes): there is no workbook in it."), '“空白.xlsx”是空文件（0 字节），其中没有工作簿。')

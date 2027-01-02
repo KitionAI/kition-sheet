@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A protected sheet says what it refuses, and how to go on: a line dragged between two headings, the first key in a locked
+  cell and Delete each show a notice, where nothing was said and the dragged line stayed on the sheet. The menus grey what
+  the protection refuses.
+
 ## 0.2.2027010117
 
 - A combination chart is the same chart on screen, when it is read, in a saved `.xlsx` and opened again: every series keeps

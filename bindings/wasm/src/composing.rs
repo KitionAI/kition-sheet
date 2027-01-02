@@ -24,14 +24,15 @@ pub(crate) struct Preedit {
 impl SheetDocument {
     /// `editor.preedit {text, cursor?}`: shows `text` composing at the caret of the cell being
     /// typed, starting to type in the active cell if nothing is (as a typed character does);
-    /// empty, it takes the composition away. A drawing object's text, a checkbox cell and a cell on
-    /// another sheet being pointed from show none.
+    /// empty, it takes the composition away. A drawing object's text, a checkbox cell, a locked cell
+    /// and a cell on another sheet being pointed from show none.
     pub(crate) fn preedit_command(&mut self, params: &Json) -> Result<Json, String> {
         let text: String = params.get("text").and_then(Json::as_str).unwrap_or_default().chars().take(LONGEST).collect();
         if text.chars().any(char::is_control) {
             return Err("editor.preedit: `text` has no control characters".into());
         }
         if text.is_empty() {
+            self.composition_refused = false;
             if self.preedit.take().is_some() {
                 self.edits += 1;
             }
@@ -40,6 +41,11 @@ impl SheetDocument {
         if self.editing.is_none() {
             let cell = self.active();
             if self.shape_edit.is_some() || self.session.selected_shape.is_some() || self.shows_checkbox(cell) {
+                return Ok(json!({ "editing": false }));
+            }
+            // In a locked cell the first of it is refused, once for the composition.
+            if self.composition_refused || self.refuse_typing(cell) {
+                self.composition_refused = true;
                 return Ok(json!({ "editing": false }));
             }
             // The first of a composition types over the cell, as a typed character does.

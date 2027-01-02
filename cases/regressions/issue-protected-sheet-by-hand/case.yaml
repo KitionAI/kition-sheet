@@ -1,0 +1,25 @@
+format: 1
+id: regressions/issue-protected-sheet-by-hand
+feature: sheet.review.protect-proof
+intent: >-
+  By hand on a protected sheet: a column's and a row's line dragged, the first letter typed in a locked cell, a
+  double-click and Delete each show one notice that says to choose Unprotect Sheet on the Review tab, the guide line
+  goes while the pointer stands still, and the menu of a heading greys what cannot be done. An unlocked cell is typed
+  in, and columns whose formatting is allowed are hidden, without a notice.
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/tests/hand/protected-sheet.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/protected-sheet.mjs, chromium]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 240
+since: "2027-01-01"

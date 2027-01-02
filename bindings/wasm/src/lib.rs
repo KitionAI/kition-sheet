@@ -225,6 +225,8 @@ pub struct SheetDocument {
     border_press: Option<moving::BorderPress>,
     /// What an input method composes in the cell being typed (`composing`), shown at its caret.
     preedit: Option<composing::Preedit>,
+    /// The composition under way was refused in a locked cell, and the person told (`composing`).
+    composition_refused: bool,
 }
 
 /// What [`SheetDocument::paint_sheet`] draws besides the cells.
@@ -783,6 +785,7 @@ impl SheetDocument {
             copy_spent: None,
             border_press: None,
             preedit: None,
+            composition_refused: false,
         })
     }
 
@@ -2192,7 +2195,7 @@ impl SheetDocument {
 
     /// Starts editing `cell` in place (F2, a double-click): its formula or text, with its runs.
     fn edit_in_place(&mut self, cell: CellRef) {
-        if self.refuse_checkbox(cell) {
+        if self.refuse_typing(cell) {
             return;
         }
         self.edit_inserted = false;
@@ -3322,7 +3325,7 @@ impl KitDocument for SheetDocument {
                         shortcut: info.shortcut.map(str::to_owned),
                         params: Some(info.params.to_owned()),
                         mutates: changes_document(info.id, spec.is_some_and(|spec| spec.undoable)),
-                        enabled: info.enabled && !(ended && info.id == "edit.pasteSpecial"),
+                        enabled: info.enabled && !self.greyed(info.id) && !(ended && info.id == "edit.pasteSpecial"),
                         ..Default::default()
                     }
                     .with_kit_schema()
@@ -3403,6 +3406,10 @@ impl KitDocument for SheetDocument {
         let mut commands = self.commands();
         if !agent::agents_only() {
             agent::offer(&mut commands);
+            // The person's selection greys nothing for an agent, which names what it changes.
+            for command in &mut commands {
+                command.enabled |= self.greyed(&command.id);
+            }
         }
         commands
     }
@@ -3410,9 +3417,10 @@ impl KitDocument for SheetDocument {
     fn disabled_commands(&self) -> Vec<String> {
         // The clipboard holds a cut that ended until the next paste.
         let ended = self.cut_ended();
+        let off = |spec: &kition_sheet_engine::CommandSpec| (spec.enabled)(&self.session, &Json::Null).is_err() || self.greyed(spec.id);
         kition_sheet_engine::command_specs()
             .iter()
-            .filter(|spec| (spec.enabled)(&self.session, &Json::Null).is_err() || ended && spec.id == "edit.pasteSpecial")
+            .filter(|spec| off(spec) || ended && spec.id == "edit.pasteSpecial")
             .map(|spec| spec.id.to_owned())
             .collect()
     }
@@ -3457,6 +3465,46 @@ impl KitTools for SheetDocument {
     }
 
     fn pointer(&mut self, event: &ToolPointer) -> Result<ToolResponse, String> {
+        let done = self.pointer_event(event);
+        Ok(self.told(done))
+    }
+
+    fn key(&mut self, key: &str, mods: ToolMods, _zoom: f64) -> Result<ToolResponse, String> {
+        let done = self.key_event(key, mods);
+        Ok(self.told(done))
+    }
+
+    fn text(&mut self, text: &str, _zoom: f64) -> Result<ToolResponse, String> {
+        let done = self.text_event(text);
+        Ok(self.told(done))
+    }
+
+    fn state(&mut self, _x: f64, _y: f64, _mods: ToolMods, _zoom: f64) -> ToolResponse {
+        self.respond()
+    }
+}
+
+impl SheetDocument {
+    /// Whether an editor shows `id` grey for what is selected: the sheet's protection refuses it there. An agent's
+    /// process greys nothing: a call names what it changes.
+    fn greyed(&self, id: &str) -> bool {
+        !agent::agents_only() && kition_sheet_engine::cmd::refused_by_protection(&self.session, id)
+    }
+}
+
+/// What the tool's events do. One the engine refuses (a line dragged, a cell cleared on a protected sheet) answers
+/// why, for `told`.
+impl SheetDocument {
+    /// The answer to a tool event: what shows after it. A refusal is a notice for the person; the event itself
+    /// ended, so nothing of it (a line dragged) stays on the sheet. An error given to the editor here is lost.
+    fn told(&mut self, done: Result<(), String>) -> ToolResponse {
+        if let Err(why) = done {
+            self.notify(&why);
+        }
+        self.respond()
+    }
+
+    fn pointer_event(&mut self, event: &ToolPointer) -> Result<(), String> {
         let hit = self.hit(event.x, event.y);
         // In the cell being typed: a press places the caret (Shift extends), a drag selects, a
         // double-click selects a word.
@@ -3466,14 +3514,8 @@ impl KitTools for SheetDocument {
         // it drops the gesture and begins anew.
         if !matches!(self.drag, Drag::None) {
             match event.action {
-                PointerAction::Drag | PointerAction::Move => {
-                    self.drag_to(event, hit)?;
-                    return Ok(self.respond());
-                }
-                PointerAction::Up => {
-                    self.release(event)?;
-                    return Ok(self.respond());
-                }
+                PointerAction::Drag | PointerAction::Move => return self.drag_to(event, hit),
+                PointerAction::Up => return self.release(event),
                 PointerAction::Down | PointerAction::DoubleClick => self.drag = Drag::None,
             }
         }
@@ -3482,21 +3524,21 @@ impl KitTools for SheetDocument {
         // border, a filter button, then the cells and headings. Hovering shows the cursor of the one under it.
         let in_cell_text = typing_at.is_some() && matches!(event.action, PointerAction::Down | PointerAction::DoubleClick);
         if !in_cell_text && self.resize_press(event)? {
-            return Ok(self.respond());
+            return Ok(());
         }
         if !in_cell_text && self.object_press(event)? {
-            return Ok(self.respond());
+            return Ok(());
         }
         // The fill handle comes before the border round it.
         if !in_cell_text && self.fill_press(event)? {
-            return Ok(self.respond());
+            return Ok(());
         }
         // The selection's border moves it; a filter button opens its list.
         if !in_cell_text && self.move_press(event)? {
-            return Ok(self.respond());
+            return Ok(());
         }
         if !in_cell_text && event.action == PointerAction::Down && !event.mods.shift && self.filter_button_press(event.x, event.y) {
-            return Ok(self.respond());
+            return Ok(());
         }
         match event.action {
             PointerAction::Down if typing_at.is_some() => {
@@ -3537,17 +3579,17 @@ impl KitTools for SheetDocument {
             }
             _ => {}
         }
-        Ok(self.respond())
+        Ok(())
     }
 
-    fn key(&mut self, key: &str, mods: ToolMods, _zoom: f64) -> Result<ToolResponse, String> {
+    fn key_event(&mut self, key: &str, mods: ToolMods) -> Result<(), String> {
         self.border_press = None;
         // Escape drops a gesture under way (the editor also sends it for a pointer taken away).
         if key == "Escape" && self.escape_drag() {
-            return Ok(self.respond());
+            return Ok(());
         }
         if self.editing.is_none() && self.object_key(key, mods)? {
-            return Ok(self.respond());
+            return Ok(());
         }
         let jump = mods.command || mods.control;
         let arrow = match key {
@@ -3560,16 +3602,16 @@ impl KitTools for SheetDocument {
         if self.editing.is_some() {
             // The function list takes Up, Down and Tab while it shows.
             if matches!(key, "ArrowDown" | "ArrowUp" | "Tab") && !mods.shift && self.point.is_none() && self.hint_key(key) {
-                return Ok(self.respond());
+                return Ok(());
             }
             if key == "F4" {
                 self.cycle_reference();
-                return Ok(self.respond());
+                return Ok(());
             }
             if let Some((dr, dc)) = arrow
                 && self.point_step(dr, dc, mods.shift)
             {
-                return Ok(self.respond());
+                return Ok(());
             }
             if key == "Escape" {
                 self.editing = None;
@@ -3577,7 +3619,7 @@ impl KitTools for SheetDocument {
                 self.hint_pick = 0;
                 self.edits += 1;
                 self.go_home()?;
-                return Ok(self.respond());
+                return Ok(());
             }
         }
         if let Some(edit) = self.editing.as_mut() {
@@ -3632,29 +3674,29 @@ impl KitTools for SheetDocument {
                     }
                 }
             }
-            return Ok(self.respond());
+            return Ok(());
         }
         if key == "Escape" && self.session.format_painter.is_some() {
             self.session.format_painter = None;
             self.edits += 1;
-            return Ok(self.respond());
+            return Ok(());
         }
         // Then the copy: Escape ends it (its marching ants go; the system clipboard keeps its
         // text), and Enter on the target pastes it once and ends it.
         if key == "Escape" && self.copy_live().is_some() {
             self.session.execute("edit.clearClipboard", json!({})).map_err(engine_error)?;
             self.end_copy();
-            return Ok(self.respond());
+            return Ok(());
         }
         if key == "Enter" && !mods.shift && !mods.alt && !mods.command && !mods.control && self.enter_pastes()? {
-            return Ok(self.respond());
+            return Ok(());
         }
         // Alt+↓ (Option+↓) on a cell whose validation offers a list opens it.
         if key == "ArrowDown" && mods.alt && !mods.shift && self.validation_info().get("list").is_some_and(|list| list.is_array()) {
             self.dialog_asked =
                 (self.dialog_asked.0 + 1, Some(("validationList".into(), json!({ "cell": self.active().a1() }), "editor.validation".into())));
             self.edits += 1;
-            return Ok(self.respond());
+            return Ok(());
         }
         if key != "Tab" && key != "Enter" {
             self.tab_run = None;
@@ -3690,29 +3732,38 @@ impl KitTools for SheetDocument {
                 }
             }
         }
-        Ok(self.respond())
+        Ok(())
     }
 
     /// Typing replaces the active cell's content (in edit mode, the selection).
-    fn text(&mut self, text: &str, _zoom: f64) -> Result<ToolResponse, String> {
-        // The chosen text ends the composition it was chosen in.
+    fn text_event(&mut self, text: &str) -> Result<(), String> {
+        // The chosen text ends the composition it was chosen in; the person was told of a refused one.
+        let told = std::mem::take(&mut self.composition_refused);
         if self.preedit.take().is_some() {
             self.edits += 1;
         }
-        if self.editing.is_none() && text.chars().all(|c| !c.is_control()) && self.object_text(text) {
-            return Ok(self.respond());
+        let typed = text.chars().all(|c| !c.is_control());
+        if self.editing.is_none() && typed && self.object_text(text) {
+            return Ok(());
+        }
+        // A locked cell of a protected sheet takes nothing: the first key says so, not Enter.
+        if self.editing.is_none() && typed && self.no_typing(self.active()) == Some(kition_sheet_engine::cmd::PROTECTED) {
+            if !told {
+                self.notify(kition_sheet_engine::cmd::PROTECTED);
+            }
+            return Ok(());
         }
         // A checkbox cell: Space ticks or clears the selection's checkboxes; anything else typed
         // is refused (delete the checkbox first).
         if self.editing.is_none() && self.shows_checkbox(self.active()) {
             if text == " " {
                 self.session.execute("cell.toggleCheckbox", json!({})).map_err(engine_error)?;
-            } else if text.chars().all(|c| !c.is_control()) {
+            } else if typed {
                 self.notify(kition_sheet_engine::cmd::extra::CHECKBOX_LOCKED);
             }
-            return Ok(self.respond());
+            return Ok(());
         }
-        if text.chars().all(|c| !c.is_control()) {
+        if typed {
             if self.editing.is_none() {
                 self.edit_inserted = false;
                 // Typing in a cell ends the copy.
@@ -3723,11 +3774,7 @@ impl KitTools for SheetDocument {
             self.point = None;
             self.hint_pick = 0;
         }
-        Ok(self.respond())
-    }
-
-    fn state(&mut self, _x: f64, _y: f64, _mods: ToolMods, _zoom: f64) -> ToolResponse {
-        self.respond()
+        Ok(())
     }
 }
 

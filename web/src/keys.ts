@@ -149,10 +149,13 @@ export const KEYS: KeyRow[] = [
   { keys: ['Cmd+1'], act: (c) => (c.readOnly ? undefined : c.openFormatCells()) },
   // F4 while a formula is typed in the cell cycles the reference at the caret ($A$1, A$1, $A1, A1).
   { keys: ['F4'], editing: true, when: (c) => c.state.editing && (c.state.editText?.startsWith('=') ?? false), act: (c) => c.run('editor.cycleReference', {}) },
-  // Cmd+0 hides the selected columns and Cmd+Shift+0 shows them again, as the menus say (Cmd+9 and Cmd+Shift+9 are the rows', the commands' own shortcuts). They are not
-  // zoom keys: the status bar's percentage gives 100%.
+  // Cmd+0 hides the selected columns and Cmd+Shift+0 shows them again, as the menus say. They are not
+  // zoom keys: the status bar's percentage gives 100%. Cmd+9 and Cmd+Shift+9 are the rows'. They run where the menus are
+  // grey too (a protected sheet), so the person is told why nothing is hidden.
   { keys: ['Cmd+0'], editing: true, act: (c) => (c.state.editing ? undefined : c.run('column.hide', {})) },
   { keys: ['Cmd+Shift+0'], editing: true, act: (c) => (c.state.editing ? undefined : c.run('column.show', {})) },
+  { keys: ['Cmd+9'], when: (c) => !c.readOnly, act: (c) => c.run('row.hide', {}) },
+  { keys: ['Cmd+Shift+9'], when: (c) => !c.readOnly, act: (c) => c.run('row.show', {}) },
   // With whole rows or columns selected, Cmd+Shift+= inserts and Cmd+- deletes them; with only cells selected they ask what to insert or delete: the cells right or down
   // (left or up), whole rows or columns. Ctrl+Shift+= and Ctrl+- the same.
   {

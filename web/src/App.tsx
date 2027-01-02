@@ -823,7 +823,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
     const inDialog = notice.text === asked.text && notice.seq <= asked.seq + 1
     const lost = lossNotice(notice.text, (line) => localizeError(phrase, t, line))
     if (lost) toast.warning(lost.title, { description: lost.description, duration: LOSS_NOTICE_MS })
-    else if (!inDialog && !(notice.text === seen.text && now - seen.at < 800)) toast('info', phrase(notice.text))
+    else if (!inDialog && !(notice.text === seen.text && now - seen.at < 800)) toast('info', localizeError(phrase, t, notice.text))
     noticeSeen.current = { seq: notice.seq, text: notice.text, at: now }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per notice
   }, [state?.notice?.seq])

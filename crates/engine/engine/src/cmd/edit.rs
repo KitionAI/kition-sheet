@@ -252,12 +252,11 @@ pub(crate) fn input_or_text(input: &str, sheet: usize, at: CellRef, wb: &mut kit
 /// ([`RichText::retext`](kition_sheet_model::RichText::retext)).
 /// Refuses a change to a locked cell on a protected sheet.
 fn check_unlocked(s: &Session, sheet: usize, at: CellRef) -> Result<()> {
-    let protected =
-        s.doc()?.wb.sheet(sheet).is_some_and(|sh| sh.is_protected() && s.doc().is_ok_and(|d| d.wb.styles.get(sh.style_id(at)).protection.locked));
-    if protected {
-        return Err(EngineError::Other("The cell or chart you're trying to change is on a protected sheet.".into()));
+    let d = s.doc()?;
+    match d.wb.sheet(sheet) {
+        Some(sh) if super::is_locked(&d.wb, sh, at) => Err(EngineError::Other(super::PROTECTED.into())),
+        _ => Ok(()),
     }
-    Ok(())
 }
 
 /// A new text cell with the runs an editor gave for it (ignored unless they spell its text).

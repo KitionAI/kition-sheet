@@ -709,7 +709,37 @@ pub(crate) fn commit<R>(d: &mut DocState, f: impl FnOnce(&mut Ctx) -> Result<R>)
 }
 
 /// The message for an edit of a locked cell on a protected sheet.
-pub(crate) const PROTECTED: &str = "The cell or chart you're trying to change is on a protected sheet.";
+pub const PROTECTED: &str = "The cell or chart you're trying to change is on a protected sheet.";
+
+/// Whether `cell` of `sheet` is locked and the sheet protected: nothing may be entered in it.
+pub fn is_locked(wb: &Workbook, sheet: &Sheet, cell: CellRef) -> bool {
+    sheet.is_protected() && wb.styles.get(sheet.style_id(cell)).protection.locked
+}
+
+/// Whether the protection of the sheet shown refuses `id` on the selection whatever it is given, so an editor
+/// shows it grey. A command that the protection refuses for some cells only stays to be tried: it says why.
+pub fn refused_by_protection(s: &Session, id: &str) -> bool {
+    let Ok(doc) = s.doc() else { return false };
+    let Some(sheet) = doc.wb.sheet(doc.wb.active_sheet) else { return false };
+    let Some(may) = &sheet.protection else { return false };
+    match id {
+        "row.insert" => !may.insert_rows,
+        "column.insert" => !may.insert_columns,
+        "row.delete" => !may.delete_rows,
+        "column.delete" => !may.delete_columns,
+        "row.setHeight" | "row.autofitHeight" | "row.hide" | "row.show" => !may.format_rows,
+        "column.setWidth" | "column.autofitWidth" | "column.setDefaultWidth" | "column.hide" | "column.show" => !may.format_columns,
+        "format.set" => !may.format_cells,
+        "edit.clearContents" => {
+            let ranges = &doc.selection.ranges;
+            let left_out = data::left_out(&doc.wb, doc.wb.active_sheet, ranges);
+            let empty = |cell: &Cell| cell.value.is_empty() && cell.formula.is_none();
+            let held = |at: CellRef, cell: &Cell| !empty(cell) && !left_out.contains(&at.row) && doc.wb.styles.get(cell.style).protection.locked;
+            ranges.iter().any(|range| sheet.cells.iter_range(*range).any(|(at, cell)| held(at, cell)))
+        }
+        _ => false,
+    }
+}
 
 /// Refuses an edit that changed what a locked cell on a protected sheet holds (its value, formula or
 /// picture), whichever command made it, and keeps the locks of the cells it left as they were, unless the

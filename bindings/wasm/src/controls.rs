@@ -10,6 +10,7 @@
 //! The notices go to the editor through `inspect().notice` (`{seq, text}`), once each.
 
 use kition_sheet_engine::cmd::extra::{CHECKBOX_LOCKED, is_checkbox};
+use kition_sheet_engine::cmd::{PROTECTED, is_locked};
 use kition_sheet_engine::core::{CellRef, RangeRef};
 use serde_json::{Value as Json, json};
 
@@ -29,13 +30,22 @@ impl SheetDocument {
         self.session.doc().is_ok_and(|d| is_checkbox(&d.wb, d.wb.active_sheet, cell))
     }
 
-    /// Refuses typing in `cell` when it shows a checkbox, saying why; `true` when refused.
-    pub(crate) fn refuse_checkbox(&mut self, cell: CellRef) -> bool {
-        let refused = self.shows_checkbox(cell);
-        if refused {
-            self.notify(CHECKBOX_LOCKED);
+    /// Why nothing can be typed in `cell` of the active sheet: it is locked on a protected sheet, or it shows a
+    /// checkbox.
+    pub(crate) fn no_typing(&self, cell: CellRef) -> Option<&'static str> {
+        if self.sheet().is_some_and(|(wb, sheet)| is_locked(wb, sheet, cell)) {
+            return Some(PROTECTED);
         }
-        refused
+        self.shows_checkbox(cell).then_some(CHECKBOX_LOCKED)
+    }
+
+    /// Refuses typing in `cell` when nothing can be typed there, saying why; `true` when refused.
+    pub(crate) fn refuse_typing(&mut self, cell: CellRef) -> bool {
+        let why = self.no_typing(cell);
+        if let Some(why) = why {
+            self.notify(why);
+        }
+        why.is_some()
     }
 
     /// The checkbox cell (a merged area's first cell) whose box is under document point (`x`, `y`).
@@ -75,8 +85,9 @@ impl SheetDocument {
             return Ok(json!({ "shape": true }));
         }
         let cell = self.active();
-        if self.refuse_checkbox(cell) {
-            return Ok(json!({ "refused": CHECKBOX_LOCKED }));
+        if let Some(why) = self.no_typing(cell) {
+            self.notify(why);
+            return Ok(json!({ "refused": why }));
         }
         if append {
             self.edit_in_place(cell);
