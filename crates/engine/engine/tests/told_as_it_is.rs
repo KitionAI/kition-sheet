@@ -1,6 +1,6 @@
-//! What a list or a count says of the workbook is so: Trace Precedents and Dependents follow names, tables, INDIRECT and
-//! OFFSET, Circle Invalid Data tells the cells it did not get to, a blank cell with a format is no data, and a sheet is
-//! called by the usual name only when it is.
+//! What a list or a count says of the workbook is so: Trace Precedents and Dependents follow names, tables, INDIRECT,
+//! OFFSET, names called as functions and the cells an array fills, Circle Invalid Data tells the cells it did not get to,
+//! a blank cell with a format is no data, and a sheet is called by the usual name only when it is.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, clippy::panic)]
 
 use kition_sheet_engine::Session;
@@ -60,6 +60,37 @@ fn tracing_follows_names_tables_indirect_and_offset() {
     run(&mut s, "cell.set", json!({ "cell": "A2", "input": "=SUM(Sheet1!Counts)" }));
     assert_eq!(traced(&mut s, "formula.tracePrecedents", "A1"), ["Other!C1"]);
     assert_eq!(traced(&mut s, "formula.tracePrecedents", "A2"), ["Sheet1!B2:B4"]);
+}
+
+#[test]
+fn tracing_follows_a_name_called_as_a_function_and_the_cells_an_array_fills() {
+    let mut s = book();
+    run(&mut s, "sheet.insert", json!({ "name": "Rates" }));
+    run(&mut s, "range.setValues", json!({ "range": "B1", "values": [[0.2], [3]] }));
+    run(&mut s, "name.define", json!({ "name": "TAX", "refersTo": "=LAMBDA(x,x*Rates!$B$1)" }));
+    run(&mut s, "name.define", json!({ "name": "WITHTAX", "refersTo": "=LAMBDA(x,x+TAX(x))" }));
+    run(&mut s, "sheet.activate", json!({ "sheet": "Sheet1" }));
+    run(&mut s, "range.setValues", json!({ "range": "A1", "values": [[10], [20], [30]] }));
+    run(&mut s, "name.define", json!({ "name": "Doubled", "refersTo": "=Sheet1!$D$1#" }));
+    for (cell, formula, reads) in [
+        ("C1", "=TAX(A1)", vec!["Rates!B1", "Sheet1!A1"]),
+        ("C2", "=WITHTAX(A2)", vec!["Rates!B1", "Sheet1!A2"]),
+        ("C3", "=SUM(MAP(A1:A3,TAX))", vec!["Rates!B1", "Sheet1!A1:A3"]),
+        ("D1", "=A1:A3*2", vec!["Sheet1!A1:A3"]),
+        ("F1", "=SUM(D1#)", vec!["Sheet1!D1", "Sheet1!D1:D3"]),
+        ("F2", "=D1", vec!["Sheet1!D1"]),
+        ("F3", "=SUM(Doubled)", vec!["Sheet1!D1", "Sheet1!D1:D3"]),
+    ] {
+        run(&mut s, "cell.set", json!({ "cell": cell, "input": formula }));
+        assert_eq!(traced(&mut s, "formula.tracePrecedents", cell), reads, "{formula}");
+    }
+    assert_eq!(run(&mut s, "cell.get", json!({ "cell": "C2" }))["value"], json!(24.0));
+    assert_eq!(run(&mut s, "cell.get", json!({ "cell": "F3" }))["value"], json!(120.0));
+    assert_eq!(traced(&mut s, "formula.traceDependents", "D3"), ["Sheet1!F1", "Sheet1!F3"], "not the one that reads D1 alone");
+    assert_eq!(traced(&mut s, "formula.traceDependents", "D1"), ["Sheet1!F1", "Sheet1!F2", "Sheet1!F3"]);
+    run(&mut s, "sheet.activate", json!({ "sheet": "Rates" }));
+    assert_eq!(traced(&mut s, "formula.traceDependents", "B1"), ["Sheet1!C1", "Sheet1!C2", "Sheet1!C3"]);
+    assert_eq!(traced(&mut s, "formula.traceDependents", "B2"), [""; 0]);
 }
 
 #[test]

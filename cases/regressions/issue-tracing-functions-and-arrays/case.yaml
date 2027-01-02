@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-tracing-functions-and-arrays
+feature: sheet.editor.ribbon-answers
+intent: >-
+  Trace Precedents and Trace Dependents follow a name that holds a LAMBDA and is called as a function to the cells it
+  reads, and the cells that an array fills when a formula names them by the first one (D1#).
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/told_as_it_is.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: told_as_it_is
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+requires: []
+timeout_s: 300
+since: "2027-01-01"

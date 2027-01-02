@@ -2621,7 +2621,7 @@ pub fn precedents(wb: &Workbook, sheet: usize, at: CellRef, e: &Expr) -> (Vec<Ar
             dynamic = true
         }
         Expr::Name(_) | Expr::Struct(_) => dynamic = true,
-        Expr::Call(n, _) if kition_sheet_functions::lookup(n).is_none() && !is_special(n) => dynamic = true,
+        Expr::Call(n, _) if gives_name(n) => dynamic = true,
         // A range ending in a function's result (`A1:INDEX(B1:B9,n)`) covers the cells between
         // the references inside it, not only those references.
         Expr::Binary(BinOp::Range, a, b) if !matches!((&**a, &**b), (Expr::Ref(_), Expr::Ref(_))) => {
@@ -2646,6 +2646,11 @@ pub fn precedents(wb: &Workbook, sheet: usize, at: CellRef, e: &Expr) -> (Vec<Ar
 fn is_total(e: &Expr) -> bool {
     let total = |name: &str| matches!(name, "SUBTOTAL" | "AGGREGATE");
     e.functions().into_iter().any(total) && given::may_call(e, &total, &given::unknown)
+}
+
+/// Whether a call of `n` is of a name (that holds a LAMBDA), not of a function there is.
+pub(crate) fn gives_name(n: &str) -> bool {
+    kition_sheet_functions::lookup(n).is_none() && !is_special(n)
 }
 
 fn is_special(n: &str) -> bool {

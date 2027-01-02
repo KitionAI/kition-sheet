@@ -40,10 +40,10 @@ type HashSet<K> = std::collections::HashSet<K, BuildHasherDefault<FxHasher>>;
 
 use kition_sheet_core::date::now_serial;
 use kition_sheet_core::{Array, CellError, CellRef, RangeRef, Value};
-use kition_sheet_formula::{BinOp, Expr};
+use kition_sheet_formula::{BinOp, Expr, UnOp};
 use kition_sheet_model::{CalcMode, DefinedName, Workbook};
 
-use crate::eval::{Area, Ev, Evaluator, Host, Long, is_long, precedents, sheet_extent};
+use crate::eval::{Area, Ev, Evaluator, Host, Long, gives_name, is_long, precedents, sheet_extent};
 
 pub type Key = (usize, CellRef);
 
@@ -1616,7 +1616,8 @@ pub fn evaluate_areas(wb: &Workbook, sheet: usize, at: CellRef, formula: &str) -
 }
 
 /// The cells a formula reads through what [`precedents`] leaves to each calculation: names, references to tables,
-/// INDIRECT and OFFSET, as the workbook has them now. A name is followed to the cells its own formula reads.
+/// INDIRECT, OFFSET and the cells an array fills (`D1#`), as the workbook has them now. A name, also one called as a
+/// function (a LAMBDA), is followed to the cells its own formula reads.
 pub fn looked_up(wb: &Workbook, sheet: usize, at: CellRef, expr: &Expr) -> Vec<Area> {
     let mut out = Vec::new();
     // Each definition once: names may name each other in a circle.
@@ -1626,6 +1627,7 @@ pub fn looked_up(wb: &Workbook, sheet: usize, at: CellRef, expr: &Expr) -> Vec<A
         expr.walk(&mut |part| {
             let found = match part {
                 Expr::Name(name) => definition(wb, sheet, name),
+                Expr::Call(name, _) if gives_name(name) => definition(wb, sheet, name),
                 _ => None,
             };
             if let Some(found) = found {
@@ -1637,7 +1639,7 @@ pub fn looked_up(wb: &Workbook, sheet: usize, at: CellRef, expr: &Expr) -> Vec<A
                         rest.push((scope, std::borrow::Cow::Owned(formula)));
                     }
                 }
-            } else if (matches!(part, Expr::Name(_) | Expr::Struct(_))
+            } else if (matches!(part, Expr::Name(_) | Expr::Struct(_) | Expr::Unary(UnOp::Spill, _))
                 || matches!(part, Expr::Call(name, _) if matches!(name.as_str(), "INDIRECT" | "OFFSET")))
                 && let Ev::R(areas) = evaluated(wb, sheet, at, |ev| ev.eval(part))
             {

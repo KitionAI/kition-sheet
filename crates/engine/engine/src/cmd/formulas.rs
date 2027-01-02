@@ -503,8 +503,14 @@ fn trace_dependents(s: &mut Session, p: &Json) -> Result<Json> {
     let mut deps = Vec::new();
     let si = d.wb.active_sheet;
     d.calc.graph.dependents(si, at, &mut deps);
-    // Those that read it through a name, a table, INDIRECT or OFFSET.
-    deps.extend(d.calc.graph.dynamic().filter(|key| {
+    // Those that read it through a name, a table, INDIRECT or OFFSET, or as one of the cells an array fills (`D1#`):
+    // these are among the dependents of the array's first cell.
+    let mut first = Vec::new();
+    let arrays = d.wb.sheet(si).into_iter().flat_map(|sheet| &sheet.spill_ranges);
+    for (from, _) in arrays.filter(|(from, cells)| **from != at && cells.contains(at)) {
+        d.calc.graph.dependents(si, *from, &mut first);
+    }
+    deps.extend(d.calc.graph.dynamic().chain(first).filter(|key| {
         let reads = |expr: std::sync::Arc<Expr>| {
             kition_sheet_calc::looked_up(&d.wb, key.0, key.1, &expr).iter().any(|a| a.sheet == si && a.range.contains(at))
         };
