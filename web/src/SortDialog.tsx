@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Button, Checkbox, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, ModalTitle, Select, TextInput, useKitEditor } from '@kition/base/editor'
 import { ArrowDownIcon as ArrowDown, ArrowUpIcon as ArrowUp, XIcon as X } from '@kition/tessera/icons/react'
+import { colIndex, letters } from './ribbon/answers'
 import { backToGrid } from './sheet'
 
 /**
@@ -24,13 +25,6 @@ export const openSortDialog = (ask: SortAsk) => show(ask)
 
 /** The engine's sort levels are at most 64. */
 const MAX_LEVELS = 64
-
-const letters = (col: number) => {
-  let out = ''
-  for (let n = col + 1; n > 0; n = Math.floor((n - 1) / 26)) out = String.fromCharCode(65 + ((n - 1) % 26)) + out
-  return out
-}
-const colIndex = (name: string) => [...name.toUpperCase()].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1
 
 /** A range's columns and first row (`Sheet1!V1:Y7` → V…Y, 1); null when it is no plain range. */
 function shape(range: string): { columns: string[]; row: number } | null {

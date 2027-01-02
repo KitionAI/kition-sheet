@@ -325,6 +325,11 @@ export const backToGrid = () => {
   })
 }
 
+/** Gives the grid the keyboard after a window closed, unless what was done in it opened another window, which keeps it. */
+export const backFromWindow = () => {
+  if (!document.querySelector('.kui-modal')) backToGrid()
+}
+
 /**
  * Whether the person went to another field since `was` held the keyboard (the Name Box clicked
  * while a window was opening or closing): focus moved by the editor a frame or two later leaves it

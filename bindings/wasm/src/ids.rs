@@ -69,7 +69,7 @@ pub(crate) fn drawing_sheet(wb: &Workbook, id: u32) -> Option<(usize, &'static s
     wb.sheets.iter().enumerate().find_map(|(index, sheet)| drawing_kind(sheet, id).map(|kind| (index, kind)))
 }
 
-fn drawing_kind(sheet: &Sheet, id: u32) -> Option<&'static str> {
+pub(crate) fn drawing_kind(sheet: &Sheet, id: u32) -> Option<&'static str> {
     if sheet.charts.iter().any(|chart| chart.id == id) {
         Some("chart")
     } else if sheet.images.iter().any(|image| image.id == id) {

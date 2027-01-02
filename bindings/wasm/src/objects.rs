@@ -16,7 +16,7 @@ use kition_sheet_engine::cmd::lengths;
 use kition_sheet_engine::model::{Shape, ShapeKind};
 use serde_json::json;
 
-use crate::{ACCENT, Drag, SheetDocument, engine_error, header_h, header_w, sheet_corner};
+use crate::{ACCENT, Drag, SheetDocument, engine_error, header_h, header_w, ids, sheet_corner};
 
 /// Handle hit radius in screen pixels.
 const REACH_PX: f64 = 4.0;
@@ -109,6 +109,23 @@ impl SheetDocument {
     pub(crate) fn drawing_objects(&self) -> Vec<DrawingObject> {
         let Ok(doc) = self.session.doc() else { return Vec::new() };
         kition_sheet_engine::cmd::drawing::objects(&doc.wb)
+    }
+
+    /// Whether `id` arranges selected objects and too few, or others, are selected: an editor shows it grey.
+    pub(crate) fn wants_objects(&self, id: &str) -> bool {
+        let chosen: Vec<u32> = self.session.selected_shape.into_iter().chain(self.also_selected.iter().copied()).collect();
+        let Some((_, sheet)) = self.sheet() else { return false };
+        let kinds: Vec<Option<&str>> = chosen.iter().map(|id| ids::drawing_kind(sheet, *id)).collect();
+        match id {
+            "arrange.bringForward" | "arrange.sendBackward" => kinds.is_empty(),
+            "arrange.rotate" => kinds.is_empty() || !kinds.iter().all(|kind| matches!(kind, Some("shape" | "group"))),
+            // Objects of one kind line up with each other.
+            "arrange.align" => {
+                kinds.len() < 2 || matches!(kinds.first(), Some(Some("group"))) || kinds.iter().any(|kind| Some(kind) != kinds.first())
+            }
+            "arrange.group" => kinds.len() < 2,
+            _ => false,
+        }
     }
 
     /// The drawing object's gesture under way.

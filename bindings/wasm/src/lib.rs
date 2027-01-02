@@ -3364,7 +3364,7 @@ impl KitDocument for SheetDocument {
                 ("editor.formula", "Type in the Formula Bar", "{text?: string, start?: number, end?: number, enter?: string, peek?: boolean}"),
                 ("editor.cycleReference", "Cycle Reference Type (F4)", "{text?: string, start?: number, end?: number}"),
                 ("editor.acceptFunction", "Insert Function From List", "{name?: string}"),
-                ("select.gridPoints", "Select Cells or a Drawing", "{x: number, y: number, endX: number, endY: number}"),
+                ("select.gridPoints", "Select Cells or a Drawing", "{x?: number, y?: number, endX?: number, endY?: number, id?: string}"),
                 ("editor.contextMenu", "Right-Click the Grid", "{x: number, y: number}"),
                 ("editor.insertText", "Insert Text at the Caret", "{text: string, append?: boolean, typing?: boolean}"),
                 ("editor.editText", "Edit the Text Being Typed", "{action: selectAll|undo|copy|cut|paste, text?: string}"),
@@ -3485,10 +3485,10 @@ impl KitTools for SheetDocument {
 }
 
 impl SheetDocument {
-    /// Whether an editor shows `id` grey for what is selected: the sheet's protection refuses it there. An agent's
-    /// process greys nothing: a call names what it changes.
+    /// Whether an editor shows `id` grey for what is selected: the sheet's protection refuses it there, or it arranges
+    /// objects and others, or too few, are selected. An agent's process greys nothing: a call names what it changes.
     fn greyed(&self, id: &str) -> bool {
-        !agent::agents_only() && kition_sheet_engine::cmd::refused_by_protection(&self.session, id)
+        !agent::agents_only() && (kition_sheet_engine::cmd::refused_by_protection(&self.session, id) || self.wants_objects(id))
     }
 }
 

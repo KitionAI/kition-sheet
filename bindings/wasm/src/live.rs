@@ -62,8 +62,17 @@ impl SheetDocument {
         Some(group.as_str().to_owned())
     }
 
-    /// Viewers can point at cells and drawings without entering an editing tool.
+    /// Viewers can point at cells and drawings without entering an editing tool. `id` names a drawing of the
+    /// active sheet instead of a point (the Selection Pane: also one that lies under another).
     pub(super) fn select_grid_points(&mut self, params: &Json) -> Result<Json, String> {
+        if let Some(id) = params.get("id").and_then(Json::as_str) {
+            let wb = &self.doc_state()?.wb;
+            let drawing = id.parse().ok().filter(|id| ids::drawing_sheet(wb, *id).is_some_and(|(sheet, _)| sheet == wb.active_sheet));
+            let drawing = drawing.ok_or_else(|| format!("the active sheet has no drawing object `{id}`"))?;
+            self.commit()?;
+            self.select_drawing(Some(drawing));
+            return Ok(json!({ "selection": self.doc_state()?.selection.a1(), "drawing": drawing }));
+        }
         let coordinate = |key: &str| params[key].as_f64().ok_or_else(|| format!("missing grid coordinate {key}"));
         let (x, y) = (coordinate("x")?, coordinate("y")?);
         let area = |x, y| match self.hit(x, y) {
@@ -79,10 +88,15 @@ impl SheetDocument {
         {
             self.select(from.union(&to), from.start)?;
         }
+        self.select_drawing(drawing);
+        Ok(json!({ "selection": self.doc_state()?.selection.a1(), "drawing": drawing }))
+    }
+
+    /// Selects `drawing` alone, or no drawing.
+    fn select_drawing(&mut self, drawing: Option<u32>) {
         self.session.selected_shape = drawing;
         self.also_selected.clear();
         self.edits += 1;
-        Ok(json!({ "selection": self.doc_state()?.selection.a1(), "drawing": drawing }))
     }
 }
 

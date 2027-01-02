@@ -5,6 +5,10 @@
 - A protected sheet says what it refuses, and how to go on: a line dragged between two headings, the first key in a locked
   cell and Delete each show a notice, where nothing was said and the dragged line stayed on the sheet. The menus grey what
   the protection refuses.
+- A ribbon button whose command needs a value asks for it in a window with the selection filled in, in place of failing: New
+  Note, Sparklines, Goal Seek, Data Table, Use in Formula, Define Name and Align. Column Width and Row Height ask for the size
+  alone, with the present one in it. Bring Forward, Send Backward, Rotate, Align and Group are grey until the objects they
+  need are selected, and act on those.
 
 ## 0.2.2027010117
 

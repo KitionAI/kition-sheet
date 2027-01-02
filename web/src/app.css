@@ -431,6 +431,36 @@
   padding-left: 22px;
 }
 
+/* What a ribbon button asks (AskDialog.tsx), and what it answers (AnswerDialog.tsx). */
+.sheet-ask > .sheet-dialog-row > :last-child {
+  flex: 1;
+  min-width: 0;
+}
+.sheet-ask > .sheet-ask-text {
+  align-items: stretch;
+  flex-direction: column;
+}
+.sheet-ask-about,
+.sheet-ask-why {
+  margin: 0;
+}
+.sheet-ask-about {
+  color: var(--kit-text-muted);
+}
+.sheet-ask-why {
+  min-height: 1.4em;
+  color: var(--kit-danger);
+}
+.sheet-answer-list {
+  max-height: 320px;
+  overflow-y: auto;
+  border: 1px solid var(--kit-border);
+  border-radius: var(--kit-radius-control);
+}
+.sheet-answer-value {
+  font-variant-numeric: tabular-nums;
+}
+
 /* Format as Table's two choices, each with its own fields under it, spaced as the form's rows. */
 .sheet-fat-modes {
   align-items: stretch;

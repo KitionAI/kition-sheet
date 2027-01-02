@@ -51,8 +51,11 @@ import { FormulaErrorNote, ValidationAlert, ValidationDialog, ValidationOverlay,
 import { FormatCellsDialog, openFormatCells } from './FormatCells'
 import { TableDesignTab, TableStyleDialogs } from './TableStyles'
 import { HomeTab } from './ribbon/HomeTab'
+import { useRibbonWindows } from './ribbon/useRibbonWindows'
 import { ViewTab } from './ribbon/ViewTab'
 import { InsertFunctionDialog, openInsertFunction } from './InsertFunction'
+import { AnswerDialog } from './AnswerDialog'
+import { AskDialog } from './AskDialog'
 import { GoToDialog, openGoTo } from './GoTo'
 import { useSheetFind } from './FindOptions'
 import { COPY_ROWS, copyRows, writeCopy } from './exportFile'
@@ -210,6 +213,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
     }
   }, [byId, enabled, opens, phrase, setDialog, t])
   const { doc, change, state } = session
+  useRibbonWindows(editor, state, t, phrase)
   // Escape cancels first (KitPointer 4.4): the select tool takes Escape only while the engine has
   // something for it to cancel (`escape`: typing in a cell or a shape, a gesture, a shape chosen to
   // draw, a selected object). Any other Escape is left untaken, so in Focus it leaves Focus.
@@ -1134,6 +1138,8 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
         {state ? <GridMenu info={state} onClipboard={(action) => void clipboard(action)} onPasteSpecial={pasteSpecial} pasteSpecialOff={pasteSpecialOff} /> : null}
         <InsertFunctionDialog />
         {state ? <GoToDialog /> : null}
+        <AskDialog />
+        <AnswerDialog />
         {state ? <SortDialog /> : null}
         {state ? <PasteSpecialDialog /> : null}
         <ValidationAlert />

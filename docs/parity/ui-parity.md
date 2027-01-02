@@ -73,10 +73,10 @@ shortcut lists for Windows and Mac, then fill the gaps.
 ## Dialogs
 
 Format Cells (web editor, as WPS's 单元格格式: Number with categories, decimal places, separators, symbols, date/time/fraction lists, custom codes and a sample of the active cell; Alignment with merge; Font with a preview; Border presets, edges, line styles and colours; Patterns; Protection — from Cmd/Ctrl+1, the cell menu and Home › Format, one undo step), Insert Function/Formula Builder, Find and Replace with Go To (web editor, as WPS's 查找和替换: one window beside the grid that leaves it usable, tabs Find, Replace and Go To, Enter finds the next match, Find All, Replace All in one undo step; web/tests/hand/find.mjs), Go To Special, Sort (web editor: the kit's Custom Sort, a level per column named by its header, one undo step; web/tests/hand/sort.mjs),
-Name Manager, Data Validation, Paste Special (web editor: the kit's dialog from ⌃⌘V, the cell menu and Home › Paste, which also has Paste Values, Paste Formatting and Transpose at once; web/tests/hand/paste-special.mjs), Conditional Formatting manager, Page Setup, Goal
-Seek, Scenario Manager and others are the editor's generic parameter forms (kit-editor's command dialog), not dialogs of their own; Find and Replace, Go To, Sort, Paste Special, Insert and Delete Cells and Format Cells are. Missing or partial: Options, Solver, Data Analysis,
+Name Manager, Define Name, Goal Seek and Data Table (web editor: windows of the kit's own with the selection filled in; web/tests/hand/ribbon-answers.mjs), Data Validation, Paste Special (web editor: the kit's dialog from ⌃⌘V, the cell menu and Home › Paste, which also has Paste Values, Paste Formatting and Transpose at once; web/tests/hand/paste-special.mjs), Conditional Formatting manager, Page Setup,
+Scenario Manager and others are the editor's generic parameter forms (kit-editor's command dialog), not dialogs of their own; Find and Replace, Go To, Sort, Paste Special, Insert and Delete Cells and Format Cells are. Missing or partial: Options, Solver, Data Analysis,
 Forecast Sheet, Power Query editor, Insert Object, Equation editor, Protect/Allow Edit Ranges,
-Workbook Links, Accessibility checker.
+Workbook Links, Accessibility checker (web editor: Review › Check Accessibility lists what it found, without repairs).
 
 ## Accessibility
 
