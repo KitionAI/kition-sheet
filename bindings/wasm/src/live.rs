@@ -69,6 +69,8 @@ impl SheetDocument {
             let wb = &self.doc_state()?.wb;
             let drawing = id.parse().ok().filter(|id| ids::drawing_sheet(wb, *id).is_some_and(|(sheet, _)| sheet == wb.active_sheet));
             let drawing = drawing.ok_or_else(|| format!("the active sheet has no drawing object `{id}`"))?;
+            // A shape in a group is selected with it, as by a click.
+            let drawing = wb.active().and_then(|sheet| ids::group_of(sheet, drawing)).unwrap_or(drawing);
             self.commit()?;
             self.select_drawing(Some(drawing));
             return Ok(json!({ "selection": self.doc_state()?.selection.a1(), "drawing": drawing }));

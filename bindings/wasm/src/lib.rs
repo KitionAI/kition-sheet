@@ -413,6 +413,14 @@ impl SheetDocument {
     /// [`KitDocument::execute`]'s work: a call in the tools' form is checked as listed and answered
     /// by the tools' ids.
     fn execute_step(&mut self, command: &str, params: Json) -> Result<Json, String> {
+        // A button pressed for the objects selected.
+        if !self.through_tools()
+            && command != "arrange.align"
+            && params.as_object().is_none_or(serde_json::Map::is_empty)
+            && let Some((command, params)) = self.on_selected(command)
+        {
+            return self.execute_unchecked(command, params);
+        }
         if !self.in_listed_form(command, &params) {
             return self.execute_unchecked(command, params);
         }
@@ -3000,6 +3008,9 @@ impl KitDocument for SheetDocument {
         if result.is_ok() && command == "edit.paste" && person {
             self.after_paste();
         }
+        if person {
+            self.drop_lost_objects();
+        }
         if let Some(before) = before
             && !before.same(self)
         {
@@ -4169,11 +4180,15 @@ pub mod web {
         }
 
         pub fn undo(&mut self) -> Result<String, JsError> {
-            self.0.undo().map(|(done, damage)| json!({ "done": done, "damage": damage }).to_string()).map_err(error)
+            let done = self.0.undo().map(|(done, damage)| json!({ "done": done, "damage": damage }).to_string()).map_err(error);
+            self.0.drop_lost_objects();
+            done
         }
 
         pub fn redo(&mut self) -> Result<String, JsError> {
-            self.0.redo().map(|(done, damage)| json!({ "done": done, "damage": damage }).to_string()).map_err(error)
+            let done = self.0.redo().map(|(done, damage)| json!({ "done": done, "damage": damage }).to_string()).map_err(error);
+            self.0.drop_lost_objects();
+            done
         }
 
         #[wasm_bindgen(js_name = canUndo)]

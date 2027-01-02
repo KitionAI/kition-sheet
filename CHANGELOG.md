@@ -15,6 +15,10 @@
   nothing behind them in the editor, are off the ribbon; an agent still runs their commands.
 - The reason a formula is refused for names what was typed as it was typed, and is said in Chinese in a Chinese editor, as
   are the refusals of pivot tables, tables and line sizes.
+- A picture and a group are brought forward and sent backward, by a button and by `drawing.arrange`. Rotate, Align and Group
+  are offered only for objects they take, and `arrange.align`, `arrange.bringForward` and `arrange.sendBackward` are refused on
+  a protected sheet, as `drawing.transform` is. `arrange.selectionPane` lists a group before its shapes; the Selection Pane
+  selects the group, and a key pressed for an object that another editor deleted no longer clears the cell under it.
 
 ## 0.2.2027010117
 

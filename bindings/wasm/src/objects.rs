@@ -14,7 +14,7 @@ use kition_office_core::ops::{DrawingOp, FrameChange};
 use kition_office_core::{Point, Xfrm};
 use kition_sheet_engine::cmd::lengths;
 use kition_sheet_engine::model::{Shape, ShapeKind};
-use serde_json::json;
+use serde_json::{Value as Json, json};
 
 use crate::{ACCENT, Drag, SheetDocument, engine_error, header_h, header_w, ids, sheet_corner};
 
@@ -111,21 +111,67 @@ impl SheetDocument {
         kition_sheet_engine::cmd::drawing::objects(&doc.wb)
     }
 
-    /// Whether `id` arranges selected objects and too few, or others, are selected: an editor shows it grey.
-    pub(crate) fn wants_objects(&self, id: &str) -> bool {
-        let chosen: Vec<u32> = self.session.selected_shape.into_iter().chain(self.also_selected.iter().copied()).collect();
-        let Some((_, sheet)) = self.sheet() else { return false };
-        let kinds: Vec<Option<&str>> = chosen.iter().map(|id| ids::drawing_kind(sheet, *id)).collect();
-        match id {
-            "arrange.bringForward" | "arrange.sendBackward" => kinds.is_empty(),
-            "arrange.rotate" => kinds.is_empty() || !kinds.iter().all(|kind| matches!(kind, Some("shape" | "group"))),
-            // Objects of one kind line up with each other.
+    /// What a button that arranges the selected objects runs: a command and its values. `None` for the others.
+    pub(crate) fn on_selected(&self, id: &str) -> Option<(&'static str, Json)> {
+        let chosen = || self.session.selected_shape.into_iter().chain(self.also_selected.iter().copied());
+        let ids = || chosen().map(|id| id.to_string()).collect::<Vec<_>>();
+        Some(match id {
+            "arrange.bringForward" => ("drawing.arrange", json!({ "ids": ids(), "order": "forward" })),
+            "arrange.sendBackward" => ("drawing.arrange", json!({ "ids": ids(), "order": "backward" })),
+            "arrange.rotate" => ("drawing.transform", json!({ "ids": ids(), "rotateBy": 90 })),
+            "arrange.group" => ("drawing.group", json!({ "ids": ids() })),
+            // Its window asks for the edge. Objects of one kind line up with each other.
             "arrange.align" => {
-                kinds.len() < 2 || matches!(kinds.first(), Some(Some("group"))) || kinds.iter().any(|kind| Some(kind) != kinds.first())
+                let kind = chosen().next().zip(self.sheet()).and_then(|(id, (_, sheet))| ids::drawing_kind(sheet, id));
+                let kind = if kind == Some("picture") { "image" } else { kind.unwrap_or("shape") };
+                ("arrange.align", json!({ "kind": kind, "ids": chosen().collect::<Vec<_>>(), "horizontal": "left" }))
             }
-            "arrange.group" => kinds.len() < 2,
-            _ => false,
+            _ => return None,
+        })
+    }
+
+    /// Whether `id` arranges selected objects and its command would refuse those selected, or too few are: an
+    /// editor shows it grey.
+    pub(crate) fn wants_objects(&self, id: &str) -> bool {
+        let Some((command, params)) = self.on_selected(id) else { return false };
+        let Some((wb, _)) = self.sheet() else { return false };
+        let chosen = self.also_selected.len() + usize::from(self.session.selected_shape.is_some());
+        chosen == 0 || (id == "arrange.align" && !self.of_one_kind()) || kition_sheet_engine::cmd::drawing::refusal(wb, command, &params).is_some()
+    }
+
+    fn of_one_kind(&self) -> bool {
+        let Some((_, sheet)) = self.sheet() else { return false };
+        let mut kinds = self.session.selected_shape.into_iter().chain(self.also_selected.iter().copied()).map(|id| ids::drawing_kind(sheet, id));
+        let first = kinds.next();
+        kinds.all(|kind| Some(kind) == first)
+    }
+
+    /// Selects nothing in place of an object that is not on the sheet shown any more, or is in a group now: a key
+    /// pressed next is for the cells again, as they show.
+    pub(crate) fn drop_lost_objects(&mut self) {
+        if self.session.selected_shape.is_none() && self.also_selected.is_empty() {
+            return;
         }
+        let Ok(doc) = self.session.doc() else { return };
+        let Some(sheet) = doc.wb.active() else { return };
+        let (chosen, also) = (self.session.selected_shape, std::mem::take(&mut self.also_selected));
+        let mut kept = chosen.into_iter().chain(also.iter().copied()).filter(|id| ids::selectable(sheet, *id));
+        let first = kept.next();
+        let rest: Vec<u32> = kept.collect();
+        if first != chosen || rest != also {
+            self.edits += 1;
+        }
+        (self.session.selected_shape, self.also_selected) = (first, rest);
+    }
+
+    /// Whether an object was selected that is gone without this person's doing (someone else deleted it): what they
+    /// pressed or typed was for it, so it is for nothing, not for the cell under it. Nothing is selected then.
+    fn object_lost(&mut self) -> bool {
+        if self.session.selected_shape.is_none() || self.selected_object().is_some() {
+            return false;
+        }
+        self.drop_lost_objects();
+        true
     }
 
     /// The drawing object's gesture under way.
@@ -483,7 +529,10 @@ impl SheetDocument {
             self.edits += 1;
             return Ok(true);
         }
-        let Some(id) = self.session.selected_shape.filter(|_| self.selected_object().is_some()) else { return Ok(false) };
+        if self.object_lost() {
+            return Ok(true);
+        }
+        let Some(id) = self.session.selected_shape else { return Ok(false) };
         let step = if mods.alt { 1.0 } else { 6.0 };
         let nudge = match key {
             "ArrowLeft" => Some((-step, 0.0)),
@@ -620,6 +669,9 @@ impl SheetDocument {
     /// Typed text for drawing objects: into the shape being typed, or (a shape selected) its
     /// text replaced, as typing on a selected shape does. `true` when it was theirs.
     pub(crate) fn object_text(&mut self, text: &str) -> bool {
+        if self.shape_edit.is_none() && self.object_lost() {
+            return true;
+        }
         if self.shape_edit.is_none()
             && let Some(id) =
                 self.session.selected_shape.filter(|_| self.selected_object().is_some_and(|o| !matches!(o.kind, ObjectKind::Chart | ObjectKind::Ink)))

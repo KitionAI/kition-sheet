@@ -1,5 +1,7 @@
-//! The buttons that arrange selected objects are grey until the right objects are selected, and an object is selected by
-//! its id. Front, back, rotate and align used to be offered with nothing selected and then failed for a missing value.
+//! The buttons that arrange selected objects are grey until objects are selected that they can arrange, and then arrange
+//! them: a button that is offered does what it says. Front, back, rotate and align used to be offered with nothing
+//! selected, or with a picture or a group, and then failed. An object is selected by its id; a shape in a group is
+//! selected with its group, as by a click, and a selected object that is gone takes the keys meant for it with it.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, clippy::panic)]
 
 use kition_kit::KitDocument;
@@ -20,6 +22,9 @@ fn insert(doc: &mut SheetDocument, command: &str, params: Value) -> String {
 
 const COMMANDS: [&str; 5] = ["arrange.bringForward", "arrange.sendBackward", "arrange.rotate", "arrange.align", "arrange.group"];
 
+/// A picture of one pixel.
+const PICTURE: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
 /// Clicks the objects at these points, each after the first with Shift, as a person selects several.
 fn click(doc: &mut SheetDocument, points: &[(f64, f64)]) {
     for (index, (x, y)) in points.iter().copied().enumerate() {
@@ -39,6 +44,13 @@ fn middle(doc: &mut SheetDocument, id: &str) -> (f64, f64) {
     ((side("x") + side("width") / 2.0) * pixel + 46.0, (side("y") + side("height") / 2.0) * pixel + 21.0)
 }
 
+/// Selects the objects by clicks.
+fn select(doc: &mut SheetDocument, ids: &[&String]) {
+    let points: Vec<_> = ids.iter().map(|id| middle(doc, id)).collect();
+    click(doc, &points);
+    assert_eq!(doc.inspect().unwrap()["shapes"], json!(ids));
+}
+
 /// Which of the commands the editor offers.
 fn offered(doc: &SheetDocument) -> Vec<&'static str> {
     let off = doc.disabled_commands();
@@ -52,25 +64,153 @@ fn arranging_is_offered_for_the_objects_it_can_arrange() {
     let square = insert(&mut doc, "shape.insert", json!({ "kind": "rectangle", "at": "D2" }));
     let circle = insert(&mut doc, "shape.insert", json!({ "kind": "ellipse", "at": "D12" }));
     let chart = insert(&mut doc, "chart.insert", json!({ "range": "A1:B3", "kind": "column", "at": "H2" }));
+    let picture = insert(&mut doc, "image.insert", json!({ "base64": PICTURE, "at": "D22", "width": 60, "height": 45 }));
+    let line = insert(&mut doc, "ink.stroke", json!({ "points": [[20, 500], [120, 560], [180, 520]] }));
     run(&mut doc, "select.set", json!({ "range": "A1" }));
     assert_eq!(offered(&doc), [""; 0], "a cell is selected, and no object");
 
-    for (ids, commands) in [
-        (vec![&square], vec!["arrange.bringForward", "arrange.sendBackward", "arrange.rotate"]),
-        (vec![&square, &circle], COMMANDS.to_vec()),
-        // A chart is not turned, and lines up with other charts only.
-        (vec![&chart], vec!["arrange.bringForward", "arrange.sendBackward"]),
-        (vec![&square, &chart], vec!["arrange.bringForward", "arrange.sendBackward", "arrange.group"]),
+    const ORDER: [&str; 2] = ["arrange.bringForward", "arrange.sendBackward"];
+    for (ids, more) in [
+        (vec![&square], vec!["arrange.rotate"]),
+        (vec![&square, &circle], vec!["arrange.rotate", "arrange.align", "arrange.group"]),
+        // A chart, a picture and a pen's stroke are not turned; they line up with their own kind, and a group holds shapes.
+        (vec![&chart], vec![]),
+        (vec![&picture], vec![]),
+        (vec![&line], vec![]),
+        (vec![&square, &chart], vec![]),
+        (vec![&square, &picture], vec![]),
     ] {
-        let points: Vec<_> = ids.iter().map(|id| middle(&mut doc, id)).collect();
-        click(&mut doc, &points);
-        assert_eq!(doc.inspect().unwrap()["shapes"], json!(ids));
-        assert_eq!(offered(&doc), commands, "{ids:?}");
+        select(&mut doc, &ids);
+        assert_eq!(offered(&doc), [&ORDER[..], &more[..]].concat(), "{ids:?}");
+        // One that is offered is done.
+        for command in offered(&doc).into_iter().filter(|command| *command != "arrange.align" && *command != "arrange.group") {
+            run(&mut doc, command, json!({}));
+        }
+        assert_eq!(doc.inspect().unwrap()["shapes"], json!(ids), "they stay selected");
     }
+    // A group moves as one, and is not turned.
+    select(&mut doc, &[&square, &circle]);
+    run(&mut doc, "arrange.group", json!({}));
+    let group = doc.inspect().unwrap()["shape"].as_str().unwrap().to_owned();
+    assert!(![&square, &circle].contains(&&group));
+    assert_eq!(offered(&doc), ORDER);
+
     // An agent names its objects, so nothing has to be selected for it, nor is a command grey in its list.
     run(&mut doc, "select.set", json!({ "range": "A1" }));
     assert!(doc.agent_commands().iter().filter(|command| COMMANDS.contains(&command.id.as_str())).all(|command| command.enabled));
-    run(&mut doc, "arrange.rotate", json!({ "id": square, "flip": "horizontal" }));
+    run(&mut doc, "arrange.rotate", json!({ "id": line, "flip": "horizontal" }));
+}
+
+/// The ids of the sheet's objects of one kind, from back to front.
+fn order(doc: &mut SheetDocument, kind: &str) -> Vec<String> {
+    let pane = run(doc, "arrange.selectionPane", json!({}));
+    pane.as_array().unwrap().iter().filter(|object| object["kind"] == kind).map(|object| object["id"].to_string()).collect()
+}
+
+#[test]
+fn a_picture_and_a_group_are_brought_forward_and_sent_backward() {
+    let mut doc = SheetDocument::create("Order.xlsx", 0, 0).unwrap();
+    let pictures: Vec<String> =
+        ["B2", "B8", "B14"].map(|at| insert(&mut doc, "image.insert", json!({ "base64": PICTURE, "at": at, "width": 60, "height": 45 }))).to_vec();
+    let [first, second, third] = [&pictures[0], &pictures[1], &pictures[2]];
+    select(&mut doc, &[first]);
+    run(&mut doc, "arrange.bringForward", json!({}));
+    assert_eq!(order(&mut doc, "image").iter().collect::<Vec<_>>(), [second, first, third]);
+    run(&mut doc, "arrange.sendBackward", json!({}));
+    assert_eq!(order(&mut doc, "image").iter().collect::<Vec<_>>(), [first, second, third]);
+
+    let shapes: Vec<String> =
+        ["F2", "F8", "F14", "F20"].map(|at| insert(&mut doc, "shape.insert", json!({ "kind": "rectangle", "at": at }))).to_vec();
+    let group = run(&mut doc, "drawing.group", json!({ "ids": [shapes[0], shapes[1]] }))["id"].as_str().unwrap().to_owned();
+    select(&mut doc, &[&group]);
+    run(&mut doc, "arrange.bringForward", json!({}));
+    assert_eq!(
+        order(&mut doc, "shape").iter().collect::<Vec<_>>(),
+        [&shapes[2], &shapes[0], &shapes[1], &shapes[3]],
+        "over the next shape, its own together"
+    );
+    run(&mut doc, "arrange.sendBackward", json!({}));
+    assert_eq!(order(&mut doc, "shape"), shapes);
+    // A shape passes a group as one.
+    select(&mut doc, &[&shapes[2]]);
+    run(&mut doc, "arrange.sendBackward", json!({}));
+    assert_eq!(order(&mut doc, "shape").iter().collect::<Vec<_>>(), [&shapes[2], &shapes[0], &shapes[1], &shapes[3]]);
+    // An agent orders a shape among those of its group by its id.
+    run(&mut doc, "drawing.arrange", json!({ "ids": [shapes[0]], "order": "front" }));
+    assert_eq!(order(&mut doc, "shape").last(), Some(&shapes[0]));
+}
+
+#[test]
+fn objects_on_a_protected_sheet_are_not_arranged() {
+    let mut doc = SheetDocument::create("Protected.xlsx", 0, 0).unwrap();
+    let shapes: Vec<String> = ["B2", "D8"].map(|at| insert(&mut doc, "shape.insert", json!({ "kind": "rectangle", "at": at }))).to_vec();
+    select(&mut doc, &[&shapes[0], &shapes[1]]);
+    run(&mut doc, "sheet.protect", json!({}));
+    assert_eq!(offered(&doc), [""; 0]);
+    let before = run(&mut doc, "drawing.describe", json!({}));
+    let [first, second]: [u32; 2] = [shapes[0].parse().unwrap(), shapes[1].parse().unwrap()];
+    for (command, params) in [
+        ("arrange.align", json!({ "kind": "shape", "ids": [first, second], "horizontal": "left" })),
+        ("arrange.group", json!({ "kind": "shape", "ids": [first, second] })),
+        ("arrange.bringForward", json!({ "kind": "shape", "id": first })),
+        ("arrange.sendBackward", json!({ "kind": "shape", "id": second })),
+        ("arrange.rotate", json!({ "kind": "shape", "id": first })),
+        ("drawing.transform", json!({ "ids": [shapes[0]], "dx": 9 })),
+    ] {
+        let refused = doc.execute(command, params).unwrap_err();
+        assert!(refused.contains("protected sheet"), "{command}: {refused}");
+    }
+    assert_eq!(run(&mut doc, "drawing.describe", json!({})), before);
+}
+
+/// The cell under a group of two, chosen in the Selection Pane by one of them.
+#[test]
+fn a_shape_in_a_group_is_selected_with_it_and_delete_never_reaches_the_cell() {
+    let mut doc = SheetDocument::create("Group.xlsx", 0, 0).unwrap();
+    run(&mut doc, "cell.set", json!({ "cell": "B2", "input": "7" }));
+    let shapes: Vec<String> = ["B2", "B2"].map(|at| insert(&mut doc, "shape.insert", json!({ "kind": "rectangle", "at": at }))).to_vec();
+    let group = run(&mut doc, "drawing.group", json!({ "ids": shapes }))["id"].as_str().unwrap().to_owned();
+    // The pane lists the group, and says which shapes are in it.
+    let pane = run(&mut doc, "arrange.selectionPane", json!({}));
+    let listed: Vec<(String, Value)> = pane.as_array().unwrap().iter().map(|object| (object["id"].to_string(), object["group"].clone())).collect();
+    let id: Value = serde_json::from_str(&group).unwrap();
+    assert_eq!(listed, [(group.clone(), Value::Null), (shapes[0].clone(), id.clone()), (shapes[1].clone(), id)]);
+
+    run(&mut doc, "select.set", json!({ "range": "B2" }));
+    run(&mut doc, "select.gridPoints", json!({ "id": shapes[0] }));
+    assert_eq!(doc.inspect().unwrap()["shapes"], json!([group]));
+    KitTools::key(&mut doc, "Delete", ToolMods::default(), 1.0).unwrap();
+    assert_eq!(run(&mut doc, "cell.get", json!({ "cell": "B2" }))["value"], json!(7.0), "the cell under it keeps its number");
+    assert_eq!(run(&mut doc, "arrange.selectionPane", json!({})), json!([]), "the group is deleted");
+    assert_eq!(doc.inspect().unwrap()["shapes"], json!([]));
+}
+
+/// An object another editor deleted: what is pressed next was for it, and does nothing to the cell under it.
+#[test]
+fn a_key_for_an_object_that_is_gone_does_nothing_to_the_cell() {
+    for press in ["Delete", "x", "ArrowDown"] {
+        let mut doc = SheetDocument::create("Gone.xlsx", 0, 0).unwrap();
+        run(&mut doc, "cell.set", json!({ "cell": "B2", "input": "7" }));
+        let shape = insert(&mut doc, "shape.insert", json!({ "kind": "rectangle", "at": "B2" }));
+        run(&mut doc, "select.set", json!({ "range": "B2" }));
+        let mut other = SheetDocument::open_with_kdm_state("Gone.xlsx", &[], &doc.snapshot().unwrap(), &doc.blobs().unwrap()).unwrap();
+        run(&mut other, "drawing.delete", json!({ "ids": [shape] }));
+        run(&mut doc, "select.gridPoints", json!({ "id": shape }));
+        let since = doc.version().unwrap();
+        let changes = other.export_changes(&since).unwrap();
+        doc.import_changes(&changes).unwrap();
+        if press.len() == 1 {
+            KitTools::text(&mut doc, press, 1.0).unwrap()
+        } else {
+            KitTools::key(&mut doc, press, ToolMods::default(), 1.0).unwrap()
+        };
+        let shown = doc.inspect().unwrap();
+        assert_eq!((&shown["editing"], &shown["active"], &shown["shapes"]), (&json!(false), &json!("B2"), &json!([])), "{press}");
+        assert_eq!(run(&mut doc, "cell.get", json!({ "cell": "B2" }))["value"], json!(7.0), "{press}");
+        // The next one is the cell's.
+        KitTools::key(&mut doc, "Delete", ToolMods::default(), 1.0).unwrap();
+        assert_eq!(run(&mut doc, "cell.get", json!({ "cell": "B2" }))["value"], Value::Null, "{press}");
+    }
 }
 
 #[test]

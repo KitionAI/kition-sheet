@@ -515,7 +515,11 @@ fn arrange(s: &mut Session, p: &Json, forward: bool) -> Result<Json> {
     let id = u32_param(p, "id").ok_or_else(|| bad(cmd, "missing `id`"))?;
     let kind = word_param(cmd, p, "kind", &[("shape", "shape"), ("chart", "chart"), ("image", "image")], "shape")?.to_string();
     let extreme = bool_param(p, "toFront").or(bool_param(p, "toBack")).unwrap_or(false);
-    let si = s.doc()?.wb.active_sheet;
+    let wb = &s.doc()?.wb;
+    let si = wb.active_sheet;
+    if wb.sheet(si).is_some_and(Sheet::is_protected) {
+        return Err(EngineError::Other(PROTECTED.into()));
+    }
     fn reorder<T>(v: &mut Vec<T>, i: usize, forward: bool, extreme: bool) {
         if i >= v.len() {
             return;
@@ -556,8 +560,20 @@ fn selection_pane(s: &mut Session, _: &Json) -> Result<Json> {
     let d = s.doc()?;
     let sh = d.wb.active().ok_or(EngineError::NoDocument)?;
     let mut v = Vec::new();
+    let mut groups = Vec::new();
     for c in &sh.shapes {
-        v.push(json!({"kind": "shape", "id": c.id, "name": format!("{:?} {}", c.kind, c.id), "at": c.anchor.cell.a1(), "mode": anchor_mode_name(c.anchor.mode)}));
+        // A group stands before its shapes, which say that they are in it: it is selected in their place.
+        if let Some(&group) = c.groups.first()
+            && !groups.contains(&group)
+        {
+            groups.push(group);
+            v.push(json!({"kind": "group", "id": group, "name": format!("Group {group}"), "at": c.anchor.cell.a1()}));
+        }
+        let mut shape = json!({"kind": "shape", "id": c.id, "name": format!("{:?} {}", c.kind, c.id), "at": c.anchor.cell.a1(), "mode": anchor_mode_name(c.anchor.mode)});
+        if let Some(group) = c.groups.first() {
+            shape["group"] = json!(group);
+        }
+        v.push(shape);
     }
     for c in &sh.images {
         v.push(json!({"kind": "image", "id": c.id, "name": format!("Picture {}", c.id), "at": c.anchor.cell.a1(), "mode": anchor_mode_name(c.anchor.mode)}));
@@ -606,31 +622,48 @@ pub fn aligned(at: (f64, f64), size: (f64, f64), extent: (f64, f64, f64, f64), h
     (x, y)
 }
 
-fn align(s: &mut Session, p: &Json) -> Result<Json> {
-    let kind = word_param("arrange.align", p, "kind", &[("shape", "shape"), ("chart", "chart"), ("image", "image")], "shape")?.to_string();
+/// The objects of the active sheet that `arrange.align` lines up, each with its left, top, width and height in
+/// pixels; refused on a protected sheet, whose objects stay where they are.
+pub(super) fn lined_up(wb: &Workbook, cmd: &str, p: &Json) -> Result<Vec<(u32, f64, f64, f32, f32)>> {
+    let kind = object_kind(cmd, p)?;
+    alignment(cmd, p)?;
     let ids: Vec<u32> =
         p.get("ids").and_then(Json::as_array).map(|a| a.iter().filter_map(|v| v.as_u64().map(|x| x as u32)).collect()).unwrap_or_default();
-    let (horizontal, vertical) = alignment("arrange.align", p)?;
-    let si = s.doc()?.wb.active_sheet;
+    let sheet = wb.active().ok_or(EngineError::NoDocument)?;
+    if sheet.is_protected() {
+        return Err(EngineError::Other(PROTECTED.into()));
+    }
+    let anchors: Vec<(u32, &Anchor)> = match kind {
+        "chart" => sheet.charts.iter().map(|c| (c.id, &c.anchor)).collect(),
+        "image" => sheet.images.iter().map(|c| (c.id, &c.anchor)).collect(),
+        _ => sheet.shapes.iter().map(|c| (c.id, &c.anchor)).collect(),
+    };
+    let named = anchors.into_iter().filter(|(id, _)| ids.contains(id));
+    Ok(named.map(|(id, a)| (id, sheet.col_left(a.cell.col) + a.dx as f64, sheet.row_top(a.cell.row) + a.dy as f64, a.width, a.height)).collect())
+}
+
+fn object_kind(cmd: &str, p: &Json) -> Result<&'static str> {
+    word_param(cmd, p, "kind", &[("shape", "shape"), ("chart", "chart"), ("image", "image")], "shape")
+}
+
+fn align(s: &mut Session, p: &Json) -> Result<Json> {
+    const CMD: &str = "arrange.align";
+    let kind = object_kind(CMD, p)?;
+    let (horizontal, vertical) = alignment(CMD, p)?;
+    let wb = &s.doc()?.wb;
+    let si = wb.active_sheet;
+    let geo = lined_up(wb, CMD, p)?;
+    if geo.len() < 2 {
+        return Ok(Json::Null);
+    }
     edit(s, |cx| {
         let sheet = cx.sheet_mut(si)?;
-        let geo: Vec<(u32, f64, f64, f32, f32)> = {
-            let shc = sheet.clone();
-            anchors_of(sheet, &kind)
-                .into_iter()
-                .filter(|(id, _)| ids.contains(id))
-                .map(|(id, a)| (id, shc.col_left(a.cell.col) + a.dx as f64, shc.row_top(a.cell.row) + a.dy as f64, a.width, a.height))
-                .collect()
-        };
-        if geo.len() < 2 {
-            return Ok(Json::Null);
-        }
         let left = geo.iter().map(|g| g.1).fold(f64::INFINITY, f64::min);
         let right = geo.iter().map(|g| g.1 + g.3 as f64).fold(f64::NEG_INFINITY, f64::max);
         let top = geo.iter().map(|g| g.2).fold(f64::INFINITY, f64::min);
         let bottom = geo.iter().map(|g| g.2 + g.4 as f64).fold(f64::NEG_INFINITY, f64::max);
         let shc = sheet.clone();
-        for (id, a) in anchors_of(sheet, &kind) {
+        for (id, a) in anchors_of(sheet, kind) {
             let Some(g) = geo.iter().find(|g| g.0 == id) else { continue };
             let (x, y) = aligned((g.1, g.2), (g.3 as f64, g.4 as f64), (left, top, right, bottom), horizontal, vertical);
             let was = Xfrm::new(g.1, g.2, f64::from(g.3), f64::from(g.4));

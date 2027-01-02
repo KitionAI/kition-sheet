@@ -26,6 +26,7 @@ type Values = Record<string, string>
 type Name = { name: string; refersTo: string; scope: string; comment?: string }
 type Suggestion = { index: number; rows: Field[]; columns: Field[]; values: Array<{ field: string; function: string }> }
 type Field = string | { field: string; group?: string }
+type Listed = { kind: string; id: number; at: string; title?: string | null; /** The group the shape is in. */ group?: number }
 
 /**
  * The ribbon buttons (menu rows, palette entries) whose command needs values, or answers something a person should
@@ -162,7 +163,7 @@ function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInf
   }
 
   const align = async () => {
-    const objects = await answer<Array<{ kind: string; id: number }>>('arrange.selectionPane')
+    const objects = await answer<Listed[]>('arrange.selectionPane')
     const kind = objects?.find((object) => ids.includes(String(object.id)))?.kind
     if (!kind) return
     const edges = ['left', 'center', 'right', 'top', 'middle', 'bottom']
@@ -175,8 +176,8 @@ function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInf
   }
 
   const objects = async () => {
-    type Listed = { kind: string; id: number; at: string; title?: string | null }
-    const listed = await answer<Listed[]>('arrange.selectionPane')
+    // The shapes of a group are selected with it, so the group stands for them.
+    const listed = (await answer<Listed[]>('arrange.selectionPane'))?.filter((object) => object.group == null)
     if (!listed) return
     openAnswer({
       title: title('arrange.selectionPane'),
@@ -307,10 +308,8 @@ function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInf
     'data.circleInvalid': circleInvalid,
     'arrange.selectionPane': objects,
     'arrange.align': align,
-    'arrange.bringForward': () => run('drawing.arrange', { ids, order: 'forward' }),
-    'arrange.sendBackward': () => run('drawing.arrange', { ids, order: 'backward' }),
-    'arrange.rotate': () => run('drawing.transform', { ids, rotateBy: 90 }),
-    'arrange.group': () => run('drawing.group', { ids }),
+    // The engine does these to the objects selected, and greys them for those it cannot do them to.
+    ...Object.fromEntries(['arrange.bringForward', 'arrange.sendBackward', 'arrange.rotate', 'arrange.group'].map((id) => [id, () => run(id, {})])),
     'row.setHeight': () => lineSize(true),
     'column.setWidth': () => lineSize(false),
     'sparkline.insert': () =>

@@ -505,7 +505,7 @@
   }
  },
  "arrange.selectionPane": {
-  "description": "Lists the objects on the active sheet (charts, images, shapes) in stacking order with their ids.",
+  "description": "Lists the objects on the active sheet (groups, shapes, images, charts) in stacking order with their ids; a shape in a group names the group.",
   "output": {
    "type": "array"
   }

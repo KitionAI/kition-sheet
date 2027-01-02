@@ -320,6 +320,47 @@ const list = [
     await e.until(async () => (await top(over)) === (await top(other)), 30)
     assert.equal(await top(over), await top(other))
   }],
+  ['group-and-picture', async (e) => {
+    await sheet(e, 'Grouped', [[null, null], [null, 7]])
+    const ids = (await e.agent(['B2', 'B2', 'B8'].map((at) => ({ command: 'shape.insert', params: { kind: 'rectangle', at } })))).map((made) => String(made.id))
+    await e.agent([{ command: 'drawing.group', params: { ids: ids.slice(0, 2) } }])
+    const listed = async () => (await e.ask('arrange.selectionPane')).filter((item) => !item.group).map((item) => String(item.id))
+    await press(e, 'pageLayout', 'Selection Pane', 'sheet-objects')
+    const shown = await rows(e, 'sheet-objects')
+    assert.equal(shown.length, 2, `a group is one row: ${JSON.stringify(shown)}`)
+    assert.match(shown[1], /^Group \d+ at B2/)
+    await e.kit.getByTestId('sheet-objects-list').getByRole('option').nth(1).click()
+    await e.kit.getByTestId('sheet-objects-select').click()
+    await gone(e, 'sheet-objects')
+    const [group, other] = await listed()
+    await e.until(async () => (await e.details()).shapes?.[0] === group, 30)
+    assert.deepEqual((await e.details()).shapes, [group])
+    // A group comes forward as one; it is not turned.
+    await showTab(e, 'pageLayout')
+    assert(await button(e, 'Rotate').isDisabled(), 'a group is not turned')
+    await button(e, 'Bring Forward').click()
+    await e.until(async () => (await listed())[0] === other, 30)
+    assert.deepEqual(await listed(), [other, group])
+    // Delete deletes what is selected, not the number under it.
+    await e.page.keyboard.press('Delete')
+    await e.until(async () => (await listed()).length === 1, 30)
+    assert.deepEqual(await listed(), [other])
+    assert.equal(await e.value('B2'), 7)
+    // A picture passes another picture.
+    const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+    const [under, over] = (await e.agent(['E2', 'E9'].map((at) => ({ command: 'image.insert', params: { base64: PNG, at, width: 60, height: 45 } })))).map((made) => String(made.id))
+    await press(e, 'pageLayout', 'Selection Pane', 'sheet-objects')
+    await e.kit.getByTestId('sheet-objects-list').getByRole('option').filter({ hasText: 'at E2' }).click()
+    await e.kit.getByTestId('sheet-objects-select').click()
+    await e.until(async () => (await e.details()).shapes?.[0] === under, 30)
+    await showTab(e, 'pageLayout')
+    await button(e, 'Bring Forward').click()
+    await e.until(async () => (await listed()).at(-1) === under, 30)
+    assert.deepEqual((await listed()).slice(-2), [over, under])
+    await button(e, 'Send Backward').click()
+    await e.until(async () => (await listed()).at(-1) === over, 30)
+    assert.deepEqual((await listed()).slice(-2), [under, over])
+  }],
   ['custom-views', async (e) => {
     await sheet(e, 'Views', [['Kept', 1]])
     await e.click('B1')

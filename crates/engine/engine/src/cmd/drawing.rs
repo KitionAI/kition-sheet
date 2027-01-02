@@ -504,18 +504,26 @@ fn insert_picture(s: &mut Session, p: &Json, o: &DrawingObject, si: usize, mode:
     Ok(json!({ "id": id.to_string() }))
 }
 
-fn apply(s: &mut Session, cmd: &str, p: &Json) -> Result<Json> {
-    let op = DrawingOp::parse(cmd, p).map_err(|e| fail(cmd, e))?;
+/// What a drawing command makes of the objects it names: each as it is to be.
+struct Planned {
+    ids: Vec<u32>,
+    sheet_index: usize,
+    changes: Vec<Shape>,
+    charts: Vec<kition_sheet_model::Chart>,
+    pictures: Vec<Image>,
+}
+
+/// Works out what `cmd` (`op`, read from `p`) does, or why it is refused, and changes nothing.
+fn planned(wb: &Workbook, cmd: &str, p: &Json, op: &DrawingOp) -> Result<Planned> {
     let ids: Vec<u32> = op.ids().iter().map(|id| id.parse::<u32>().map_err(|_| fail(cmd, DrawingError::not_found(id)))).collect::<Result<_>>()?;
-    let d = s.doc()?;
     // The objects' own sheet, whichever is active.
-    let sheet_index = sheet_of_ids(cmd, &d.wb, &op.ids())?;
-    let sheet = d.wb.sheet(sheet_index).ok_or(EngineError::NoDocument)?;
+    let sheet_index = sheet_of_ids(cmd, wb, &op.ids())?;
+    let sheet = wb.sheet(sheet_index).ok_or(EngineError::NoDocument)?;
     // Sheet protection locks drawing objects (there is no "edit objects" allowance yet).
     if sheet.is_protected() {
         return Err(EngineError::Other(PROTECTED.into()));
     }
-    let applied = |before: &DrawingObject| lengths::applied(&op, before).map_err(|e| fail(cmd, e));
+    let applied = |before: &DrawingObject| lengths::applied(op, before).map_err(|e| fail(cmd, e));
     let mut changes = Vec::new();
     let mut charts = Vec::new();
     let mut pictures = Vec::new();
@@ -545,7 +553,7 @@ fn apply(s: &mut Session, cmd: &str, p: &Json) -> Result<Json> {
             continue;
         }
         if let Some(c) = sheet.charts.iter().find(|c| c.id == *id) {
-            let before = chart_spec::to_drawing(&d.wb, sheet_index, sheet, c);
+            let before = chart_spec::to_drawing(wb, sheet_index, sheet, c);
             let after = applied(&before)?;
             let mut chart = c.clone();
             chart_spec::write_back(sheet, &mut chart, &before, &after).map_err(|e| fail(cmd, e))?;
@@ -584,6 +592,27 @@ fn apply(s: &mut Session, cmd: &str, p: &Json) -> Result<Json> {
         }
         changes.push(shape);
     }
+    Ok(Planned { ids, sheet_index, changes, charts, pictures })
+}
+
+/// Why `cmd` refuses `p`, by the checks it makes itself before it changes anything; `None` when it does not, or
+/// is none of the commands that arrange objects.
+pub fn refusal(wb: &Workbook, cmd: &str, p: &Json) -> Option<EngineError> {
+    match cmd {
+        "drawing.transform" => DrawingOp::parse(cmd, p).map_err(|e| fail(cmd, e)).and_then(|op| planned(wb, cmd, p, &op)).err(),
+        "drawing.arrange" => stacked(wb, p).err(),
+        "drawing.group" => groupable(wb, p).err(),
+        "arrange.align" => match super::extra::lined_up(wb, cmd, p) {
+            Ok(objects) if objects.len() < 2 => Some(bad(cmd, "two objects or more of one kind are lined up")),
+            other => other.err(),
+        },
+        _ => None,
+    }
+}
+
+fn apply(s: &mut Session, cmd: &str, p: &Json) -> Result<Json> {
+    let op = DrawingOp::parse(cmd, p).map_err(|e| fail(cmd, e))?;
+    let Planned { ids, sheet_index, changes, charts, pictures } = planned(&s.doc()?.wb, cmd, p, &op)?;
     let delete = matches!(op, DrawingOp::Delete(_));
     edit(s, |cx| {
         let sheet = cx.sheet_mut(sheet_index)?;
@@ -694,11 +723,28 @@ fn connect(s: &mut Session, p: &Json) -> Result<Json> {
 /// `drawing.group` (`KitDrawing 1.4`, DR22), one undo step: the shapes, and the shapes of the
 /// groups named, gain a new outermost group, its key a fresh object id. Charts are not grouped.
 fn group(s: &mut Session, p: &Json) -> Result<Json> {
+    let d = s.doc()?;
+    let (sheet_index, ids) = groupable(&d.wb, p)?;
+    let key = next_object_id(&d.wb)?;
+    edit(s, |cx| {
+        let sheet = cx.sheet_mut(sheet_index)?;
+        for sh in &mut sheet.shapes {
+            if ids.contains(&sh.id) || sh.groups.first().is_some_and(|k| ids.contains(k)) {
+                sh.groups.insert(0, key);
+            }
+        }
+        Ok(())
+    })?;
+    s.selected_shape = Some(key);
+    Ok(json!({ "id": key.to_string() }))
+}
+
+/// The sheet and the objects `drawing.group` makes one group of.
+fn groupable(wb: &Workbook, p: &Json) -> Result<(usize, Vec<u32>)> {
     const CMD: &str = "drawing.group";
     let named = kition_office_core::arrange::group_ids(p, 2).map_err(|e| fail(CMD, e))?;
-    let d = s.doc()?;
-    let sheet_index = sheet_of_ids(CMD, &d.wb, &named)?;
-    let sheet = d.wb.sheet(sheet_index).ok_or(EngineError::NoDocument)?;
+    let sheet_index = sheet_of_ids(CMD, wb, &named)?;
+    let sheet = wb.sheet(sheet_index).ok_or(EngineError::NoDocument)?;
     if sheet.is_protected() {
         return Err(EngineError::Other(PROTECTED.into()));
     }
@@ -721,18 +767,7 @@ fn group(s: &mut Session, p: &Json) -> Result<Json> {
         }
         ids.push(id);
     }
-    let key = next_object_id(&d.wb)?;
-    edit(s, |cx| {
-        let sheet = cx.sheet_mut(sheet_index)?;
-        for sh in &mut sheet.shapes {
-            if ids.contains(&sh.id) || sh.groups.first().is_some_and(|k| ids.contains(k)) {
-                sh.groups.insert(0, key);
-            }
-        }
-        Ok(())
-    })?;
-    s.selected_shape = Some(key);
-    Ok(json!({ "id": key.to_string() }))
+    Ok((sheet_index, ids))
 }
 
 /// `drawing.ungroup` (DR22), one undo step: each group named loses its key from its shapes;
@@ -767,44 +802,73 @@ fn ungroup(s: &mut Session, p: &Json) -> Result<Json> {
 }
 
 /// `drawing.arrange` (`KitDrawing 1.4`, DR21), one undo step. A sheet keeps its charts above
-/// its shapes (as it draws and saves them), so shapes move among the shapes and charts among the
-/// charts: Bring to Front puts a shape over the other shapes, under the charts.
+/// its pictures and those above its shapes (as it draws and saves them), so each moves among its own
+/// kind: Bring to Front puts a shape over the other shapes, under the pictures and the charts.
 fn arrange(s: &mut Session, p: &Json) -> Result<Json> {
-    const CMD: &str = "drawing.arrange";
-    let (named, order) = kition_office_core::arrange::Order::parse(p).map_err(|e| fail(CMD, e))?;
-    let d = s.doc()?;
-    let sheet_index = sheet_of_ids(CMD, &d.wb, &named)?;
-    let sheet = d.wb.sheet(sheet_index).ok_or(EngineError::NoDocument)?;
-    if sheet.is_protected() {
-        return Err(EngineError::Other(PROTECTED.into()));
-    }
-    let shape_stack: Vec<String> = sheet.shapes.iter().map(|sh| sh.id.to_string()).collect();
-    let chart_stack: Vec<String> = sheet.charts.iter().map(|c| c.id.to_string()).collect();
-    if let Some(missing) = named.iter().find(|id| !shape_stack.contains(id) && !chart_stack.contains(id)) {
-        return Err(fail(CMD, DrawingError::not_found(missing)));
-    }
-    let (shapes, charts): (Vec<String>, Vec<String>) = named.into_iter().partition(|id| shape_stack.contains(id));
-    let shape_order = if shapes.is_empty() {
-        shape_stack.clone()
-    } else {
-        kition_office_core::arrange::arrange(&shape_stack, &shapes, order).map_err(|e| fail(CMD, e))?
-    };
-    let chart_order = if charts.is_empty() {
-        chart_stack.clone()
-    } else {
-        kition_office_core::arrange::arrange(&chart_stack, &charts, order).map_err(|e| fail(CMD, e))?
-    };
-    if shape_order == shape_stack && chart_order == chart_stack {
+    let to = stacked(&s.doc()?.wb, p)?;
+    if !to.moved {
         return Ok(json!({}));
     }
     edit(s, |cx| {
-        let sheet = cx.sheet_mut(sheet_index)?;
-        let rank = |order: &[String], id: u32| order.iter().position(|x| *x == id.to_string()).unwrap_or(usize::MAX);
-        sheet.shapes.sort_by_key(|sh| rank(&shape_order, sh.id));
-        sheet.charts.sort_by_key(|c| rank(&chart_order, c.id));
+        let sheet = cx.sheet_mut(to.sheet)?;
+        let rank = |order: &[u32], id: u32| order.iter().position(|x| *x == id).unwrap_or(usize::MAX);
+        sheet.shapes.sort_by_key(|sh| rank(&to.shapes, sh.groups.first().copied().filter(|key| to.shapes.contains(key)).unwrap_or(sh.id)));
+        sheet.images.sort_by_key(|image| rank(&to.pictures, image.id));
+        sheet.charts.sort_by_key(|c| rank(&to.charts, c.id));
         Ok(())
     })?;
     Ok(json!({}))
+}
+
+/// A sheet's objects by id from back to front as `drawing.arrange` is to leave them: its shapes, its pictures, which
+/// stay above the shapes, and its charts, which stay above both.
+struct Stacked {
+    sheet: usize,
+    shapes: Vec<u32>,
+    pictures: Vec<u32>,
+    charts: Vec<u32>,
+    moved: bool,
+}
+
+/// Works out what `drawing.arrange` does, or why it is refused, and changes nothing. A group moves as one, and is
+/// passed as one; named by its own id, a shape in a group moves among all the shapes.
+fn stacked(wb: &Workbook, p: &Json) -> Result<Stacked> {
+    const CMD: &str = "drawing.arrange";
+    let (named, order) = kition_office_core::arrange::Order::parse(p).map_err(|e| fail(CMD, e))?;
+    let index = sheet_of_ids(CMD, wb, &named)?;
+    let sheet = wb.sheet(index).ok_or(EngineError::NoDocument)?;
+    if sheet.is_protected() {
+        return Err(EngineError::Other(PROTECTED.into()));
+    }
+    let members = sheet.shapes.iter().any(|sh| !sh.groups.is_empty() && named.iter().any(|id| *id == sh.id.to_string()));
+    let mut shapes: Vec<u32> = Vec::new();
+    for sh in &sheet.shapes {
+        let one = if members { sh.id } else { sh.groups.first().copied().unwrap_or(sh.id) };
+        if !shapes.contains(&one) {
+            shapes.push(one);
+        }
+    }
+    let pictures: Vec<u32> = sheet.images.iter().map(|image| image.id).collect();
+    let charts: Vec<u32> = sheet.charts.iter().map(|c| c.id).collect();
+    let has = |stack: &[u32], id: &str| stack.iter().any(|one| one.to_string() == id);
+    if let Some(id) = named.iter().find(|id| !has(&shapes, id) && !has(&pictures, id) && !has(&charts, id)) {
+        let why = format!(
+            "object {id} is a group: name groups, and shapes that are in a group, in calls of their own; a group in another group keeps its place"
+        );
+        return Err(fail(CMD, DrawingError::unsupported("ids", why)));
+    }
+    let moved = |stack: &[u32]| -> Result<Vec<u32>> {
+        let ids: Vec<String> = named.iter().filter(|id| has(stack, id)).cloned().collect();
+        if ids.is_empty() {
+            return Ok(stack.to_vec());
+        }
+        let stack: Vec<String> = stack.iter().map(u32::to_string).collect();
+        let to = kition_office_core::arrange::arrange(&stack, &ids, order).map_err(|e| fail(CMD, e))?;
+        Ok(to.iter().filter_map(|id| id.parse().ok()).collect())
+    };
+    let to = Stacked { sheet: index, shapes: moved(&shapes)?, pictures: moved(&pictures)?, charts: moved(&charts)?, moved: false };
+    let changed = to.shapes != shapes || to.pictures != pictures || to.charts != charts;
+    Ok(Stacked { moved: changed, ..to })
 }
 
 /// A new shape's `fill` and `stroke`, given as `drawing.insert` takes them (a fill `{"color":

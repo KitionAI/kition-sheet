@@ -83,6 +83,17 @@ pub(crate) fn drawing_kind(sheet: &Sheet, id: u32) -> Option<&'static str> {
     }
 }
 
+/// Whether a person can select drawing object `id` of `sheet`: a chart, a picture, a group, or a shape that is in no
+/// group, which is selected in its place.
+pub(crate) fn selectable(sheet: &Sheet, id: u32) -> bool {
+    drawing_kind(sheet, id).is_some() && group_of(sheet, id).is_none()
+}
+
+/// The group that the shape `id` is in, the outermost one.
+pub(crate) fn group_of(sheet: &Sheet, id: u32) -> Option<u32> {
+    sheet.shapes.iter().find(|shape| shape.id == id)?.groups.first().copied()
+}
+
 /// Every sheet of the workbook, in tab order, with its id (`sheet:<id>`), name and position (from 0),
 /// whether it is hidden, its used range, and its drawing objects by id: what an agent names sheets
 /// and objects by. None of it depends on the active sheet or the selection.
