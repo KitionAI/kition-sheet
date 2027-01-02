@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-views-not-drawn
+feature: sheet.editor.ribbon-answers
+intent: >-
+  Spelling, Background, New Window, Switch Windows, Arrange All, Normal, Page Layout and Page Break Preview are on
+  neither the ribbon nor the command palette. The editor has no word list and draws neither a background nor those
+  views, and a second window was a copy of the workbook with no way back. An agent still runs their commands.
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/tests/hand/ribbon-answers.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/ribbon-answers.mjs, chromium, not-drawn]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 240
+since: "2027-01-01"

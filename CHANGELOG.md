@@ -35,6 +35,9 @@
   there is none. `formula.errorChecking` counts the errors it leaves out of a very long list (`unlisted`).
 - Show Detail and Hide Detail are grey on a sheet without a group, and Ink to Shape on one without ink. What these, Flash Fill
   and Advanced Filter refuse is said in the editor's language, with what to do next.
+- Spelling, Background, Normal, Page Layout, Page Break Preview, New Window, Switch Windows and Arrange All are off the
+  ribbon, the menus and the command palette: the editor has no word list and draws none of the others, and a new window left
+  the workbook for a copy. An agent still runs their commands.
 
 ## 0.2.2027010117
 

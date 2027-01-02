@@ -798,6 +798,28 @@ const list = [
     // An agent still has them.
     assert(Array.isArray(await e.ask('formula.watchWindow')))
   }],
+  ['not-drawn', async (e) => {
+    for (const [tab, names] of [['review', ['Spelling']], ['pageLayout', ['Background']], ['view', ['Normal', 'Page Layout', 'Page Break Preview', 'New Window', 'Switch Windows', 'Arrange All']]]) {
+      await showTab(e, tab)
+      assert((await body(e).getByRole('button').count()) > 3)
+      for (const name of names) assert.equal(await button(e, name).count(), 0, `${name} is not on ${tab}`)
+    }
+    await e.click('A1')
+    await e.page.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+P' : 'Control+Shift+P')
+    await e.until(() => e.kit.getByTestId('sheet-palette-field').isVisible(), 30)
+    const field = e.kit.getByTestId('sheet-palette-field')
+    const offers = async (word) => {
+      await field.fill(word)
+      await e.wait(300)
+      return e.kit.getByTestId('sheet-palette-item').allInnerTexts()
+    }
+    assert((await offers('Freeze')).length > 0, 'the palette offers what the editor shows')
+    for (const word of ['Page Break Preview', 'New Window', 'Spelling']) assert(!(await offers(word)).some((text) => text.includes(word)), `${word} is not in the palette`)
+    await e.page.keyboard.press('Escape')
+    await e.page.keyboard.press('Escape')
+    // An agent still has them.
+    assert(Array.isArray((await e.ask('view.switchWindows')).windows ?? (await e.ask('view.switchWindows'))))
+  }],
 ]
 
 // Wide enough for every group of every tab to be drawn in full.
