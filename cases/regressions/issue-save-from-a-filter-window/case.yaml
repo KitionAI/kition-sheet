@@ -1,0 +1,17 @@
+format: 1
+id: regressions/issue-save-from-a-filter-window
+feature: sheet.editor.filter-buttons
+intent: >-
+  Cmd+S or Ctrl+S in the windows of a filter's list (a condition, the top ten, a period) saves the workbook, as in every
+  other window. The browser offered to save the page.
+layer: gate
+dimension: function
+source: { kind: probe, from: web/tests/hand/ribbon-answers.mjs, license: owned }
+input: []
+steps:
+  - exec: { cmd: [pnpm, --dir, web, exec, node, tests/hand/ribbon-answers.mjs, chromium, filter-save] }
+expected:
+  - { actual: out:exit, compare: exit, value: 0 }
+requires: [chromium]
+timeout_s: 300
+since: "2027-01-02"

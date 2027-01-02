@@ -5,6 +5,7 @@ import { RadioGroup } from '@kition/tessera/ui'
 import { toScreen, type Pins } from './commentAnchors'
 import type { ViewStore } from './CommentMarks'
 import { chosen, found, keyOf, tickedAsRead, toldApart, type FilterValues } from './filterChoices'
+import { isSaveKey } from './focus'
 import { backToGrid } from './sheet'
 
 /** A filter button pressed (`dialog` `filterMenu`): its header cell and the button's rectangle (document pixels). */
@@ -296,8 +297,8 @@ export function FilterMenu({ views, pins }: { views: ViewStore; pins: Pins }) {
           </Button>
         </div>
       </div>
-      {/* A window's keys are its own, as the menu's are. */}
-      <div style={{ display: 'contents' }} onKeyDown={(event) => event.stopPropagation()}>
+      {/* A window's keys are its own, as the menu's are; the frame saves. */}
+      <div style={{ display: 'contents' }} onKeyDown={(event) => (isSaveKey(event) ? undefined : event.stopPropagation())}>
         {custom ? (
           <Modal open onOpenChange={(open) => (open ? undefined : setCustom(null))}>
             <ModalContent size="sm" dismissible={false} aria-describedby={undefined} data-testid="sheet-filter-custom">

@@ -724,7 +724,7 @@ features:
       - web/tests/gate-cleanup.mjs
     target: "WPS Office"
     gap: "颜色筛选 (by fill or font colour) is kept from files and offered to agents but not in the list; dates ticked by year, month and day are kept from files, computed and offered to agents, but the list is no tree of them; 按图标筛选 is not read (the file keeps it)."
-    cases: [sheet.editor.filter-buttons/gate-cleanup, sheet.editor.filter-buttons/table-filter, regressions/issue-table-filter-buttons, regressions/issue-date-filters]
+    cases: [regressions/issue-save-from-a-filter-window, sheet.editor.filter-buttons/gate-cleanup, sheet.editor.filter-buttons/table-filter, regressions/issue-table-filter-buttons, regressions/issue-date-filters]
     since: "2026-11-17"
   - id: sheet.editor.data-validation
     title: "Data validation in the editor: a list's arrow at the right of the cell and its entries (Alt+↓), the input message beside the selected cell, a refused value held with the rule's Stop (重试, 取消), Warning (是否继续？ 是, 否, 取消) or Information (确定, 取消) message, and Data › 数据验证 with its 设置, 输入信息 and 出错警告 pages and 全部清除"

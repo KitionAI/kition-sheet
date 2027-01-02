@@ -72,7 +72,7 @@ import { FocusCellButton } from './ViewControls'
 import { usePendingToggle } from './pendingToggle'
 import { SymbolDialog, SymbolGroup } from './Symbols'
 import { useColorScheme } from './colorScheme'
-import { gridInput, openWindow, takeKeyboardOnOpen, useKeyboardFallback } from './focus'
+import { gridInput, isSaveKey, openWindow, takeKeyboardOnOpen, useKeyboardFallback } from './focus'
 import { pressKey, type KeyContext } from './keys'
 import { useCompositions, useInputAtCaret } from './inputMethod'
 import { MAX_ZOOM, MIN_ZOOM, steppedCanvas, stepZoom, zoomKeepingCorner } from './zoom'
@@ -885,7 +885,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
     : null
   const keyDown = (event: KeyboardEvent<HTMLDivElement>) => pressKey(event, keyContext)
   const saveKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (!(event.metaKey || event.ctrlKey) || event.altKey || event.key.toLowerCase() !== 's') return
+    if (!isSaveKey(event)) return
     event.preventDefault()
     if (!host.readOnly) void editor.save()
   }

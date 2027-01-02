@@ -1466,6 +1466,29 @@ const list = [
     await confirm('list')
     assert.deepEqual([(await rule()).kind, await steps()], ['list', before + 2], 'another rule')
   }],
+  // The windows of a filter's list save the workbook as every other window does.
+  ['filter-save', async (e) => {
+    await sheet(e, 'Sifted', [['Region', 'Count'], ['East', 1], ['West', 2]])
+    await e.agent([{ command: 'data.filter', params: { range: 'A1:B3' } }])
+    const saves = () => e.page.evaluate(() => [...window.devHost.files.values()].reduce((all, { version }) => all + version, 0))
+    const at = await e.cellPoint('B1', { fx: 1, fy: 1 })
+    for (const [row, window] of [['filterGreater', 'sheet-filter-custom'], ['top', 'sheet-filter-top']]) {
+      await e.agent([{ command: 'cell.set', params: { cell: 'Sifted!D1', input: row } }])
+      await e.page.mouse.click(at.x - 9, at.y - 8)
+      await e.kit.getByTestId('sheet-filter-conditions').click()
+      await e.kit.getByTestId(`sheet-filter-cond-${row}`).click()
+      await e.kit.getByTestId(window).waitFor()
+      const before = await saves()
+      await e.page.keyboard.press('ControlOrMeta+s')
+      await e.until(async () => (await saves()) > before, 30)
+      assert((await saves()) > before, `${window}: saved`)
+      assert(await e.kit.getByTestId(window).isVisible(), `${window} stays open`)
+      await e.page.keyboard.press('Escape')
+      await gone(e, window)
+      await e.page.keyboard.press('Escape')
+      await e.until(async () => (await e.kit.getByTestId('sheet-filter-menu').count()) === 0, 20)
+    }
+  }],
   ['off-the-ribbon', async (e) => {
     for (const [tab, names] of [['formulas', ['Watch Window', 'Remove Arrows']], ['review', ['Thesaurus']], ['data', ['Queries & Connections']], ['view', ['Hide', 'Unhide…']]]) {
       await showTab(e, tab)

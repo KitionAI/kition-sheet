@@ -24,6 +24,9 @@ export function openWindow(): HTMLElement | null {
   return open[open.length - 1] ?? null
 }
 
+/** Cmd+S or Ctrl+S: it saves the workbook from a window's fields too. */
+export const isSaveKey = (event: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey'>) => (event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 's'
+
 /** `event` as it was pressed, for another element. */
 const sameKey = (event: KeyboardEvent) =>
   new KeyboardEvent('keydown', {
