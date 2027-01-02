@@ -94,6 +94,25 @@ fn tracing_follows_a_name_called_as_a_function_and_the_cells_an_array_fills() {
 }
 
 #[test]
+fn go_to_special_looks_in_each_selected_area_and_not_between_them() {
+    let mut s = book();
+    run(&mut s, "range.setValues", json!({ "range": "A1", "values": [[1, 2, 3], ["a", 5, 6], [7, 8, "c"]] }));
+    for (range, kind, found, count) in [
+        ("A1:A3,C1:C3", "numbers", "A1,A3,C1:C2", 4),
+        ("C1:C3,A1:A3", "text", "A2,C3", 2),
+        // A cell of both areas is counted once.
+        ("A1:B2,B2:C3", "numbers", "A1,B1:B3,C2", 5),
+        ("B1:B3", "numbers", "B1:B3", 3),
+        ("B2", "numbers", "A1,A3,B1:B3,C1:C2", 7),
+    ] {
+        run(&mut s, "select.set", json!({ "range": range }));
+        assert_eq!(run(&mut s, "edit.goToSpecial", json!({ "kind": kind })), json!({ "selection": found, "count": count }), "{kind} in {range}");
+    }
+    run(&mut s, "select.set", json!({ "range": "A:A,C:C" }));
+    assert_eq!(run(&mut s, "edit.goToSpecial", json!({ "kind": "numbers" }))["selection"], "A1,A3,C1:C2");
+}
+
+#[test]
 fn the_cells_of_a_large_range_that_were_not_checked_are_counted() {
     let mut s = book();
     let values: Vec<[u32; 1]> = (0..100_005).map(|_| [3]).collect();

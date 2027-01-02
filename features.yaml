@@ -1019,7 +1019,7 @@ features:
     paths: [crates/engine/engine/src/cmd/edit.rs, bindings/wasm/src/lib.rs, web/src/ribbon/HomeTab.tsx, crates/engine/engine/src/cmd/extra.rs]
     target: "Excel"
     gap: "In the editor by hand (browser tests): click, drag (past the edge too), Shift, Cmd+click on cells and headings, arrows, Home and End, Page Up and Down, Enter and Tab round a selection, the Name Box and Go To. Not shown by a case: a selection surviving save and reopen (it is not saved), Go To Special in the editor."
-    cases: [regressions/issue-7, regressions/issue-home-end, regressions/issue-page-keys, regressions/issue-enter-cycles, regressions/issue-cmd-click-heading, regressions/issue-edge-auto-scroll, regressions/issue-go-to]
+    cases: [regressions/issue-7, regressions/issue-home-end, regressions/issue-page-keys, regressions/issue-enter-cycles, regressions/issue-cmd-click-heading, regressions/issue-edge-auto-scroll, regressions/issue-go-to, regressions/issue-special-cells-of-each-area]
     since: "2026-11-17"
   - id: sheet.edit.clipboard
     title: "Undo, redo, cut, copy, paste and paste special"

@@ -851,7 +851,12 @@ fn go_to_special(s: &mut Session, p: &Json) -> Result<Json> {
     let kind = str_param(p, "kind").unwrap_or("blanks");
     let d = s.doc()?;
     let Some(sheet) = d.wb.active() else { return Err(EngineError::NoDocument) };
-    let scope = if d.selection.is_single_cell() { sheet.used_range().unwrap_or(RangeRef::cell(d.selection.active)) } else { d.selection.bounds() };
+    // Within what is selected, each of its areas; from one cell, on the whole sheet.
+    let scope = if d.selection.is_single_cell() {
+        vec![sheet.used_range().unwrap_or(RangeRef::cell(d.selection.active))]
+    } else {
+        d.selection.ranges.clone()
+    };
     if kind == "lastCell" {
         let c = sheet.used_range().map(|r| r.end).unwrap_or_default();
         return selection_set(s, &json!({"cell": c.a1()}));
@@ -860,10 +865,10 @@ fn go_to_special(s: &mut Session, p: &Json) -> Result<Json> {
         return select_region(s, &json!({}));
     }
     let mut hits: Vec<CellRef> = Vec::new();
-    if scope.count() > 4_000_000 {
+    if scope.iter().map(RangeRef::count).sum::<u64>() > 4_000_000 {
         return Err(bad("edit.goToSpecial", "range too large"));
     }
-    for c in scope.iter() {
+    for c in scope.iter().flat_map(RangeRef::iter) {
         let cell = sheet.cell(c);
         let v = sheet.value(c);
         let ok = match kind {
@@ -889,6 +894,11 @@ fn go_to_special(s: &mut Session, p: &Json) -> Result<Json> {
         if ok {
             hits.push(c);
         }
+    }
+    // A cell in two of the areas is one.
+    if scope.len() > 1 {
+        let mut seen = std::collections::HashSet::new();
+        hits.retain(|c| seen.insert(*c));
     }
     if hits.is_empty() {
         return Err(EngineError::Other("No cells were found.".into()));

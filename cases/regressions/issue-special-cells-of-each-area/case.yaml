@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-special-cells-of-each-area
+feature: sheet.cells.selection
+intent: >-
+  Go To Special looks in each of the selected areas: with columns A and C selected it finds nothing in column B, and a
+  cell in two of the areas counts once.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/told_as_it_is.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: told_as_it_is
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+requires: []
+timeout_s: 300
+since: "2027-01-01"
