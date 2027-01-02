@@ -43,3 +43,9 @@ export function besides(range: string): string {
 export const isRange = (text: string) => /^(?:(?:'(?:[^']|'')+'|[^'!:,\s]+)!)?\$?(?:[A-Za-z]{1,3}\$?[1-9]\d*(?::\$?[A-Za-z]{1,3}\$?[1-9]\d*)?|[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}|[1-9]\d*:\$?[1-9]\d*)$/.test(text)
 /** Whether `text` names one cell, with or without its sheet. */
 export const isCell = (text: string) => isRange(text) && !/:[^!]*$/.test(text)
+
+/** The places a list names, as typed: one on each line, or with `;` or `,` between them. */
+export function listed(text: string): string[] {
+  const places = text.match(/(?:'(?:[^']|'')*'|[^'\n;；,，])+/g) ?? []
+  return places.map((place) => place.trim()).filter(Boolean)
+}

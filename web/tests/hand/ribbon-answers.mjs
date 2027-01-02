@@ -21,6 +21,21 @@ const press = async (e, tab, name, window) => {
   assert(await shown.isVisible(), `${name} opens a window (${await e.kit.locator('.kui-toast, [role=dialog]').allInnerTexts()})`)
   return shown
 }
+/** Chooses a row of a ribbon menu and answers the window it opens. */
+const pressRow = async (e, tab, menu, name, window) => {
+  await showTab(e, tab)
+  await button(e, menu).click()
+  await e.kit.getByRole('menuitem', { name: new RegExp(`^${name}…?$`) }).click()
+  const shown = e.kit.getByTestId(window)
+  await e.until(() => shown.isVisible(), 50)
+  assert(await shown.isVisible(), `${name} opens a window (${await e.kit.locator('.kui-toast, [role=dialog]').allInnerTexts()})`)
+  return shown
+}
+const why = async (e, window) => {
+  const line = e.kit.getByTestId(`${window}-why`)
+  await e.until(async () => (await line.innerText()) !== '', 20)
+  return line.innerText()
+}
 const gone = async (e, window) => {
   await e.until(async () => (await e.kit.getByTestId(window).count()) === 0, 40)
   assert.equal(await e.kit.getByTestId(window).count(), 0, `${window} closes (${await e.kit.getByTestId(window).allInnerTexts()})`)
@@ -533,6 +548,108 @@ const list = [
     await gone(e, 'sheet-views')
     await e.until(async () => (await e.details()).active === 'B1', 30)
     assert.equal((await e.details()).active, 'B1', 'the view has its selection')
+  }],
+  ['advanced-filter', async (e) => {
+    await sheet(e, 'Listed', [['Region', 'Count', null, null, 'Region'], ['North', 4, null, null, 'North'], ['South', 6], ['North', 9], ['West', 2], ['North', 4]])
+    await e.click('B3')
+    await press(e, 'data', 'Advanced', 'sheet-advanced-filter')
+    await e.kit.getByTestId('sheet-advanced-filter-ok').click()
+    assert.equal(await why(e, 'sheet-advanced-filter'), 'Fill in: Conditions')
+    await fill(e, 'sheet-advanced-filter', { criteria: 'E1:E2' })
+    await e.page.keyboard.press('Enter')
+    await gone(e, 'sheet-advanced-filter')
+    const hidden = async () => (await e.layout()).sheet.hiddenRows ?? []
+    await e.until(async () => (await hidden()).length === 2, 30)
+    assert.deepEqual((await hidden()).map(Number), [3, 5], 'the rows of North stay, of the list around the selected cell')
+    await e.agent([{ command: 'sheet.activate', params: { sheet: 'Listed' } }, { command: 'data.clearFilter', params: {} }])
+    // Copied elsewhere, each row once.
+    await press(e, 'data', 'Advanced', 'sheet-advanced-filter')
+    await fill(e, 'sheet-advanced-filter', { range: 'A1:B6', criteria: 'E1:E2', copyTo: 'H1' })
+    await e.kit.getByTestId('sheet-advanced-filter').getByText('Each row once').click()
+    await e.kit.getByTestId('sheet-advanced-filter-ok').click()
+    await gone(e, 'sheet-advanced-filter')
+    const copied = async () => (await e.ask('sheet.read', { sheet: 'Listed', range: 'H1:I5' })).values
+    await e.until(async () => (await copied())[1]?.[0] === 'North', 30)
+    assert.deepEqual(await copied(), [['Region', 'Count'], ['North', 4], ['North', 9], [null, null], [null, null]])
+    // None that fits is said.
+    await e.agent([{ command: 'cell.set', params: { cell: 'Listed!E2', input: 'East' } }])
+    await press(e, 'data', 'Advanced', 'sheet-advanced-filter')
+    await fill(e, 'sheet-advanced-filter', { criteria: 'E1:E2', copyTo: 'K1' })
+    await e.page.keyboard.press('Enter')
+    await e.until(() => e.kit.getByTestId('sheet-advanced-filter-none').isVisible(), 30)
+    assert.match(await e.kit.getByTestId('sheet-advanced-filter-none').innerText(), /No row of the list meets the conditions/)
+    await e.page.keyboard.press('Escape')
+    await gone(e, 'sheet-advanced-filter-none')
+  }],
+  ['consolidate', async (e) => {
+    await sheet(e, 'Parts', [['Item', 'Count', null, 'Item', 'Count'], ['Pens', 4, null, 'Ink', 5], ['Ink', 2, null, 'Pens', 1]])
+    await e.click('G1')
+    await press(e, 'data', 'Consolidate', 'sheet-consolidate')
+    assert.equal(await e.kit.getByTestId('sheet-consolidate-destination').inputValue(), 'G1', 'the selected cell')
+    await fill(e, 'sheet-consolidate', { sources: 'A1:B3\nParts D1:E3' })
+    await e.kit.getByTestId('sheet-consolidate-ok').click()
+    assert.match(await why(e, 'sheet-consolidate'), /“Parts D1:E3” is not a range/)
+    await fill(e, 'sheet-consolidate', { sources: 'A1:B3\nParts!D1:E3' })
+    for (const box of ['names in the top row', 'names in the left column']) await e.kit.getByTestId('sheet-consolidate').getByText(box).click()
+    await e.kit.getByTestId('sheet-consolidate-ok').click()
+    await gone(e, 'sheet-consolidate')
+    await e.until(async () => (await e.ask('cell.get', { cell: 'Parts!H2' })).value === 5, 30)
+    assert.deepEqual((await e.ask('sheet.read', { sheet: 'Parts', range: 'G1:H3' })).values.slice(1), [['Pens', 5], ['Ink', 7]])
+  }],
+  ['link', async (e) => {
+    await sheet(e, 'Linked', [['Prices', 12.5]])
+    await e.click('B1')
+    await press(e, 'insert', 'Link', 'sheet-link')
+    assert.equal(await e.kit.getByTestId('sheet-link-text').inputValue(), '12.5')
+    await fill(e, 'sheet-link', { target: 'https://example.com/prices' })
+    await e.page.keyboard.press('Enter')
+    await gone(e, 'sheet-link')
+    const cell = async () => e.ask('cell.get', { cell: 'Linked!B1' })
+    await e.until(async () => (await cell()).hyperlink?.target === 'https://example.com/prices', 30)
+    assert.deepEqual([(await cell()).hyperlink.target, (await cell()).value], ['https://example.com/prices', 12.5], 'the number stays a number')
+    await press(e, 'insert', 'Link', 'sheet-link')
+    assert.equal(await e.kit.getByTestId('sheet-link-target').inputValue(), 'https://example.com/prices')
+    await e.kit.getByTestId('sheet-link-remove').click()
+    await gone(e, 'sheet-link')
+    await e.until(async () => (await cell()).hyperlink == null, 30)
+    assert.equal((await cell()).hyperlink ?? null, null)
+  }],
+  ['picture', async (e) => {
+    await sheet(e, 'Pictured')
+    await e.click('C3')
+    await e.page.evaluate(() => {
+      const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), (letter) => letter.charCodeAt(0))
+      window.devHost.files.set('Logo.png', { bytes: bytes.buffer, version: 1 })
+    })
+    await showTab(e, 'insert')
+    await button(e, 'Picture').click()
+    const pictures = async () => (await e.ask('arrange.selectionPane')).filter((item) => item.kind === 'image')
+    await e.until(async () => (await pictures()).length === 1, 40)
+    assert.deepEqual((await pictures()).map((item) => item.at), ['C3'], 'the picture chosen is at the selected cell')
+  }],
+  ['special-and-series', async (e) => {
+    await sheet(e, 'Filled', [[3, 'a'], [null, null], [null, 'b']])
+    await choose(e, 'A1', 'B3')
+    await pressRow(e, 'home', 'Find & Select', 'Go To Special', 'sheet-go-to-special')
+    await e.kit.getByTestId('sheet-go-to-special-kind').selectOption('text')
+    await e.kit.getByTestId('sheet-go-to-special-ok').click()
+    await gone(e, 'sheet-go-to-special')
+    await e.until(async () => (await e.details()).selection === 'B1,B3', 30)
+    assert.equal((await e.details()).selection, 'B1,B3')
+    await choose(e, 'A1', 'A3')
+    await pressRow(e, 'home', 'Fill', 'Series', 'sheet-series')
+    assert.deepEqual([await e.kit.getByTestId('sheet-series-range').inputValue(), await e.kit.getByTestId('sheet-series-direction').inputValue()], ['A1:A3', 'columns'])
+    assert.equal(await e.kit.getByTestId('sheet-series-dateUnit').count(), 0, 'a date unit is asked for dates')
+    await fill(e, 'sheet-series', { step: '4' })
+    await e.page.keyboard.press('Enter')
+    await gone(e, 'sheet-series')
+    await e.until(async () => (await e.ask('cell.get', { cell: 'Filled!A3' })).value === 11, 30)
+    assert.deepEqual((await e.ask('sheet.read', { sheet: 'Filled', range: 'A1:A3' })).values, [[3], [7], [11]])
+    await choose(e, 'D1', 'D3')
+    await pressRow(e, 'home', 'Fill', 'Series', 'sheet-series')
+    await e.kit.getByTestId('sheet-series-ok').click()
+    assert.match(await why(e, 'sheet-series'), /D1 holds no number to go on from/)
+    await e.kit.getByTestId('sheet-series-cancel').click()
   }],
   ['off-the-ribbon', async (e) => {
     for (const [tab, names] of [['formulas', ['Watch Window', 'Remove Arrows']], ['review', ['Thesaurus']], ['data', ['Queries & Connections']], ['view', ['Hide', 'Unhide…']]]) {

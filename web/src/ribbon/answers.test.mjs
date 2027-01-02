@@ -2,7 +2,9 @@
 // reference to another sheet.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { absolute, besides, isCell, isRange, nameOn, placed, spansOf } from './answers.ts'
+import { readFileSync } from 'node:fs'
+import { CATALOGS } from '../strings.ts'
+import { absolute, besides, isCell, isRange, listed, nameOn, placed, spansOf } from './answers.ts'
 
 test('the columns and rows of a selection', () => {
   assert.deepEqual(spansOf('B2:C4,E1', false), [[1, 2], [4, 4]])
@@ -43,4 +45,17 @@ test('what reads as cells', () => {
   for (const text of ['A1', '$B$2', 'B2:C9', "'Q1 Sales'!B2:C9", 'Sheet2!A1', 'B:D', '2:5']) assert.ok(isRange(text), text)
   for (const text of ['', 'hello there', 'A0', 'Sheet2!', '12', 'B2:']) assert.ok(!isRange(text), text)
   assert.ok(isCell('Sheet2!A1') && !isCell('A1:B2') && !isCell('B:D'))
+})
+
+test('a list of places, one on a line or with a comma or a semicolon between them', () => {
+  assert.deepEqual(listed("North!A1:C9\n 'East, West'!A1:C9 ;B2，C3\n\n"), ['North!A1:C9', "'East, West'!A1:C9", 'B2', 'C3'])
+  assert.deepEqual(listed(''), [])
+})
+
+test('every theme the engine has is named in each language', () => {
+  const source = readFileSync(new URL('../../../crates/engine/engine/src/cmd/view.rs', import.meta.url), 'utf8')
+  const themes = [...source.matchAll(/^\s+\("(\w+)", \[0x/gm)].map(([, name]) => name)
+  assert.ok(themes.length > 3)
+  for (const [locale, catalog] of Object.entries(CATALOGS)) for (const name of themes) assert.ok(catalog[`theme:${name}`], `${name} in ${locale}`)
+  assert.ok(themes.every((name) => /^[\u4e00-\u9fff]+$/.test(CATALOGS['zh-CN'][`theme:${name}`])))
 })

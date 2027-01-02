@@ -184,7 +184,10 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   })
   // The ribbon, the menus, the palette and the shortcuts list these; an agent is offered its own list.
   const listed = useMemo(() => whole.commands.filter((command) => !OFF_RIBBON.has(command.id)), [whole.commands])
-  const editor = { ...whole, commands: listed }
+  // A picture is chosen in the host's own window: without one, Insert Picture is grey.
+  const picks = host.init.capabilities.includes('pick-file')
+  const offered = useCallback((id: string) => whole.enabled(id) && (picks || id !== 'image.insert'), [picks, whole.enabled])
+  const editor = { ...whole, commands: listed, enabled: offered }
   const { byId, enabled, opens, run, setDialog } = editor
   useEffect(() => opens('edit.goTo', openGoTo), [opens])
   useEffect(() => opens('edit.findOptions', () => void run('edit.find')), [opens, run])
@@ -1070,7 +1073,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
             if (command.id === 'theme.fonts') return t(key === 'major' ? 'themeHeadingFont' : 'themeBodyFont')
           },
           choice: (key, value, command) =>
-            key === 'name' && value === '' && (command.id === 'theme.set' || command.id === 'theme.colors') ? t('themeChoosePreset') : undefined,
+            key === 'name' && (command.id === 'theme.set' || command.id === 'theme.colors') ? t(value === '' ? 'themeChoosePreset' : `theme:${value}`) : undefined,
         }}
         propertiesOptions={{ factLabels: (key) => (key === 'cells' ? t('sheetFactCells') : key === 'formulas' ? t('sheetFactFormulas') : key === 'lastModifiedBy' ? t('sheetFactLastModifiedBy') : undefined) }}
         ownKeys={OWN_KEYS}

@@ -27,6 +27,9 @@
   the cells it did not check (`unchecked`). `workbook.statistics` leaves cells that hold only a format out of the workbook's
   count, as it does for the sheet, and `accessibility.check` names a sheet only for its usual name, not for `Sheet metal`. Row
   Height shows the row's own height past the first thousand sized rows. New Note on a cell with a note keeps its writer.
+- Advanced Filter and Consolidate ask for their ranges, and Picture lets a file be chosen; each used to fail or show the names
+  an agent uses. Link, Go To Special and Series ask in the editor's language for what a person decides, and the themes are
+  named in it.
 
 ## 0.2.2027010117
 

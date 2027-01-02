@@ -1,0 +1,25 @@
+format: 1
+id: regressions/issue-data-tools-ask
+feature: sheet.editor.ribbon-answers
+intent: >-
+  Advanced Filter and Consolidate ask for their ranges, Picture lets a file be chosen, and Link, Go To Special and
+  Series ask for what a person decides, in the editor's language, with the selected cells filled in. They used to
+  fail, or to show the names an agent uses. A filter that finds no row says so, and a series without a number to go on
+  from is not begun.
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/tests/hand/ribbon-answers.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/ribbon-answers.mjs, chromium, advanced-filter, consolidate, link, picture, special-and-series]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 300
+since: "2027-01-01"

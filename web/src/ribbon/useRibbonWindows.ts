@@ -5,6 +5,8 @@ import { openAsk, type AskField } from '../AskDialog'
 import { openInsertFunction } from '../InsertFunction'
 import { tell } from '../SheetDialogs'
 import { backToGrid, type SheetInfo } from '../sheet'
+import { dataWindows } from './dataWindows'
+import { editWindows } from './editWindows'
 import { absolute, besides, isCell, isRange, nameOn, placed } from './answers'
 
 /** The functions of each Function Library button, as Insert Function names their category. */
@@ -23,6 +25,27 @@ const MAX_NAMED = 12
 
 type Editor = ReturnType<typeof useKitEditorState>
 type Values = Record<string, string>
+type Translate = (key: string, params?: Record<string, string | number>) => string
+/** What the windows of every tab are made with (dataWindows.ts, editWindows.ts). */
+export type WindowTools = {
+  editor: Editor
+  state: SheetInfo
+  t: Translate
+  /** A command's name, as its button has it. */
+  title: (id: string) => string
+  /** Runs a command and reads its answer; one refused says why in a notice, and answers null. */
+  answer: <T>(id: string, params?: Record<string, unknown>) => Promise<T | null>
+  /** Runs what a window's OK does; false (the window stays) when it was refused, which a notice says. */
+  does: (id: string, params: Record<string, unknown>) => Promise<boolean>
+  /** Whether this person may run a command at all: a window shows a viewer no button that would be refused. */
+  may: (id: string) => boolean
+  goTo: (reference: string) => unknown
+  cellsField: (key: string, value?: string, optional?: boolean) => AskField
+  /** Why the fields' references cannot be used, if one is none: `one` names a cell each, `many` cells. */
+  badCells: (values: Values, one: string[], many?: string[]) => string | null
+  /** The selection is one block of several cells. */
+  several: boolean
+}
 type Name = { name: string; refersTo: string; scope: string; comment?: string }
 type Suggestion = { index: number; rows: Field[]; columns: Field[]; values: Array<{ field: string; function: string }> }
 type Field = string | { field: string; group?: string }
@@ -33,17 +56,14 @@ type Listed = { kind: string; id: number; at: string; title?: string | null; /**
  * read: each opens a window of the editor in its place. Run with its values, by these windows or by an agent, a
  * command does what it did.
  */
-function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInfo; t: (key: string, params?: Record<string, string | number>) => string; phrase: (text: string) => string }): Record<string, () => unknown> {
+function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInfo; t: Translate; phrase: (text: string) => string }): Record<string, () => unknown> {
   const { run } = editor
-  const title = (id: string) => phrase(editor.byId.get(id)?.title ?? '').replace(/…$/, '')
-  /** Runs a command and reads its answer; one refused says why in a notice, and answers null. */
+  const title: WindowTools['title'] = (id) => phrase(editor.byId.get(id)?.title ?? '').replace(/…$/, '')
   const answer = async <T,>(id: string, params: Record<string, unknown> = {}): Promise<T | null> => {
     const text = await run(id, params)
     return text == null ? null : (JSON.parse(text) as T)
   }
-  /** Runs what a window's OK does; false (the window stays) when it was refused, which a notice says. */
-  const does = async (id: string, params: Record<string, unknown>) => (await run(id, params)) != null
-  /** Whether this person may run a command at all: a window shows a viewer no button that would be refused. */
+  const does: WindowTools['does'] = async (id, params) => (await run(id, params)) != null
   const may = (id: string) => editor.host.readOnly !== true && editor.enabled(id)
   const goTo = (reference: string) => run('edit.goTo', { reference })
   const ids = state.shapes
@@ -87,7 +107,7 @@ function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInf
         { key: 'name', label: t('nameName') },
         { key: 'scope', label: t('nameScope'), kind: 'choice', choices: [{ value: 'Workbook', label: t('nameWorkbook') }, ...state.sheets.filter((sheet) => sheet !== 'Workbook').map((sheet) => ({ value: sheet, label: sheet }))] },
         { key: 'refersTo', label: t('nameRefersTo'), value: `=${placed(state.sheet, absolute(state.selection.includes(',') ? state.active : state.selection))}` },
-        { key: 'comment', label: t('nameComment'), optional: true },
+        { key: 'comment', label: t('nameComment'), hint: t('askOptional'), optional: true },
       ],
       onOk: async ({ name, scope, refersTo, comment }) => {
         const there = names.find((item) => item.scope === scope && item.name.toLowerCase() === name.toLowerCase())
@@ -103,7 +123,7 @@ function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInf
       testId: 'sheet-edit-name',
       fields: [
         { key: 'refersTo', label: t('nameRefersTo'), value: refersTo },
-        { key: 'comment', label: t('nameComment'), value: comment ?? '', optional: true },
+        { key: 'comment', label: t('nameComment'), value: comment ?? '', hint: t('askOptional'), optional: true },
       ],
       onOk: (values) => does('name.define', { name, scope, ...values }),
     })
@@ -306,14 +326,16 @@ function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInf
   }
 
   const several = state.selection.includes(':') && !state.selection.includes(',')
-  const cellsField = (key: string, value = '', optional = false): AskField => ({ key, label: t(`ask:${key}`), value, optional, hint: t(key === 'range' ? 'askRangeHint' : 'askCellHint') })
-  /** Why the fields' references cannot be used, if one is none. */
-  const badCells = (values: Values, one: string[], many: string[] = []) => {
+  const cellsField: WindowTools['cellsField'] = (key, value = '', optional = false) => ({ key, label: t(`ask:${key}`), value, optional, hint: t(key === 'range' ? 'askRangeHint' : 'askCellHint') })
+  const badCells: WindowTools['badCells'] = (values, one, many = []) => {
     const bad = [...one.filter((key) => values[key] && !isCell(values[key])), ...many.filter((key) => values[key] && !isRange(values[key]))][0]
     return bad ? t(many.includes(bad) ? 'askNotRange' : 'askNotCell', { text: values[bad] }) : null
   }
+  const tools: WindowTools = { editor, state, t, title, answer, does, may, goTo, cellsField, badCells, several }
 
   return {
+    ...dataWindows(tools),
+    ...editWindows(tools),
     ...Object.fromEntries(Object.entries(FUNCTION_BUTTONS).map(([id, category]) => [id, () => insertFunction(category)])),
     'formula.recentlyUsed': async () => insertFunction('recent', (await answer<string[]>('formula.recentlyUsed')) ?? []),
     'formula.useInFormula': async () => {
@@ -391,7 +413,7 @@ function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInf
 }
 
 /** Puts the editor's windows in the place of the commands that need one (`windows`). */
-export function useRibbonWindows(editor: Editor, state: SheetInfo | null, t: (key: string, params?: Record<string, string | number>) => string, phrase: (text: string) => string) {
+export function useRibbonWindows(editor: Editor, state: SheetInfo | null, t: Translate, phrase: (text: string) => string) {
   const latest = useRef({ editor, state, t, phrase })
   latest.current = { editor, state, t, phrase }
   const { opens } = editor

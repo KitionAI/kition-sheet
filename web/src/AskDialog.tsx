@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { Button, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, ModalTitle, Select, TextInput, useKitEditor } from '@kition/base/editor'
+import { Button, Checkbox, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, ModalTitle, Select, TextInput, useKitEditor } from '@kition/base/editor'
 import { Textarea } from '@kition/tessera/ui'
 import { backFromWindow } from './sheet'
 
@@ -12,13 +12,18 @@ export type AskField = {
   key: string
   label: string
   value?: string
-  /** `cells` (the default) a reference or a word; `number`; `text` several lines; `choice` one of `choices`. */
-  kind?: 'cells' | 'number' | 'text' | 'choice'
+  /**
+   * `cells` (the default) a reference or a word; `number`; `text` several lines; `choice` one of `choices`; `check` a
+   * box, whose value is `true` or empty.
+   */
+  kind?: 'cells' | 'number' | 'text' | 'choice' | 'check'
   choices?: Array<{ value: string; label: string }>
   /** What the field takes, shown in it while it is empty. */
   hint?: string
   /** It may stay empty. */
   optional?: boolean
+  /** Asked only with these values in the other fields (a date's unit, for a series of dates); left out of them else. */
+  when?: (values: Record<string, string>) => boolean
 }
 export type Ask = {
   title: string
@@ -26,8 +31,12 @@ export type Ask = {
   /** What the values are for, above the fields. */
   about?: string
   fields: AskField[]
+  /** The field the keyboard starts in; the first without a value, else the first. */
+  start?: string
   /** Does it: true when it is done, false when a notice says why not, or why not in the window's own line. */
   onOk: (values: Record<string, string>) => Promise<boolean | string>
+  /** One more thing that can be done (Remove Link), which closes the window. */
+  also?: { id: string; label: string; run: () => void | Promise<unknown> }
 }
 
 let current: Ask | null = null
@@ -63,10 +72,12 @@ export function AskDialog() {
     setWhy('')
     setValues((was) => ({ ...was, [key]: value }))
   }
+  const now = Object.fromEntries(ask.fields.map((field) => [field.key, valueOf(field)]))
+  const fields = ask.fields.filter((field) => !field.when || field.when(now))
   const ok = async () => {
     if (busy.current) return
-    const given = Object.fromEntries(ask.fields.map((field) => [field.key, field.kind === 'text' ? valueOf(field) : valueOf(field).trim()]))
-    const empty = ask.fields.find((field) => !field.optional && !given[field.key].trim())
+    const given = Object.fromEntries(fields.map((field) => [field.key, field.kind === 'text' ? valueOf(field) : valueOf(field).trim()]))
+    const empty = fields.find((field) => !field.optional && field.kind !== 'check' && !given[field.key].trim())
     if (empty) {
       setWhy(t('askMissing', { field: empty.label }))
       body.current?.querySelector<HTMLElement>(`[data-field="${empty.key}"]`)?.focus()
@@ -98,9 +109,8 @@ export function AskDialog() {
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           window.requestAnimationFrame(() => {
-            // The first field without a value, else the first, its value chosen.
-            const fields = [...(body.current?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input[data-field], textarea[data-field]') ?? [])]
-            const first = fields.find((field) => !field.value) ?? fields[0]
+            const typed = [...(body.current?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input[data-field], textarea[data-field]') ?? [])]
+            const first = typed.find((field) => (ask.start ? field.dataset.field === ask.start : !field.value)) ?? typed[0]
             first?.select()
             ;(first ?? body.current?.querySelector<HTMLElement>('[data-field]'))?.focus()
           })
@@ -118,7 +128,10 @@ export function AskDialog() {
         <ModalBody>
           <div className="sheet-dialog-form sheet-ask" ref={body}>
             {ask.about ? <p className="sheet-ask-about">{ask.about}</p> : null}
-            {ask.fields.map((field) => (
+            {fields.map((field) =>
+              field.kind === 'check' ? (
+                <Checkbox key={field.key} label={field.label} checked={valueOf(field) === 'true'} onChange={(checked) => set(field.key, checked ? 'true' : '')} testId={`${ask.testId}-${field.key}`} />
+              ) : (
               <label className={field.kind === 'text' ? 'sheet-dialog-row sheet-ask-text' : 'sheet-dialog-row'} key={field.key}>
                 <span>{field.label}</span>
                 {field.kind === 'choice' ? (
@@ -135,7 +148,8 @@ export function AskDialog() {
                   <TextInput type="text" inputMode={field.kind === 'number' ? 'decimal' : undefined} value={valueOf(field)} placeholder={field.hint} spellCheck={false} onChange={(event) => set(field.key, event.target.value)} data-field={field.key} data-testid={`${ask.testId}-${field.key}`} />
                 )}
               </label>
-            ))}
+              ),
+            )}
             <p className="sheet-ask-why" role="alert" data-testid={`${ask.testId}-why`}>
               {why}
             </p>
@@ -145,6 +159,18 @@ export function AskDialog() {
           <Button variant="primary" onClick={() => void ok()} data-testid={`${ask.testId}-ok`}>
             {t('ok')}
           </Button>
+          {ask.also ? (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                close()
+                void ask.also?.run()
+              }}
+              data-testid={`${ask.testId}-${ask.also.id}`}
+            >
+              {ask.also.label}
+            </Button>
+          ) : null}
           <Button variant="secondary" onClick={close} data-testid={`${ask.testId}-cancel`}>
             {t('cancel')}
           </Button>
