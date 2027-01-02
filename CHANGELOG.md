@@ -63,6 +63,9 @@
 - Text at the bottom of its cell, where a cell's text is unless it says otherwise, stands on the cell's edge by its
   font's own descent. It stood too high, most of all in the low rows of a new workbook. A cell with Wrap Text that shows
   one line is level with its neighbours, and an exported PDF places text as the sheet shows it.
+- A picture over the cells and a picture in a cell are drawn in the grid and in the agent's preview. They were only printed:
+  Insert Picture seemed to do nothing. One that cannot be drawn is a frame with its description. A picture has no handle to
+  turn it, which was refused.
 
 ## 0.2.2027010117
 

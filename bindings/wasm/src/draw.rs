@@ -601,19 +601,26 @@ impl Canvas {
     pub fn image(&mut self, image: &[u8], w: usize, h: usize, x: f64, y: f64, clip: Rect) {
         let clip = clip.intersect(self.bounds());
         let (ox, oy) = (x.round() as i64, y.round() as i64);
-        for row in 0..h {
-            let py = oy + row as i64;
-            if (py as f64) < clip.y0 || (py as f64) >= clip.y1 {
-                continue;
-            }
-            for col in 0..w {
-                let px = ox + col as i64;
-                if (px as f64) < clip.x0 || (px as f64) >= clip.x1 {
-                    continue;
-                }
-                let i = (row * w + col) * 4;
-                if let Some(&[r, g, b, a]) = image.get(i..i + 4).and_then(|p| <&[u8; 4]>::try_from(p).ok()) {
-                    self.blend(px as usize, py as usize, [r, g, b, 255], f32::from(a) / 255.0);
+        // The image's rows, and columns, whose pixels are in the clip.
+        let within = |from: f64, to: f64, at: i64, size: usize| {
+            let (first, end) = ((from.ceil() as i64 - at).max(0), (to.ceil() as i64 - at).min(size as i64));
+            (first < end).then_some((first as usize, end as usize))
+        };
+        let (Some((top, bottom)), Some((left, right))) = (within(clip.y0, clip.y1, oy, h), within(clip.x0, clip.x1, ox, w)) else { return };
+        let (ox, wide) = ((ox + left as i64) as usize, right - left);
+        for row in top..bottom {
+            let (from, to) = ((row * w + left) * 4, ((oy + row as i64) as usize * self.w + ox) * 4);
+            let (Some(over), Some(under)) = (image.get(from..from + wide * 4), self.px.get_mut(to..to + wide * 4)) else { return };
+            for ([ur, ug, ub, _], [r, g, b, a]) in under.as_chunks_mut::<4>().0.iter_mut().zip(over.as_chunks::<4>().0) {
+                match a {
+                    0 => {}
+                    255 => (*ur, *ug, *ub) = (*r, *g, *b),
+                    _ => {
+                        let a = f32::from(*a) / 255.0;
+                        for (under, over) in [(ur, r), (ug, g), (ub, b)] {
+                            *under = (f32::from(*over) * a + f32::from(*under) * (1.0 - a)).round() as u8;
+                        }
+                    }
                 }
             }
         }

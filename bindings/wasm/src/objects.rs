@@ -78,6 +78,11 @@ pub(crate) struct ObjectDrag {
     create: Option<(kition_office_core::connect::CreateDrag, Xfrm)>,
 }
 
+/// Whether an object of `kind` has the handle that turns it: the engine turns shapes and text boxes alone.
+fn turns(kind: &ObjectKind) -> bool {
+    !matches!(kind, ObjectKind::Chart | ObjectKind::Ink | ObjectKind::Group | ObjectKind::Picture)
+}
+
 /// Holds the frame of a chart resized from `was` by `handle` at the smallest a chart is given: an
 /// edge dragged further, or past the one across from it, stops there (a chart does not mirror).
 /// `centred`: both edges move.
@@ -270,7 +275,7 @@ impl SheetDocument {
         let object = self.selected_object()?;
         let point = self.sheet_point(x, y);
         let tolerance = REACH_PX / zoom.max(0.05);
-        let rotate = !matches!(object.kind, ObjectKind::Chart | ObjectKind::Ink | ObjectKind::Group);
+        let rotate = turns(&object.kind);
         let handle =
             hit_handle(&object.frame, point, tolerance, rotate).is_some() || hit_adjust(&object.frame, &object.geometry, point, tolerance).is_some();
         handle.then_some(self.session.selected_shape).flatten()
@@ -349,7 +354,7 @@ impl SheetDocument {
                     return Ok(true);
                 }
                 if let Some(o) = self.selected_object().filter(|o| o.kind != ObjectKind::Ink)
-                    && let Some(h) = hit_handle(&o.frame, p, tol, !matches!(o.kind, ObjectKind::Chart | ObjectKind::Ink | ObjectKind::Group))
+                    && let Some(h) = hit_handle(&o.frame, p, tol, turns(&o.kind))
                 {
                     self.finish_shape_text()?;
                     let gesture = match h {
@@ -842,7 +847,7 @@ impl SheetDocument {
                 let [x, y] = canvas(q);
                 out.push(ToolOverlay::Anchor { x, y, color: HANDLE, filled: true, size: 8.0 });
             }
-            if !matches!(o.kind, ObjectKind::Chart | ObjectKind::Ink | ObjectKind::Group) {
+            if turns(&o.kind) {
                 let [x, y] = canvas(rot);
                 out.push(ToolOverlay::Anchor { x, y, color: ACCENT, filled: true, size: 8.0 });
             }
@@ -1406,6 +1411,24 @@ mod tests {
         doc.pointer(&ev(PointerAction::Up, cx + 50.0, cy)).unwrap();
         assert_eq!(shape(&mut doc, &id).frame, before);
         reads(&mut doc, &id, [before.x, before.y, before.width, before.height].map(|px| px * 0.75));
+    }
+
+    #[test]
+    fn a_selected_picture_has_no_handle_that_turns_it() {
+        let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
+        let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==";
+        doc.execute("image.insert", json!({ "base64": png, "at": "C5", "width": 90, "height": 45 })).unwrap();
+        let object = doc.drawing_objects().remove(0);
+        let (cx, cy) = (object.frame.x + object.frame.width / 2.0, object.frame.y + object.frame.height / 2.0);
+        doc.pointer(&ev(PointerAction::Down, cx, cy)).unwrap();
+        let shown = doc.pointer(&ev(PointerAction::Up, cx, cy)).unwrap();
+        assert_eq!(doc.selected_object().map(|o| o.id), Some(object.id.clone()));
+        let handles = shown.overlays.iter().filter(|o| matches!(o, kition_kit::tools::ToolOverlay::Anchor { .. })).count();
+        assert_eq!(handles, 8, "those that resize it, and no other");
+        // Where a shape is turned from, the cells are pressed.
+        doc.pointer(&ev(PointerAction::Down, cx, object.frame.y - 20.0)).unwrap();
+        doc.pointer(&ev(PointerAction::Up, cx, object.frame.y - 20.0)).unwrap();
+        assert!(doc.selected_object().is_none());
     }
 
     #[test]

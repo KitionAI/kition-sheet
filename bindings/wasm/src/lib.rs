@@ -58,6 +58,7 @@ mod object_read_premises;
 mod objects;
 mod outline_premises;
 mod params;
+mod pictures;
 mod place;
 mod point;
 mod pointing;
@@ -146,6 +147,8 @@ pub struct SheetDocument {
     computed: std::cell::RefCell<computed::History>,
     /// What the host was asked to lend for this workbook ([`KitDocument::font_families`]).
     fonts: std::cell::RefCell<lent_fonts::Used>,
+    /// The pictures drawn, decoded and scaled.
+    pictures: std::cell::RefCell<pictures::Pictures>,
     faces: Faces,
     /// The text being typed into the active cell, before it is entered.
     editing: Option<Edit>,
@@ -764,6 +767,7 @@ impl SheetDocument {
             session,
             computed: Default::default(),
             fonts: Default::default(),
+            pictures: Default::default(),
             faces,
             editing: None,
             viewport: (0.0, 0.0),
@@ -1210,7 +1214,13 @@ impl SheetDocument {
                         text_rect.x0 += ICON_ROOM * scale;
                     }
                 }
-                if !look.as_ref().is_some_and(|look| look.hide_value) {
+                if let Some(picture) = sheet.cell_pictures.get(&anchor) {
+                    // A picture in the cell stands in the place of its text.
+                    let inside = Rect { x0: 0.0, y0: 0.0, x1: f64::from(width), y1: f64::from(height) }.intersect(rect);
+                    if !inside.is_empty() && !self.pictures.borrow_mut().draw_in_cell(&mut canvas, &picture.data, rect, scale) {
+                        self.paint_missing_picture(&mut canvas, rect, scale, (&picture.alt, &picture.mime), palette);
+                    }
+                } else if !look.as_ref().is_some_and(|look| look.hide_value) {
                     self.paint_text(
                         Some(&mut canvas),
                         wb,
@@ -1259,8 +1269,18 @@ impl SheetDocument {
             canvas.vline(to_x(Self::col_x(sheet, split_col)).round() - split, to_y(head_h), grid_bottom, split, palette.freeze_line);
         }
 
-        // Shapes, over the cells: groups' members each in their own place.
+        // Pictures, over the cells and under the other objects, as they print.
         let bounds = Rect { x0: 0.0, y0: 0.0, x1: f64::from(width), y1: f64::from(height) };
+        for picture in &sheet.images {
+            let anchor = &picture.anchor;
+            let (px, py) = Self::canvas_place(sheet, anchor.cell, anchor.dx, anchor.dy);
+            let card = Rect { x0: to_x(px), y0: to_y(py), x1: to_x(px + f64::from(anchor.width)), y1: to_y(py + f64::from(anchor.height)) };
+            if !self.pictures.borrow_mut().draw(&mut canvas, &picture.data, picture.crop, card, bounds) {
+                self.paint_missing_picture(&mut canvas, card, scale, (&picture.alt, &picture.mime), palette);
+            }
+        }
+
+        // Shapes, over the cells: groups' members each in their own place.
         for shape in &sheet.shapes {
             // The shape being typed shows what was typed so far.
             let typed;
@@ -1378,6 +1398,29 @@ impl SheetDocument {
             self.paint_outline(&mut canvas, sheet, palette, (x, y, scale), (r0, r1, c0, c1), (grid_right, grid_bottom));
         }
         canvas.px
+    }
+
+    /// A picture that cannot be drawn (its bytes are not here yet, or are of a kind or a size that is not decoded): a
+    /// frame in its place with its description, or else its kind (`EMF`), so that it is seen to be there.
+    fn paint_missing_picture(&self, canvas: &mut Canvas, card: Rect, scale: f64, (alt, mime): (&str, &str), palette: &scheme::Palette) {
+        let (x0, y0, x1, y1) = (card.x0.round(), card.y0.round(), card.x1.round(), card.y1.round());
+        let line = scale.clamp(1.0, 2.0).round();
+        canvas.fill(Rect { x0, y0, x1, y1 }, palette.background);
+        canvas.hline(x0, x1, y0, line, palette.control_edge);
+        canvas.hline(x0, x1, y1 - line, line, palette.control_edge);
+        canvas.vline(x0, y0, y1, line, palette.control_edge);
+        canvas.vline(x1 - line, y0, y1, line, palette.control_edge);
+        let kind = mime.rsplit('/').next().unwrap_or_default().trim_start_matches("x-").to_uppercase();
+        let text = alt.lines().next().filter(|alt| !alt.trim().is_empty()).unwrap_or(&kind);
+        let text = Line { font: &self.faces.sans, size: (11.0 * 96.0 / 72.0 * scale) as f32, text };
+        let inside = Rect { x0: x0 + 4.0 * scale, y0: y0 + line, x1: x1 - 4.0 * scale, y1: y1 - line };
+        if inside.is_empty() {
+            return;
+        }
+        let (ascent, descent) = text.metrics();
+        // In the middle; one wider than the frame from its start.
+        let x = inside.x0.max((x0 + x1 - text.width()) / 2.0);
+        text.draw(canvas, x, (y0 + y1) / 2.0 + (ascent - descent) / 2.0, inside, palette.control_ink, false);
     }
 
     /// A form control as it is drawn: a check box or option button with its caption, a

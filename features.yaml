@@ -1127,10 +1127,10 @@ features:
     priority: P1
     status: partial
     commands: [table.insert, chart.insert, chart.recommended, sparkline.insert, image.insert, shape.insert, icon.insert, textBox.insert, artText.insert, shape.setText, object.delete, object.move, object.setAnchorMode, link.insert, symbol.insert, checkbox.insert, pivot.insert, pivot.recommended]
-    paths: [crates/engine/engine/src/cmd/insert.rs, crates/engine/engine/src/cmd/drawing.rs, crates/engine/engine/src/cmd/extra.rs, crates/engine/engine/src/cmd/pivot.rs, web/src/pastePicture.ts]
+    paths: [crates/engine/engine/src/cmd/insert.rs, crates/engine/engine/src/cmd/drawing.rs, crates/engine/engine/src/cmd/extra.rs, crates/engine/engine/src/cmd/pivot.rs, web/src/pastePicture.ts, bindings/wasm/src/pictures.rs, bindings/wasm/tests/pictures.rs, web/tests/hand/pictures.mjs]
     target: "Excel"
-    gap: "Few of these commands have a case that shows them working in the editor. An icon (icon.insert) is saved in .xlsx as a rectangle with the icon's name, so save-reopen leaves it out; it leaves out scatter, bubble and stock charts and the newer chart types too."
-    cases: [regressions/issue-paste-picture, regressions/issue-shape-insert-fill, sheet.insert.objects/save-reopen, regressions/issue-icon-is-an-object]
+    gap: "Few of these commands have a case that shows them working in the editor. An icon (icon.insert) is saved in .xlsx as a rectangle with the icon's name, so save-reopen leaves it out; it leaves out scatter, bubble and stock charts and the newer chart types too. A picture's crop is drawn but not printed, and its brightness, contrast and recolouring are neither. Pictures stand under the shapes and those under the charts, whatever order a file had them in, and a picture that a file turned or flipped is drawn upright."
+    cases: [regressions/issue-paste-picture, regressions/issue-shape-insert-fill, sheet.insert.objects/save-reopen, regressions/issue-icon-is-an-object, regressions/issue-pictures-not-drawn, regressions/issue-pictures-in-the-window]
     since: "2026-11-17"
   - id: sheet.tables.design
     title: "Table styles, style options, totals, resizing and conversion"

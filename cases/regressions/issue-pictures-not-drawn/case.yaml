@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-pictures-not-drawn
+feature: sheet.insert.objects
+intent: >-
+  A picture over the cells and one in a cell are drawn in the grid and in the agent's preview, as large as they are on
+  the sheet. They were seen only on paper: in the editor a picture's place showed its handles and nothing in it.
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: bindings/wasm/tests/pictures.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      test: pictures
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+requires: []
+timeout_s: 300
+since: "2027-01-02"
