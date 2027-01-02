@@ -879,6 +879,13 @@ impl SheetDocument {
             crate::Line { font: &self.shape_face(theme, run).face, size, text: s }.width() as f32
         };
         let pieces = kition_sheet_engine::shape_text::layout(&text, w, h, &measure);
+        // Where a line without text starts, by the alignment of the last paragraph.
+        let [left, top, across, down] = kition_sheet_engine::shape_text::text_area(&text, w, h);
+        let empty = f64::from(match text.paras.last().map(|para| para.align) {
+            Some(kition_sheet_engine::shape_text::TextPlace::Start) => left,
+            Some(kition_sheet_engine::shape_text::TextPlace::End) => left + across,
+            _ => left + across / 2.0,
+        });
         match pieces.last() {
             Some(piece) => {
                 let width = crate::Line { font: &self.shape_face(theme, piece.run).face, size: piece.size, text: &piece.text }.width();
@@ -886,10 +893,13 @@ impl SheetDocument {
                 let size = f64::from(piece.size);
                 // A new line after the text starts below it.
                 let (x, base) =
-                    if edit.text.ends_with('\n') { (at.0 + 8.0, f64::from(piece.baseline) + size * 1.2) } else { (x, f64::from(piece.baseline)) };
+                    if edit.text.ends_with('\n') { (at.0 + empty, f64::from(piece.baseline) + size * 1.2) } else { (x, f64::from(piece.baseline)) };
                 Some([x, at.1 + base - size, at.1 + base + size * 0.25])
             }
-            None => Some([at.0 + f64::from(w) / 2.0, at.1 + f64::from(h) / 2.0 - 8.0, at.1 + f64::from(h) / 2.0 + 8.0]),
+            None => {
+                let middle = at.1 + f64::from(top + down / 2.0);
+                Some([at.0 + empty, middle - 8.0, middle + 8.0])
+            }
         }
     }
 }

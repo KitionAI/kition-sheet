@@ -1,0 +1,16 @@
+format: 1
+id: regressions/issue-marks-in-shape-text
+feature: sheet.drawing.objects
+intent: >-
+  The text of a shape starts no line with a closing mark and ends none with an opening one, and a word with
+  another look in its middle stays whole.
+layer: gate
+dimension: fidelity
+source: { kind: synthetic, from: crates/engine/engine/src/shape_text.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, filter: "marks_stay_with_their_text_at_the_ends_of_lines" }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2027-01-02"
+timeout_s: 120

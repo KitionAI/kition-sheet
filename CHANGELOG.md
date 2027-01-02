@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The text of an ellipse, an arrow, a callout and the other ready-made shapes is set in the area the shape has for it, on
+  the sheet, in print and in PDF, mirrored and turned with the shape. A label wider than that area is centred over it.
+- Text in shapes starts no line with a closing mark and ends none with an opening one, and a word with another look in its
+  middle stays whole. In wrapped cells a dash (——) and a wave (～) stay with the character before them as well.
+- Chinese text in a smart graphic goes on on the next line where its part is full.
 - A protected sheet says what it refuses, and how to go on: a line dragged between two headings, the first key in a locked
   cell and Delete each show a notice, where nothing was said and the dragged line stayed on the sheet. The menus grey what
   the protection refuses.

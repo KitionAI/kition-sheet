@@ -1,0 +1,16 @@
+format: 1
+id: regressions/issue-dash-in-wrapped-cell-text
+feature: sheet.editor.workbook-files
+intent: >-
+  In a cell with wrapped text a dash, a wave, a degree sign and the closing brackets stay on the line of the
+  character before them.
+layer: gate
+dimension: fidelity
+source: { kind: synthetic, from: crates/engine/engine/src/text_layout.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, filter: "a_dash_a_wave_and_a_degree_stay_with_what_stands_before_them" }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2027-01-02"
+timeout_s: 120

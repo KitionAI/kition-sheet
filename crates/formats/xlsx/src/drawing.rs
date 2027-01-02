@@ -1293,6 +1293,20 @@ pub struct ShapeText {
     /// Art text's preset text warp (`KitDrawing` 1.3 DR26): its name and adjust values; the text
     /// bends with it.
     pub warp: Option<(String, Vec<(String, f64)>)>,
+    /// The outline whose own area holds the text, where that is smaller than the shape's box.
+    pub outline: Option<TextOutline>,
+}
+
+/// A preset outline that has an area for text of its own (an ellipse, an arrow, a callout), as it stands on
+/// the sheet. The text itself stays upright.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TextOutline {
+    pub preset: String,
+    pub adjust: Vec<f64>,
+    pub flip_h: bool,
+    pub flip_v: bool,
+    /// How many quarters of a turn clockwise, 0 to 3.
+    pub quarters: u8,
 }
 
 /// The style references an inserted shape gets (`xdr:style`): its outline and fill from
@@ -1389,5 +1403,14 @@ pub fn shape_text(sh: &Shape) -> ShapeText {
         }
         paras.push(ShapeTextPara { size: line.runs.first().map_or(line.size, |r| r.size), ..line });
     }
-    ShapeText { paras, anchor, insets, wrap: body.wrap.unwrap_or(true), warp }
+    // Turned by another angle, the shape has its whole box for the upright text.
+    let quarters = (sh.rotation / 90.0).round();
+    let outline = sh.geometry.preset_name().filter(|name| *name != "rect" && (sh.rotation - quarters * 90.0).abs() < 1.0).map(|name| TextOutline {
+        preset: name.to_owned(),
+        adjust: sh.geometry.adjust_values(),
+        flip_h: sh.flip_h,
+        flip_v: sh.flip_v,
+        quarters: quarters.rem_euclid(4.0) as u8,
+    });
+    ShapeText { paras, anchor, insets, wrap: body.wrap.unwrap_or(true), warp, outline }
 }

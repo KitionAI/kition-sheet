@@ -7,69 +7,19 @@
 //!   opening punctuation (`（「『【《` …), the line-breaking rules Chinese typesetting uses.
 //! - Spaces at the end of a line take no room.
 
+use kition_office_core::line_breaks;
 use kition_sheet_model::Font;
 
 /// Lines of a cell wrap inside its width less this padding (both sides, px at 96 dpi; about
 /// 4.9 pt, fitted to the expected line breaks of the reference workbooks).
 pub const CELL_PADDING_PX: f32 = 6.5;
 
-/// Characters that may not start a line.
-fn no_line_start(c: char) -> bool {
-    matches!(
-        c,
-        '，' | '。'
-            | '、'
-            | '；'
-            | '：'
-            | '？'
-            | '！'
-            | '）'
-            | '」'
-            | '』'
-            | '】'
-            | '》'
-            | '〉'
-            | '”'
-            | '’'
-            | '…'
-            | '·'
-            | '%'
-            | '％'
-            | ','
-            | '.'
-            | ';'
-            | ':'
-            | '!'
-            | '?'
-            | ')'
-            | ']'
-            | '}'
-            | '〕'
-            | '］'
-            | '｝'
-            | 'ー'
-            | '～'
-            | '℃'
-    )
-}
+/// Half-width marks and signs no line starts with in text without East Asian characters.
+const NO_START: &str = ",.;:!?)]}%…·”’℃";
 
-/// Characters that may not end a line.
-fn no_line_end(c: char) -> bool {
-    matches!(c, '（' | '「' | '『' | '【' | '《' | '〈' | '“' | '‘' | '(' | '[' | '{' | '〔' | '［' | '｛' | '￥' | '$')
-}
-
-/// Whether text may break between any two of these characters (ideographs, kana, Hangul,
-/// full-width forms and CJK punctuation).
-pub fn is_cjk(c: char) -> bool {
-    matches!(u32::from(c), 0x2E80..=0x9FFF | 0xA960..=0xA97F | 0xAC00..=0xD7FF | 0xF900..=0xFAFF | 0xFE30..=0xFE4F | 0xFF00..=0xFFEF | 0x20000..=0x3FFFF)
-}
-
-/// Whether a line may break between `a` and `b` (after `a`).
-fn may_break(a: char, b: char) -> bool {
-    if no_line_start(b) || no_line_end(a) {
-        return false;
-    }
-    a == ' ' || is_cjk(a) || is_cjk(b)
+/// Whether no line starts with `c` in text that has East Asian characters or has none.
+fn starts_no_line(c: char, east_asian: bool) -> bool {
+    if east_asian { line_breaks::starts_no_line(c) } else { NO_START.contains(c) }
 }
 
 /// Most lines one cell's text wraps to (bounds the work on hostile input).
@@ -87,6 +37,9 @@ pub fn wrap_with(text: &str, width: f32, advance: &dyn Fn(char) -> f32) -> Vec<S
     let mut out = Vec::new();
     for paragraph in text.split('\n') {
         let chars: Vec<char> = paragraph.trim_end_matches('\r').chars().collect();
+        let east_asian = chars.iter().any(|c| line_breaks::is_east_asian(*c));
+        // After a space and not before it, and by the rules every Office kit has.
+        let may_break = |a: char, b: char| b != ' ' && (line_breaks::between(a, b) || a == ' ' && !starts_no_line(b, east_asian));
         let mut start = 0;
         while start < chars.len() {
             if out.len() >= MAX_LINES {
@@ -114,7 +67,7 @@ pub fn wrap_with(text: &str, width: f32, advance: &dyn Fn(char) -> f32) -> Vec<S
                 // closing punctuation with the character before it when that still fits).
                 if let Some(at) = last_break.filter(|at| *at > start) {
                     end = at;
-                } else if end > start + 1 && chars.get(end).is_some_and(|c| no_line_start(*c)) {
+                } else if end > start + 1 && chars.get(end).is_some_and(|c| starts_no_line(*c, east_asian)) {
                     end -= 1;
                 }
             }
@@ -151,6 +104,19 @@ mod tests {
         assert_eq!(wrap_with("一二三，四五", 30.0, &em), ["一二", "三，四", "五"]);
         // "（" may not end a line.
         assert_eq!(wrap_with("一二（三）", 30.0, &em), ["一二", "（三）"]);
+    }
+
+    #[test]
+    fn a_dash_a_wave_and_a_degree_stay_with_what_stands_before_them() {
+        for mark in ["—", "～", "℃", "々", "\u{3009}", "\u{FF09}"] {
+            assert_eq!(wrap_with(&format!("一二三{mark}四"), 30.0, &em), ["一二".to_owned(), format!("三{mark}四")], "{mark}");
+        }
+        assert_eq!(wrap_with("一二 —— 三", 40.0, &em), ["一", "二 ——", "三"]);
+        // Text without East Asian characters parts at its spaces, before these signs too.
+        assert_eq!(wrap_with("Net sales > plan", 90.0, &em), ["Net sales", "> plan"]);
+        assert_eq!(wrap_with("Total Income — net", 120.0, &em), ["Total Income", "— net"]);
+        assert_eq!(wrap_with("Temp 25 °C", 70.0, &em), ["Temp 25", "°C"]);
+        assert_eq!(wrap_with("up 50 % now", 50.0, &em), ["up", "50 %", "now"]);
     }
 
     #[test]

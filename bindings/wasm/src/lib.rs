@@ -1874,9 +1874,8 @@ impl SheetDocument {
                     (color, line.outline(f64::from(piece.x), f64::from(piece.baseline), piece.run.italic))
                 })
                 .collect();
-            let px = 96.0 / 72.0;
-            let [il, it, ir, ib] = text.insets.map(|v| f64::from(v) * px);
-            let margins = (il, it, (w - il - ir).max(1.0), (h - it - ib).max(1.0));
+            let [left, top, tw, th] = kition_sheet_engine::shape_text::text_area(&text, w as f32, h as f32).map(f64::from);
+            let margins = (left, top, tw.max(1.0), th.max(1.0));
             let place = kition_office_core::kurbo::Affine::translate(((at.0 - x0), (at.1 - y0))) * kition_office_core::kurbo::Affine::scale(scale);
             prims.extend(warped_text(&runs, margins, preset, adjust, place));
         }

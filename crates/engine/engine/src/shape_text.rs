@@ -1,7 +1,9 @@
-//! Laying out a drawing shape's text in its box: paragraphs broken into lines at spaces and
-//! between East Asian characters, each line placed by its paragraph's alignment, the block by the
-//! box's anchor and insets. Surfaces measure with their own faces and draw the pieces.
+//! Laying out a drawing shape's text in the area its outline has for it: paragraphs broken into lines at
+//! spaces and between East Asian characters, but not beside the marks no line starts or ends with, each
+//! line placed by its paragraph's alignment, the block by the box's anchor and insets. Surfaces measure
+//! with their own faces and draw the pieces.
 
+use kition_office_core::line_breaks;
 pub use kition_sheet_xlsx::{ShapeText, ShapeTextPara, ShapeTextRun, TextPlace, shape_text};
 
 /// Sheet pixels per point.
@@ -28,44 +30,104 @@ pub fn family<'a>(run: &'a ShapeTextRun, theme: &'a kition_sheet_model::Theme) -
     }
 }
 
-/// Whether a line may break before `c` (East Asian scripts break between characters).
-fn breaks_around(c: char) -> bool {
-    matches!(c as u32, 0x2E80..=0x9FFF | 0xAC00..=0xD7AF | 0xF900..=0xFAFF | 0xFF00..=0xFFEF)
+/// A word of one run, and whether a line may start at it.
+struct Word<'a> {
+    run: &'a ShapeTextRun,
+    text: String,
+    starts: bool,
 }
 
-/// Words: runs of characters up to and including a space, or one East Asian character.
-fn words(text: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut cur = String::new();
-    for c in text.chars() {
-        if breaks_around(c) {
-            if !cur.is_empty() {
-                out.push(std::mem::take(&mut cur));
+/// The words of a paragraph's runs: characters up to and including a space, or one East Asian character
+/// with the marks that stay with it. A word that goes on in another run is two that no line parts.
+fn words(runs: &[ShapeTextRun]) -> Vec<Word<'_>> {
+    let runs = runs.iter().take(10_000);
+    let east_asian = runs.clone().any(|run| run.text.chars().any(line_breaks::is_east_asian));
+    let mut out: Vec<Word> = Vec::new();
+    let mut last: Option<char> = None;
+    for run in runs {
+        let mut word = Word { run, text: String::new(), starts: false };
+        for c in run.text.chars() {
+            let parts = match last {
+                Some(_) if c == ' ' => false,
+                Some(' ') => !east_asian || !line_breaks::starts_no_line(c),
+                Some(last) => line_breaks::between(last, c),
+                None => true,
+            };
+            if parts && !word.text.is_empty() {
+                out.push(std::mem::replace(&mut word, Word { run, text: String::new(), starts: false }));
             }
-            out.push(c.to_string());
-            continue;
+            if word.text.is_empty() {
+                word.starts = parts;
+            }
+            word.text.push(c);
+            last = Some(c);
         }
-        cur.push(c);
-        if c == ' ' {
-            out.push(std::mem::take(&mut cur));
+        if !word.text.is_empty() {
+            out.push(word);
         }
-    }
-    if !cur.is_empty() {
-        out.push(cur);
     }
     out
+}
+
+/// `words` with each too wide for a line of `width` parted beside its East Asian characters (a row of
+/// marks no line starts with): what does not fit goes on on the next line.
+fn fitted<'a>(words: Vec<Word<'a>>, width: f32, measure: &dyn Fn(&ShapeTextRun, f32, &str) -> f32) -> Vec<(Word<'a>, f32)> {
+    let wide = |run: &ShapeTextRun, text: &str| measure(run, run.size * PX_PER_PT, text);
+    let mut out = Vec::with_capacity(words.len());
+    for word in words {
+        let taken = wide(word.run, &word.text);
+        if wide(word.run, word.text.trim_end_matches(' ')) <= width || !word.text.chars().any(line_breaks::is_east_asian) {
+            out.push((word, taken));
+            continue;
+        }
+        let (mut part, mut last) = (Word { run: word.run, text: String::new(), starts: word.starts }, None);
+        for c in word.text.chars() {
+            // A space ends its line: it goes with the character before it.
+            if c != ' ' && last.is_some_and(|last| line_breaks::is_east_asian(last) || line_breaks::is_east_asian(c)) {
+                let done = std::mem::replace(&mut part, Word { run: word.run, text: String::new(), starts: true });
+                let taken = wide(done.run, &done.text);
+                out.push((done, taken));
+            }
+            part.text.push(c);
+            if c != ' ' {
+                last = Some(c);
+            }
+        }
+        let taken = wide(part.run, &part.text);
+        out.push((part, taken));
+    }
+    out
+}
+
+/// Where a shape `w` × `h` (sheet pixels) has its text, inside its insets: x, y, width and height. The
+/// area an outline has for text is smaller than its box where the box's corners are outside of it.
+pub fn text_area(text: &ShapeText, w: f32, h: f32) -> [f32; 4] {
+    let room = text.outline.as_ref().and_then(|outline| {
+        // A quarter of a turn stands the outline on its side about the centre of the box.
+        let (w, h) = (f64::from(w), f64::from(h));
+        let area = kition_office_core::preset::build(&outline.preset, w, h, &outline.adjust)?.text_rect;
+        let (x0, x1) = if outline.flip_h { (w - area.x1, w - area.x0) } else { (area.x0, area.x1) };
+        let (y0, y1) = if outline.flip_v { (h - area.y1, h - area.y0) } else { (area.y0, area.y1) };
+        // How far each side is from the centre: left, top, right, bottom.
+        let mut sides = [w / 2.0 - x0, h / 2.0 - y0, x1 - w / 2.0, y1 - h / 2.0];
+        sides.rotate_right(usize::from(outline.quarters));
+        Some([w / 2.0 - sides[0], h / 2.0 - sides[1], w / 2.0 - sides[2], h / 2.0 - sides[3]])
+    });
+    let room = room.map_or([0.0; 4], |room| room.map(|side| if side.is_finite() { side.max(0.0) as f32 } else { 0.0 }));
+    let [il, it, ir, ib] = std::array::from_fn(|side| text.insets[side] * PX_PER_PT + room[side]);
+    [il, it, w - il - ir, h - it - ib]
 }
 
 /// The pieces of `text` in a box `w` × `h` (sheet pixels); `measure` gives the width (pixels) of
 /// some text of a run at a size (pixels).
 pub fn layout<'a>(text: &'a ShapeText, w: f32, h: f32, measure: &dyn Fn(&ShapeTextRun, f32, &str) -> f32) -> Vec<Piece<'a>> {
-    let [il, it, ir, ib] = text.insets.map(|v| v * PX_PER_PT);
+    let [left, top, width, room] = text_area(text, w, h);
     // Lines: (height, baseline offset, width, align, pieces with x from the line start).
     let mut lines: Vec<(f32, f32, f32, TextPlace, Vec<Piece<'a>>)> = Vec::new();
     let mut space_before = Vec::new();
     for para in text.paras.iter().take(10_000) {
         let indent = para.indent * PX_PER_PT;
-        let avail = (w - il - ir - indent).max(1.0);
+        let avail = (width - indent).max(1.0);
         let height = |size_px: f32| para.line_points.map_or(size_px * 1.2 * para.line_multiple, |p| p * PX_PER_PT);
         let first_line = lines.len();
         let mut line: Vec<Piece<'a>> = Vec::new();
@@ -76,22 +138,31 @@ pub fn layout<'a>(text: &'a ShapeText, w: f32, h: f32, measure: &dyn Fn(&ShapeTe
             // The baseline sits where a line of `size` puts it, the extra spacing above.
             lines.push((lh, lh - size * 0.25, x, para.align, std::mem::take(line)));
         };
-        for run in para.runs.iter().take(10_000) {
-            let size = run.size * PX_PER_PT;
-            for word in words(&run.text) {
-                let ww = measure(run, size, &word);
-                if text.wrap && x > 0.0 && x + ww > avail && !word.trim().is_empty() {
-                    finish(&mut line, x, tallest, &mut lines);
-                    (x, tallest) = (0.0, 0.0);
-                }
-                tallest = tallest.max(size);
-                match line.last_mut() {
-                    // Words of one run on one line draw as one piece.
-                    Some(p) if std::ptr::eq(p.run, run) => p.text.push_str(&word),
-                    _ => line.push(Piece { x: indent + x, baseline: 0.0, size, text: word, run }),
-                }
-                x += ww;
+        let words = fitted(words(&para.runs), if text.wrap { avail } else { f32::INFINITY }, measure);
+        // How much a line takes that goes on with a word: up to the next one it may end before, without the
+        // spaces at the end.
+        let mut needed: Vec<f32> = words.iter().map(|(_, taken)| *taken).collect();
+        let mut rest = 0.0;
+        for ((word, _), needed) in words.iter().zip(&mut needed).rev() {
+            if rest == 0.0 && word.text.ends_with(' ') {
+                *needed = measure(word.run, word.run.size * PX_PER_PT, word.text.trim_end_matches(' '));
             }
+            *needed += rest;
+            rest = if word.starts { 0.0 } else { *needed };
+        }
+        for ((word, ww), needed) in words.into_iter().zip(needed) {
+            let size = word.run.size * PX_PER_PT;
+            if text.wrap && word.starts && x > 0.0 && x + needed > avail && !word.text.trim().is_empty() {
+                finish(&mut line, x, tallest, &mut lines);
+                (x, tallest) = (0.0, 0.0);
+            }
+            tallest = tallest.max(size);
+            match line.last_mut() {
+                // Words of one run on one line draw as one piece.
+                Some(p) if std::ptr::eq(p.run, word.run) => p.text.push_str(&word.text),
+                _ => line.push(Piece { x: indent + x, baseline: 0.0, size, text: word.text, run: word.run }),
+            }
+            x += ww;
         }
         finish(&mut line, x, tallest, &mut lines);
         space_before.push((first_line, para.space_before * PX_PER_PT));
@@ -107,15 +178,16 @@ pub fn layout<'a>(text: &'a ShapeText, w: f32, h: f32, measure: &dyn Fn(&ShapeTe
     }
     let total: f32 = lines.iter().map(|l| l.0).sum::<f32>() + extra.iter().sum::<f32>();
     let mut y = match text.anchor {
-        TextPlace::Start => it,
-        TextPlace::Middle => it + ((h - it - ib) - total) / 2.0,
-        TextPlace::End => h - ib - total,
+        TextPlace::Start => top,
+        TextPlace::Middle => top + (room - total) / 2.0,
+        TextPlace::End => top + room - total,
     };
     let mut out = Vec::new();
-    for ((lh, base, width, align, pieces), gap) in lines.into_iter().zip(extra) {
+    for ((lh, base, taken, align, pieces), gap) in lines.into_iter().zip(extra) {
         y += gap;
-        let free = (w - il - ir - width).max(0.0);
-        let dx = il
+        // A line that is wider than the area stands over both of its sides.
+        let free = width - taken;
+        let dx = left
             + match align {
                 TextPlace::Start => 0.0,
                 TextPlace::Middle => free / 2.0,
@@ -285,5 +357,81 @@ mod tests {
         let width = 2.0 * 11.0 * PX_PER_PT * 0.5;
         assert!((pieces[0].x - (200.0 - width) / 2.0).abs() < 1e-3, "{pieces:?}");
         assert!(pieces[0].baseline > 40.0 && pieces[0].baseline < 60.0, "{pieces:?}");
+    }
+
+    #[test]
+    fn marks_stay_with_their_text_at_the_ends_of_lines() {
+        let lines = |runs: &[&str], chars: f32| -> Vec<String> {
+            let mut text =
+                shape_text(&Shape { kind: ShapeKind::TextBox, text: kition_sheet_model::stored::TextBody::plain("a"), ..Default::default() });
+            let first = text.paras[0].runs[0].clone();
+            text.paras[0].runs = runs.iter().map(|t| ShapeTextRun { text: (*t).to_owned(), ..first.clone() }).collect();
+            let mut lines: Vec<(f32, String)> = Vec::new();
+            for piece in layout(&text, chars * 11.0 * PX_PER_PT * 0.5 + 0.1 + 2.0 * 9.6, 400.0, &fixed) {
+                match lines.last_mut() {
+                    Some((y, line)) if (*y - piece.baseline).abs() < 1e-3 => line.push_str(&piece.text),
+                    _ => lines.push((piece.baseline, piece.text)),
+                }
+            }
+            lines.into_iter().map(|(_, line)| line).collect()
+        };
+        // None starts with a closing mark or ends with an opening one.
+        assert_eq!(lines(&["\u{4E00}\u{4E8C}\u{4E09}\u{FF0C}\u{56DB}"], 3.0), ["\u{4E00}\u{4E8C}", "\u{4E09}\u{FF0C}\u{56DB}"]);
+        assert_eq!(lines(&["\u{4E00}\u{4E8C}\u{FF08}\u{4E09}\u{FF09}"], 3.0), ["\u{4E00}\u{4E8C}", "\u{FF08}\u{4E09}\u{FF09}"]);
+        // Nor where the mark, or the rest of a word, is in a run of its own.
+        assert_eq!(lines(&["\u{4E00}\u{4E8C}\u{4E09}", "\u{FF0C}", "\u{56DB}"], 3.0), ["\u{4E00}\u{4E8C}", "\u{4E09}\u{FF0C}\u{56DB}"]);
+        assert_eq!(lines(&["ab cd", "ef gh"], 5.0), ["ab ", "cdef ", "gh"]);
+        // The space a run starts with takes no room at the end of a line.
+        assert_eq!(lines(&["aa bb", " cc"], 5.0), ["aa bb ", "cc"]);
+        // Nor after a space, in text with East Asian characters.
+        assert_eq!(lines(&["\u{4E00}\u{4E8C} \u{2014}\u{2014} \u{4E09}"], 4.0), ["\u{4E00}", "\u{4E8C} \u{2014}\u{2014} ", "\u{4E09}"]);
+        assert_eq!(lines(&["ab \u{2014} cd"], 3.0), ["ab ", "\u{2014} ", "cd"]);
+        // A row of marks wider than the area goes on on the next line.
+        assert_eq!(lines(&["\u{4E00}\u{FF01}\u{FF01}\u{FF01}\u{FF01}"], 3.0), ["\u{4E00}\u{FF01}\u{FF01}", "\u{FF01}\u{FF01}"]);
+        assert_eq!(lines(&["abcd\u{FF0C}ef"], 3.0), ["abcd", "\u{FF0C}ef"]);
+        assert_eq!(lines(&["\u{4E00}\u{4E8C} \u{2014}\u{2014} \u{4E09}"], 3.0), ["\u{4E00}\u{4E8C} ", "\u{2014}\u{2014} ", "\u{4E09}"]);
+    }
+
+    #[test]
+    fn text_is_in_the_area_its_outline_has_for_it() {
+        let shape =
+            |geometry| Shape { kind: ShapeKind::Shape, text: kition_sheet_model::stored::TextBody::plain("ab"), geometry, ..Default::default() };
+        let area = |geometry| text_area(&shape_text(&shape(geometry)), 200.0, 100.0);
+        let close = |a: [f32; 4], b: [f32; 4]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 0.1);
+        assert!(close(area(kition_sheet_model::stored::Geom::preset("rect")), [9.6, 4.8, 200.0 - 19.2, 100.0 - 9.6]));
+        // The box inside an ellipse: its sides stand at the cosine of 45 degrees.
+        let inside = (1.0 - std::f32::consts::FRAC_1_SQRT_2) / 2.0;
+        let [x, y, w, h] = area(kition_sheet_model::stored::Geom::preset("ellipse"));
+        assert!((x - 200.0 * inside - 9.6).abs() < 0.1 && (y - 100.0 * inside - 4.8).abs() < 0.1, "{x} {y}");
+        assert!((w - (200.0 * (1.0 - 2.0 * inside) - 19.2)).abs() < 0.1 && (h - (100.0 * (1.0 - 2.0 * inside) - 9.6)).abs() < 0.1, "{w} {h}");
+        let text = shape_text(&shape(kition_sheet_model::stored::Geom::preset("ellipse")));
+        assert!((layout(&text, 200.0, 100.0, &fixed)[0].x - x).abs() < 1e-3);
+        // The area is where the outline is seen: a triangle has it below the middle, upside down above it,
+        // and on its side beside it. A shape turned aslant has its whole box.
+        let triangle = |flip_v, rotation| {
+            let shape = Shape { flip_v, rotation, ..shape(kition_sheet_model::stored::Geom::preset("triangle")) };
+            text_area(&shape_text(&shape), 100.0, 100.0)
+        };
+        let (left, top, across, down) = (25.0 + 9.6, 50.0 + 4.8, 50.0 - 19.2, 50.0 - 9.6);
+        assert!(close(triangle(false, 0.0), [left, top, across, down]), "{:?}", triangle(false, 0.0));
+        for upside_down in [triangle(true, 0.0), triangle(false, 180.0)] {
+            assert!(close(upside_down, [left, 4.8, across, down]), "{upside_down:?}");
+        }
+        assert!(close(triangle(true, 180.0), triangle(false, 0.0)));
+        // A quarter of a turn clockwise: the base is at the left.
+        assert!(close(triangle(false, 90.0), [9.6, 25.0 + 4.8, 50.0 - 19.2, 50.0 - 9.6]), "{:?}", triangle(false, 90.0));
+        assert!(close(triangle(false, 30.0), [9.6, 4.8, 100.0 - 19.2, 100.0 - 9.6]));
+    }
+
+    #[test]
+    fn a_line_wider_than_the_area_is_centred_over_it() {
+        // A number in a small circle stands in its middle, as it does in a large one.
+        let mut sh = Shape { kind: ShapeKind::Shape, geometry: kition_sheet_model::stored::Geom::preset("ellipse"), ..Default::default() };
+        sh.set_text("10");
+        let text = shape_text(&sh);
+        for size in [20.0, 30.0, 200.0] {
+            let piece = &layout(&text, size, size, &fixed)[0];
+            assert!((piece.x + 11.0 * PX_PER_PT * 0.5 - size / 2.0).abs() < 0.01, "{size}: {piece:?}");
+        }
     }
 }

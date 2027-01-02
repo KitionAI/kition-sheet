@@ -1,0 +1,17 @@
+format: 1
+id: regressions/issue-text-area-of-an-outline
+feature: sheet.drawing.objects
+intent: >-
+  Text in an ellipse, an arrow or a callout is set in the area the outline has for it, not in the whole box,
+  so that it stays inside the shape.
+layer: gate
+dimension: fidelity
+source: { kind: synthetic, from: crates/engine/engine/src/shape_text.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, filter: "text_is_in_the_area_its_outline_has_for_it" }
+  - cargo-test: { package: kition-sheet-engine, filter: "a_line_wider_than_the_area_is_centred_over_it" }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2027-01-02"
+timeout_s: 120

@@ -1490,10 +1490,8 @@ fn draw_shape(pg: &mut Page, wb: &Workbook, shp: &Shape, at: (f32, f32, f32, f32
                 (color, crate::shape_text::outline(face, piece.size, &piece.text, f64::from(piece.x), f64::from(piece.baseline), piece.run.italic))
             })
             .collect();
-        let px = 96.0 / 72.0;
-        let [il, it, ir, ib] = text.insets.map(|v| f64::from(v) * px);
-        let (w, h) = (f64::from(size.0), f64::from(size.1));
-        let margins = (il, it, (w - il - ir).max(1.0), (h - it - ib).max(1.0));
+        let [left, top, w, h] = crate::shape_text::text_area(&text, size.0, size.1).map(f64::from);
+        let margins = (left, top, w.max(1.0), h.max(1.0));
         let place =
             kition_office_core::kurbo::Affine::translate((f64::from(x), f64::from(y))) * kition_office_core::kurbo::Affine::scale(f64::from(k));
         for (color, contours) in crate::shape_text::warped_contours(&runs, margins, preset, adjust, place) {
