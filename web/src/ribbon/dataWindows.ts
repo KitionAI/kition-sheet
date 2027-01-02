@@ -1,7 +1,7 @@
 import { openAnswer } from '../AnswerDialog'
 import { openAsk } from '../AskDialog'
 import { tell } from '../SheetDialogs'
-import { cellsOf, listed, isRange, placed } from './answers'
+import { cellsOf, listed, isRange, placed, stillAt } from './answers'
 import { ruleText, type Rule } from './ruleText'
 import type { WindowTools } from './useRibbonWindows'
 
@@ -135,26 +135,35 @@ export function dataWindows({ editor: { run }, state, t, title, answer, does, ma
     })
   }
 
-  const rules = async (chosen = 0) => {
-    const found = (await answer<{ rules: Array<{ ranges: string[]; rule: Rule }> }>('conditionalFormat.manageRules'))?.rules
+  const rules = async (chosen = 0, about = t('rulesAbout')) => {
+    const on = { sheet: state.sheet }
+    const list = async () => (await answer<{ rules: Array<{ ranges: string[]; rule: Rule }> }>('conditionalFormat.manageRules', on))?.rules
+    const found = await list()
     if (!found) return
-    /** Changes the order or the list, and shows it again with the rule `next` chosen. */
-    const change = (params: (at: number) => Record<string, number>, next: (at: number) => number) => async (key: string) => {
-      if (await does('conditionalFormat.manageRules', params(Number(key)))) await rules(next(Number(key)))
+    /**
+     * Changes the list, and shows it again with the rule moved by `by` chosen. Someone else may have changed it since
+     * it was shown: the rule is looked for where it is now, and one that is not as shown any more is left alone.
+     */
+    const change = (what: 'moveUp' | 'moveDown' | 'delete', by = 0) => async (key: string) => {
+      const now = await list()
+      if (!now) return
+      const at = stillAt(found, Number(key), now)
+      if (at < 0) await rules(0, t('rulesChanged'))
+      else if (await does('conditionalFormat.manageRules', { ...on, [what]: at })) await rules(Math.max(0, at + by))
     }
     openAnswer({
       title: title('conditionalFormat.manageRules'),
       testId: 'sheet-rules',
-      about: t('rulesAbout'),
+      about,
       rows: found.map(({ ranges, rule }, index) => ({ key: String(index), label: ruleText(rule, t), detail: t('rulesCells', { cells: ranges.join(t('listComma')) }) })),
       chosen: found.length ? String(Math.min(chosen, found.length - 1)) : undefined,
       none: t('rulesNone', { sheet: state.sheet }),
       actions: found.length
         ? [
             { id: 'select', label: t('rulesSelect'), run: (key) => run('select.set', { range: found[Number(key)].ranges.join(',') }) },
-            { id: 'up', label: t('rulesUp'), stays: true, off: (key) => key === '0', run: change((at) => ({ moveUp: at }), (at) => at - 1) },
-            { id: 'down', label: t('rulesDown'), stays: true, off: (key) => Number(key) === found.length - 1, run: change((at) => ({ moveDown: at }), (at) => at + 1) },
-            { id: 'delete', label: t('nameDelete'), stays: true, run: change((at) => ({ delete: at }), (at) => at) },
+            { id: 'up', label: t('rulesUp'), stays: true, off: (key) => key === '0', run: change('moveUp', -1) },
+            { id: 'down', label: t('rulesDown'), stays: true, off: (key) => Number(key) === found.length - 1, run: change('moveDown', 1) },
+            { id: 'delete', label: t('nameDelete'), stays: true, run: change('delete') },
           ]
         : [],
     })

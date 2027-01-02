@@ -38,6 +38,9 @@
 - Spelling, Background, Normal, Page Layout, Page Break Preview, New Window, Switch Windows and Arrange All are off the
   ribbon, the menus and the command palette: the editor has no word list and draws none of the others, and a new window left
   the workbook for a copy. An agent still runs their commands.
+- Manage Rules and `conditionalFormat.manageRules` list the rules as they take effect, also for a file that has them in
+  another order: deleting a rule there could turn cells another colour. In the window, a rule stays the one chosen when
+  another is added meanwhile.
 
 ## 0.2.2027010117
 

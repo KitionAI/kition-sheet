@@ -44,6 +44,14 @@ export const isRange = (text: string) => /^(?:(?:'(?:[^']|'')+'|[^'!:,\s]+)!)?\$
 /** Whether `text` names one cell, with or without its sheet. */
 export const isCell = (text: string) => isRange(text) && !/:[^!]*$/.test(text)
 
+/** Where the item `at` of a list read `before` is in the list as it is `now`, by what it says; -1 when it is gone. */
+export function stillAt(before: unknown[], at: number, now: unknown[]): number {
+  const texts = before.map((item) => JSON.stringify(item))
+  // Of several alike, the one as far down among them.
+  const nth = texts.slice(0, at).filter((text) => text === texts[at]).length
+  return now.flatMap((item, index) => (JSON.stringify(item) === texts[at] ? [index] : []))[nth] ?? -1
+}
+
 /** The places a list names, as typed: one on each line, or with `;` or `,` between them. */
 export function listed(text: string): string[] {
   const places = text.match(/(?:'(?:[^']|'')*'|[^'\n;；,，])+/g) ?? []

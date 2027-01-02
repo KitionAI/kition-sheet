@@ -3483,21 +3483,20 @@ fn clear_cf(s: &mut Session, p: &Json) -> Result<Json> {
     })
 }
 
+/// The rules of a sheet, the one that wins over the others first ([`crate::cf::CfCache::look`]), and what changes that
+/// order: each is named by its place in it.
 fn manage_cf(s: &mut Session, p: &Json) -> Result<Json> {
     let sheet = target_sheet(s, p)?;
     if p.get("delete").is_none() && p.get("moveUp").is_none() && p.get("moveDown").is_none() {
-        let list: Vec<Json> = s
-            .doc()?
-            .wb
-            .sheet(sheet)
-            .map(|sh| {
-                sh.cond_formats.iter().map(|c| json!({"ranges": c.ranges.iter().map(|r| r.a1()).collect::<Vec<_>>(), "rule": c.rule})).collect()
-            })
-            .unwrap_or_default();
+        let mut rules: Vec<&CondFormat> = s.doc()?.wb.sheet(sheet).map(|sh| sh.cond_formats.iter().collect()).unwrap_or_default();
+        rules.sort_by_key(|cf| cf.priority);
+        let list: Vec<Json> = rules.iter().map(|c| json!({"ranges": c.ranges.iter().map(|r| r.a1()).collect::<Vec<_>>(), "rule": c.rule})).collect();
         return Ok(json!({"rules": list}));
     }
     edit(s, |cx| {
         let sh = cx.sheet_mut(sheet)?;
+        // In the order listed, which the numbers given below then say. A file may have its rules in any order.
+        sh.cond_formats.sort_by_key(|cf| cf.priority);
         if let Some(i) = u32_param(p, "delete").map(|v| v as usize)
             && i < sh.cond_formats.len()
         {

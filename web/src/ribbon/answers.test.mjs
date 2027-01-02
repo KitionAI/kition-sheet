@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { CATALOGS } from '../strings.ts'
 import { ruleText } from './ruleText.ts'
-import { absolute, besides, cellsOf, isCell, isRange, listed, nameOn, placed, spansOf } from './answers.ts'
+import { absolute, besides, cellsOf, isCell, isRange, listed, nameOn, placed, spansOf, stillAt } from './answers.ts'
 
 test('the columns and rows of a selection', () => {
   assert.deepEqual(spansOf('B2:C4,E1', false), [[1, 2], [4, 4]])
@@ -13,6 +13,16 @@ test('the columns and rows of a selection', () => {
   assert.deepEqual(spansOf('D:B', false), [[1, 3]])
   assert.deepEqual(spansOf('3:5', true), [[2, 4]])
   assert.deepEqual(spansOf('3:5', false), [[0, 16_383]])
+})
+
+test('a row of a list is found again where it is now, or not at all', () => {
+  const rule = (range, kind) => ({ ranges: [range], rule: { kind } })
+  const before = [rule('A1:A3', 'blanks'), rule('B1', 'errors'), rule('A1:A3', 'blanks')]
+  const [first, second, third] = before
+  assert.deepEqual([0, 1, 2].map((at) => stillAt(before, at, before)), [0, 1, 2], 'two alike are told apart by their order')
+  assert.equal(stillAt(before, 1, [rule('C1', 'top'), first, second, third]), 2, 'another was added over it')
+  assert.equal(stillAt(before, 1, [first, rule('B2', 'errors'), third]), -1, 'it has other cells now')
+  assert.equal(stillAt(before, 2, [first, second]), -1, 'one of the two alike is gone')
 })
 
 test('a name holds its cells where they are', () => {

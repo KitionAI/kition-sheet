@@ -673,6 +673,34 @@ const list = [
     await e.until(async () => (await e.details()).selection === range, 30)
     assert.equal((await e.details()).selection, range)
   }],
+  ['rules-order', async (e) => {
+    await sheet(e, 'Ranked', [[5], [15], [25]])
+    const rule = (range, value) => ({ command: 'conditionalFormat.apply', params: { range: `Ranked!${range}`, rule: { kind: 'cellValue', operator: 'greaterThan', value, style: { font: { bold: true } } } } })
+    await e.agent([rule('A1:A3', '1'), rule('A1:A2', '2'), rule('A1', '3')])
+    const named = { one: 'Greater than 1 on A1:A3', two: 'Greater than 2 on A1:A2', three: 'Greater than 3 on A1', late: 'Greater than 4 on A2:A3' }
+    const shows = async (wanted, what) => {
+      await e.until(async () => JSON.stringify(await rows(e, 'sheet-rules')) === JSON.stringify(wanted), 30)
+      assert.deepEqual(await rows(e, 'sheet-rules'), wanted, what)
+    }
+    const row = (text) => e.kit.getByTestId('sheet-rules-list').getByRole('option').filter({ hasText: text })
+    await pressRow(e, 'home', 'Conditional Formatting', 'Manage Rules', 'sheet-rules')
+    await shows([named.three, named.two, named.one], 'the newest rule wins, so it is the first')
+    // Another rule is added while the window is open: the chosen one is deleted, not the one in its place by now.
+    await row('Greater than 2').click()
+    await e.agent([rule('A2:A3', '4')])
+    await e.kit.getByTestId('sheet-rules-delete').click()
+    await shows([named.late, named.three, named.one], 'only the rule chosen is deleted')
+    // The chosen one is deleted by someone else: nothing is done, and the window says so.
+    await row('Greater than 3').click()
+    await e.agent([{ command: 'conditionalFormat.manageRules', params: { sheet: 'Ranked', delete: 1 } }])
+    await e.kit.getByTestId('sheet-rules-delete').click()
+    await shows([named.late, named.one], 'no other rule is deleted in its place')
+    assert.match(await e.kit.getByTestId('sheet-rules').innerText(), /That rule was changed or deleted in the meantime, so nothing was done/)
+    await row('Greater than 1').click()
+    await e.kit.getByTestId('sheet-rules-up').click()
+    await shows([named.one, named.late], 'the list is worked on as before')
+    await close(e, 'sheet-rules')
+  }],
   ['errors', async (e) => {
     await sheet(e, 'Broken', [['Rate', 4]])
     const found = async () => (await e.ask('formula.errorChecking'))

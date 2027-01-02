@@ -1,0 +1,31 @@
+format: 1
+id: regressions/issue-rules-in-their-order
+feature: sheet.format.conditional
+intent: >-
+  Manage Rules lists the conditional formats as they take effect, the one that wins first, also when the file has them
+  in another order. Deleting or moving a rule of other cells changes no colour, in the editor and in the saved file,
+  by a person or an agent. In the window a rule stays the one chosen when another is added meanwhile; one that was
+  changed or deleted is left alone, and the window says so.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/rules_by_priority.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: rules_by_priority
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/ribbon-answers.mjs, chromium, rules-order]
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 300
+since: "2027-01-01"

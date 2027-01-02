@@ -1074,7 +1074,7 @@ features:
     paths: [crates/engine/engine/src/cmd/insert.rs, crates/engine/engine/src/cf.rs, bindings/wasm/src/icons.rs, web/src/ribbon/HomeTab.tsx, crates/engine/engine/src/sample.rs]
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
-    cases: [regressions/issue-1, sheet.format.conditional/save-reopen, regressions/issue-limits-of-scales-follow, regressions/issue-rule-loses-what-it-reads, regressions/issue-rule-split-by-moved-cells]
+    cases: [regressions/issue-1, sheet.format.conditional/save-reopen, regressions/issue-limits-of-scales-follow, regressions/issue-rule-loses-what-it-reads, regressions/issue-rule-split-by-moved-cells, regressions/issue-rules-in-their-order]
     since: "2026-11-17"
   - id: sheet.format.alignment
     title: "Alignment, wrapping, indent, orientation and merging"
