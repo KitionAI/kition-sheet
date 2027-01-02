@@ -66,6 +66,8 @@
 - A picture over the cells and a picture in a cell are drawn in the grid and in the agent's preview. They were only printed:
   Insert Picture seemed to do nothing. One that cannot be drawn is a frame with its description. A picture has no handle to
   turn it, which was refused.
+- Fill Up and Fill Left with one row or column selected take the one beside it, as Fill Down and Fill Right do. At the edge of
+  the sheet they say that there is nothing to take from, and a whole row under or over the list is filled from it.
 
 ## 0.2.2027010117
 

@@ -2314,22 +2314,39 @@ fn clear(s: &mut Session, p: &Json, what: &str) -> Result<Json> {
 fn fill_dir(s: &mut Session, p: &Json, dr: i64, dc: i64) -> Result<Json> {
     let sheet = target_sheet(s, p)?;
     let mut r = target_range(s, p)?;
-    // Whole rows or columns fill only where the sheet has content (nothing on an empty sheet).
+    // With one row (or column) selected, the one beside it is copied into it: Fill Down takes the row above, Fill Up the
+    // one below. At the sheet's edge there is none.
+    let one_line = if dr == 0 { r.width() == 1 } else { r.height() == 1 };
+    if one_line {
+        let edge = match (dr, dc) {
+            (1, _) if r.start.row == 0 => Some("above row 1"),
+            (-1, _) if r.end.row + 1 >= MAX_ROWS => Some("below the last row"),
+            (_, 1) if r.start.col == 0 => Some("before column A"),
+            (_, -1) if r.end.col + 1 >= MAX_COLS => Some("after the last column"),
+            _ => None,
+        };
+        if let Some(edge) = edge {
+            return Err(EngineError::Other(format!("Nothing was filled: there are no cells {edge} to take from.")));
+        }
+        match (dr, dc) {
+            (1, _) => r.start.row -= 1,
+            (-1, _) => r.end.row += 1,
+            (_, 1) => r.start.col -= 1,
+            _ => r.end.col += 1,
+        }
+    }
+    // Whole rows or columns fill only where the sheet has content (nothing on an empty sheet), and one of them as far as
+    // the two have any.
     if r.is_full_cols() || r.is_full_rows() {
         match s.doc()?.wb.sheet(sheet).and_then(|sh| sh.used_range()).and_then(|u| r.intersection(&u)) {
+            Some(u) if one_line && dr != 0 => (r.start.col, r.end.col) = (u.start.col, u.end.col),
+            Some(u) if one_line => (r.start.row, r.end.row) = (u.start.row, u.end.row),
             Some(u) => r = u,
             None => return Ok(Json::Null),
         }
     }
     if r.count() > 5_000_000 {
         return Err(bad("edit.fill", "range too large"));
-    }
-    // With one row selected, Fill Down copies from the row above.
-    if dr == 1 && r.height() == 1 {
-        r.start.row = r.start.row.saturating_sub(1);
-    }
-    if dc == 1 && r.width() == 1 {
-        r.start.col = r.start.col.saturating_sub(1);
     }
     let src = if dr == 1 {
         RangeRef::new(r.start, CellRef::new(r.start.row, r.end.col))

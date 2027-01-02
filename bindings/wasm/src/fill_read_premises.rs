@@ -8,7 +8,7 @@ use crate::{
     place::{area, merged, premise, window},
 };
 use kition_kit::Under;
-use kition_sheet_engine::core::{CellRef, RangeRef};
+use kition_sheet_engine::core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
@@ -30,12 +30,18 @@ impl SheetDocument {
         if target.is_full_cols() || target.is_full_rows() || target.count() > LIMIT {
             return Ok(None);
         }
-        // The one-line forward cases copy from the preceding neighbour.
+        // One line copies from its neighbour on the side it is filled from.
         if command == "edit.fillDown" && target.height() == 1 {
             target.start.row = target.start.row.saturating_sub(1);
         }
         if command == "edit.fillRight" && target.width() == 1 {
             target.start.col = target.start.col.saturating_sub(1);
+        }
+        if command == "edit.fillUp" && target.height() == 1 {
+            target.end.row = (target.end.row + 1).min(MAX_ROWS - 1);
+        }
+        if command == "edit.fillLeft" && target.width() == 1 {
+            target.end.col = (target.end.col + 1).min(MAX_COLS - 1);
         }
         if target.count() > LIMIT {
             return Ok(None);
@@ -57,8 +63,8 @@ impl SheetDocument {
                 RangeRef::new(CellRef::new(target.start.row, target.end.col), target.end),
                 RangeRef::new(target.start, CellRef::new(target.end.row, target.end.col.saturating_sub(1))),
             ),
-            // Even a no-op Fill enters the shared edit machinery. Leave that
-            // uncommon path on the established conservative declaration.
+            // One line at the sheet's edge has no neighbour: the command is refused.
+            // Leave that uncommon path on the established conservative declaration.
             _ => return Ok(None),
         };
         // Empty-source creation has the pinned SDK's unresolved absent-source

@@ -993,6 +993,7 @@ const enUS: Catalog = {
   seriesNoStart: '{cell} holds no number to go on from. Type the first number (or date) there first',
   commentsNone: 'This workbook has no comments.',
   notesNone: 'This workbook has no notes.',
+  errorNothingToFillFrom: 'Nothing was filled: there are no cells on that side to take from.',
   // Custom Sort (SortDialog.tsx) and Paste Special (PasteSpecial.tsx).
   sortTitle: 'Sort',
   sortRange: 'Range',
@@ -1945,6 +1946,7 @@ const zhCN: Catalog = {
   seriesNoStart: '{cell} 中没有可以开始的数字。请先在其中输入第一个数字（或日期）',
   commentsNone: '此工作簿中没有批注。',
   notesNone: '此工作簿中没有备注。',
+  errorNothingToFillFrom: '没有填充：那一侧没有可以取用的单元格。',
   // 自定义排序（SortDialog.tsx）和选择性粘贴（PasteSpecial.tsx）。
   sortTitle: '排序',
   sortRange: '数据区域',
@@ -2429,6 +2431,7 @@ type Translate = (key: string, params?: Record<string, string | number>) => stri
 
 /** Open-failure and other engine messages with a part that varies, and their catalog keys. */
 const ERROR_PATTERNS: Array<[RegExp, string, string[]]> = [
+  [/^Nothing was filled: there are no cells (?:above|below|before|after) [\w ]+ to take from\.$/, 'errorNothingToFillFrom', []],
   [/^command `([^`]+)` is not available right now: ([\s\S]*)$/, 'errorUnavailable', ['command', 'reason']],
   [/^invalid parameters for `data\.dataTable`: no formula to calculate in (\S+): /, 'errorDataTableEmpty', ['range']],
   [/^invalid parameters for `[^`]*`: (?:rows|columns) \S+ of sheet `[\s\S]*` are in no group: /, 'errorNoGroup', []],
