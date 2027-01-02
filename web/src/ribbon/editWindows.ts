@@ -1,7 +1,7 @@
 import { base64, toast } from '@kition/base/editor'
 import { openAsk, type AskField } from '../AskDialog'
 import { tell } from '../SheetDialogs'
-import { isRange, spansOf } from './answers'
+import { firstCell, isRange, letters, spansOf } from './answers'
 import type { WindowTools } from './useRibbonWindows'
 
 /** The kinds of picture the engine reads. */
@@ -83,10 +83,27 @@ export function editWindows({ editor: { run, host }, state, t, title, answer, do
         if (!isRange(range)) return t('askNotRange', { text: range })
         if (!range.includes(':')) return t('seriesOneCell')
         if ([step, stop].some((value) => value && !Number.isFinite(Number(value)))) return t('askNumber')
-        const first = range.replace(/:[^!]*$/, '')
-        const held = kind === 'autofill' ? null : await answer<{ value: unknown }>('cell.get', { cell: first })
-        // The series goes on from a number: without one, the cells stayed empty.
-        if (held && typeof held.value !== 'number') return t('seriesNoStart', { cell: first })
+        const first = firstCell(range)
+        let start: unknown
+        if (kind !== 'autofill') {
+          const held = await answer<{ value: unknown }>('cell.get', { cell: first })
+          // Refused: a notice says why.
+          if (!held) return false
+          // The series goes on from a number: without one, the cells stayed empty.
+          if (typeof held.value !== 'number') return t('seriesNoStart', { cell: first })
+          start = held.value
+        }
+        // Down a whole column or along a whole row it has to come to a stop value: a million cells are not meant.
+        const area = range.slice(range.lastIndexOf('!') + 1)
+        const down = direction === 'columns'
+        if (!(down ? /\d/ : /[A-Za-z]/).test(area)) {
+          const by = step ? Number(step) : 1
+          if (!stop || !(kind === 'growth' ? by > 1 && Number(start) > 0 : by !== 0)) {
+            const [[left, right]] = spansOf(area, false)
+            const [[top, bottom]] = spansOf(area, true)
+            return t('seriesWhole', { cells: area, example: down ? `${letters(left)}1:${letters(right)}20` : `A${top + 1}:J${bottom + 1}` })
+          }
+        }
         return does('edit.fillSeries', { range, direction, kind, ...(dateUnit ? { dateUnit } : {}), ...(step ? { step: Number(step) } : {}), ...(stop ? { stop: Number(stop) } : {}) })
       },
     })

@@ -817,6 +817,47 @@ const list = [
     assert.match(await why(e, 'sheet-series'), /D1 holds no number to go on from/)
     await e.kit.getByTestId('sheet-series-cancel').click()
   }],
+  ['series-end', async (e) => {
+    await sheet(e, 'Ends', [[3], [null], [5]])
+    const open = async (range, direction) => {
+      await pressRow(e, 'home', 'Fill', 'Series', 'sheet-series')
+      assert.deepEqual([await e.kit.getByTestId('sheet-series-range').inputValue(), await e.kit.getByTestId('sheet-series-direction').inputValue()], [range, direction])
+    }
+    const read = async (range) => (await e.ask('sheet.read', { sheet: 'Ends', range })).values
+    const ok = () => e.kit.getByTestId('sheet-series-ok').click()
+    // A whole column has no last cell: a stop value or the cells are asked for, and nothing is filled before.
+    await e.kit.getByTestId('sheet-name-box').fill('A:A')
+    await e.page.keyboard.press('Enter')
+    await e.until(async () => (await e.details()).selection === 'A:A', 30)
+    await open('A:A', 'columns')
+    await ok()
+    assert.match(await why(e, 'sheet-series'), /^A:A has no last cell to fill to\. Give a stop value, or the cells to fill, such as A1:A20/)
+    assert.deepEqual(await read('A1:A5'), [[3], [null], [5], [null], [null]])
+    await fill(e, 'sheet-series', { step: '2', stop: '9' })
+    await ok()
+    await gone(e, 'sheet-series')
+    await e.until(async () => (await read('A4'))[0][0] === 9, 30)
+    assert.deepEqual(await read('A1:A6'), [[3], [5], [7], [9], [null], [null]])
+    // A whole row, whose first cell is empty: the cell is named, and nothing is filled.
+    await e.kit.getByTestId('sheet-name-box').fill('8:8')
+    await e.page.keyboard.press('Enter')
+    await e.until(async () => (await e.details()).selection === '8:8', 30)
+    await open('8:8', 'rows')
+    await ok()
+    assert.match(await why(e, 'sheet-series'), /A8 holds no number to go on from/)
+    await e.kit.getByTestId('sheet-series-cancel').click()
+    // Weekdays past the last date there is: a reason, and the window stays.
+    await choose(e, 'A1', 'A3')
+    await open('A1:A3', 'columns')
+    await e.kit.getByTestId('sheet-series-kind').selectOption('date')
+    await e.kit.getByTestId('sheet-series-dateUnit').selectOption('weekday')
+    await fill(e, 'sheet-series', { step: '3000000' })
+    await ok()
+    await e.until(async () => (await e.kit.locator('.kui-toast').allInnerTexts()).some((text) => /past the first or the last date/.test(text)), 50)
+    assert((await e.kit.locator('.kui-toast').allInnerTexts()).some((text) => /The series goes past the first or the last date there is/.test(text)))
+    await e.kit.getByTestId('sheet-series-cancel').click()
+    assert.deepEqual(await read('A1:A3'), [[3], [5], [7]])
+  }],
   ['keys-for-objects', async (e) => {
     await sheet(e, 'Keys', [[null, null], [null, 7]])
     const made = await e.agent(['D4', 'D12'].map((at) => ({ command: 'shape.insert', params: { kind: 'rectangle', at: `Keys!${at}` } })))

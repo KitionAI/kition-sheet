@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { CATALOGS } from '../strings.ts'
 import { ruleText } from './ruleText.ts'
-import { absolute, besides, cellsOf, isCell, isRange, listed, nameOn, placed, spansOf, stillAt } from './answers.ts'
+import { absolute, besides, cellsOf, firstCell, isCell, isRange, listed, nameOn, placed, spansOf, stillAt } from './answers.ts'
 
 test('the columns and rows of a selection', () => {
   assert.deepEqual(spansOf('B2:C4,E1', false), [[1, 2], [4, 4]])
@@ -13,6 +13,10 @@ test('the columns and rows of a selection', () => {
   assert.deepEqual(spansOf('D:B', false), [[1, 3]])
   assert.deepEqual(spansOf('3:5', true), [[2, 4]])
   assert.deepEqual(spansOf('3:5', false), [[0, 16_383]])
+})
+
+test('the first cell of a range, of whole columns and rows too', () => {
+  for (const [range, cell] of [['B2:C9', 'B2'], ['$B$2:$C$9', 'B2'], ['C9:B2', 'B2'], ['A:A', 'A1'], ['C:D', 'C1'], ['3:3', 'A3'], ["'Q1 Sales'!C:D", "'Q1 Sales'!C1"], ['Data!3:5', 'Data!A3']]) assert.equal(firstCell(range), cell, range)
 })
 
 test('a row of a list is found again where it is now, or not at all', () => {

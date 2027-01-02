@@ -44,6 +44,14 @@ export const isRange = (text: string) => /^(?:(?:'(?:[^']|'')+'|[^'!:,\s]+)!)?\$
 /** Whether `text` names one cell, with or without its sheet. */
 export const isCell = (text: string) => isRange(text) && !/:[^!]*$/.test(text)
 
+/** The first cell of a range, with its sheet: `Data!B2:C9` → `Data!B2`, `C:D` → `C1`, `3:5` → `A3`. */
+export function firstCell(range: string): string {
+  const at = range.lastIndexOf('!') + 1
+  const [[left]] = spansOf(range.slice(at), false)
+  const [[top]] = spansOf(range.slice(at), true)
+  return `${range.slice(0, at)}${letters(left)}${top + 1}`
+}
+
 /** Where the item `at` of a list read `before` is in the list as it is `now`, by what it says; -1 when it is gone. */
 export function stillAt(before: unknown[], at: number, now: unknown[]): number {
   const texts = before.map((item) => JSON.stringify(item))
