@@ -1,0 +1,17 @@
+format: 1
+id: regressions/issue-no-step-without-a-change
+feature: sheet.insert.objects
+intent: >-
+  An object that is as asked already is no step to undo. OK in Format Axis and Format Series, where nothing was changed,
+  left one, and the next Undo took nothing back that a person could see.
+layer: gate
+dimension: function
+source: { kind: probe, from: crates/engine/engine/tests/drawing_frames.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: drawing_frames, filter: what_is_so_already_is_no_step_to_undo }
+expected:
+  - { actual: out:exit, compare: exit, value: 0 }
+requires: []
+timeout_s: 120
+since: "2027-01-02"

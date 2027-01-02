@@ -246,6 +246,7 @@ export function TableStyleDialogs({ info }: { info: SheetInfo }) {
 
   if (dialog.kind === 'resize') {
     const ok = async () => {
+      if (info.tableInfo && plain(range) === plain(info.tableInfo.range)) return close()
       const done = await run('table.resize', { range: plain(range) })
       // A range the table can't take says why and leaves the table as it was.
       if (done != null) close()

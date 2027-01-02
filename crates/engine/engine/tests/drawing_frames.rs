@@ -223,6 +223,35 @@ fn the_eraser_reaches_a_stroke_where_it_is_drawn() {
     assert_eq!(s.execute("drawing.erase", along(108.8)).unwrap()["erased"], 1);
 }
 
+/// An object that is as asked already is no step to undo: a window's OK sends all that it shows.
+/// Case: `regressions/issue-no-step-without-a-change`.
+#[test]
+fn what_is_so_already_is_no_step_to_undo() {
+    let mut s = session();
+    s.execute("range.setValues", json!({"range": "A1:B3", "values": [["Region", "Sales"], ["North", 3], ["South", 4]]})).unwrap();
+    s.execute("chart.insert", json!({"kind": "line", "range": "A1:B3"})).unwrap();
+    s.execute("shape.insert", json!({"kind": "rectangle", "at": "F2"})).unwrap();
+    let objects = s.execute("drawing.describe", json!({})).unwrap()["objects"].as_array().unwrap().clone();
+    let id = |kind: &str| objects.iter().find(|object| (object["kind"] == "chart") == (kind == "chart")).unwrap()["id"].clone();
+    let steps = |s: &Session| s.doc().unwrap().undo.len();
+    let red = json!({"color": {"rgb": "#C00000"}});
+    for (command, as_it_is, other) in [
+        (
+            "drawing.chart",
+            json!({"ids": [id("chart")], "seriesFormat": [{"index": 0, "smooth": false}]}),
+            json!({"ids": [id("chart")], "title": "Sales by region"}),
+        ),
+        ("drawing.format", json!({"ids": [id("shape")], "fill": red}), json!({"ids": [id("shape")], "fill": {"none": true}})),
+    ] {
+        s.execute(command, as_it_is.clone()).unwrap();
+        let once = steps(&s);
+        let answer = s.execute(command, as_it_is).unwrap();
+        assert_eq!((steps(&s), answer["frames"].as_array().unwrap().len()), (once, 1), "{command}: nothing changed");
+        s.execute(command, other).unwrap();
+        assert_eq!(steps(&s), once + 1, "{command}");
+    }
+}
+
 /// What runs as one step is taken back by one undo, and nothing of it is left when it fails.
 #[test]
 fn commands_of_one_step_are_undone_together() {

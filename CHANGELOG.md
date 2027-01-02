@@ -103,6 +103,9 @@
   fitted to 32767 pages. Asking for the page's settings is no longer a step to undo.
 - No key reaches the grid while a window is open: Escape closes it and the chart stays selected, and Delete does not clear the
   cell behind it. Right after the window opened, or after a click beside its fields, the grid had them too.
+- What leaves everything as it was is no step to undo: OK in Format Axis, Format Series, Move Chart, Resize Table, Data
+  Validation and Calculation Options with nothing changed, `drawing.chart` and its like with what is there, Clear Comments on
+  cells without one.
 
 ## 0.2.2027010117
 

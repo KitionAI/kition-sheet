@@ -42,7 +42,7 @@ export function chartWindows({ state, t, title, answer, does, cellsField, badCel
         title: title('chart.move'),
         testId: 'sheet-chart-move',
         fields: [{ key: 'sheet', kind: 'choice', label: t('chartMoveTo'), value: state.sheet, choices: state.sheets.map((sheet) => ({ value: sheet, label: sheet })) }, { ...cellsField('at', chart.at), label: t('chartMoveAt') }],
-        onOk: async ({ sheet, at }) => badCells({ at }, ['at']) ?? does('chart.move', { sheet, at }),
+        onOk: async ({ sheet, at }, changed) => !changed.size || (badCells({ at }, ['at']) ?? does('chart.move', { sheet, at })),
       })
     },
   }

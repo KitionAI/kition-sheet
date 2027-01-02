@@ -632,6 +632,15 @@ fn apply(s: &mut Session, cmd: &str, p: &Json) -> Result<Json> {
     let op = DrawingOp::parse(cmd, p).map_err(|e| fail(cmd, e))?;
     let Planned { ids, sheet_index, changes, charts, pictures } = planned(&s.doc()?.wb, cmd, p, &op)?;
     let delete = matches!(op, DrawingOp::Delete(_));
+    // Objects that are as asked already are no step to undo: OK in a window sends all that it shows.
+    let as_asked = s.doc()?.wb.sheet(sheet_index).is_some_and(|sheet| {
+        changes.iter().all(|shape| sheet.shapes.contains(shape))
+            && charts.iter().all(|chart| sheet.charts.contains(chart))
+            && pictures.iter().all(|(id, anchor, alt)| sheet.images.iter().any(|img| (img.id, img.anchor, &img.alt) == (*id, *anchor, alt)))
+    });
+    if as_asked && !delete {
+        return frames(s, &ids);
+    }
     edit(s, |cx| {
         let sheet = cx.sheet_mut(sheet_index)?;
         if delete {
@@ -664,8 +673,11 @@ fn apply(s: &mut Session, cmd: &str, p: &Json) -> Result<Json> {
         }
         return Ok(json!({ "deleted": ids.len() }));
     }
-    // Where each object asked for is now, in the order asked: a group as one, and a connector where
-    // its ends took it.
+    frames(s, &ids)
+}
+
+/// Where each object asked for is now, in the order asked: a group as one, and a connector where its ends took it.
+fn frames(s: &Session, ids: &[u32]) -> Result<Json> {
     let d = s.doc()?;
     let frames: Vec<Json> = ids.iter().filter_map(|id| object_of(&d.wb, *id)).map(|object| json!(lengths::frame_in_points(&object.frame))).collect();
     Ok(json!({ "frames": frames }))

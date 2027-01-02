@@ -243,6 +243,8 @@ export function ValidationDialog({ info }: { info: SheetInfo }) {
     const range = info.selection
     close()
     if (rule.kind === 'any' && !rule.inputTitle && !rule.inputMessage) {
+      // One cell without a rule has none to lose, and there is no step to undo.
+      if (!info.validation && range === info.active) return
       await run('data.validation', { range, clear: true })
       return
     }

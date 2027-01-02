@@ -2755,11 +2755,13 @@ fn delete_comment(s: &mut Session, p: &Json) -> Result<Json> {
     // Rows a filter hides keep theirs, as with the other Clear commands; `cell` names the very comment.
     let by_cell = str_param(p, "range").is_none() && str_param(p, "cell").is_some();
     let left_out = if by_cell { Default::default() } else { super::data::left_out(&s.doc()?.wb, sheet, &ranges) };
-    if super::data::all_left_out(&left_out, &ranges) {
+    let stays = |c: &CellRef| left_out.contains(&c.row) || !ranges.iter().any(|r| r.contains(*c));
+    // Cells without a comment: no step to undo.
+    if s.doc()?.wb.sheet(sheet).is_some_and(|sheet| sheet.comments.keys().all(stays)) {
         return Ok(Json::Null);
     }
     edit(s, |cx| {
-        cx.sheet_mut(sheet)?.comments.retain(|c, _| left_out.contains(&c.row) || !ranges.iter().any(|r| r.contains(*c)));
+        cx.sheet_mut(sheet)?.comments.retain(|c, _| stays(c));
         Ok(Json::Null)
     })
 }

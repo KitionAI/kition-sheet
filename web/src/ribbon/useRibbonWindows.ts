@@ -337,7 +337,7 @@ function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInf
           choices: ['automatic', 'automaticExceptTables', 'manual'].map((mode) => ({ value: mode, label: t(`calculation:${mode}`) })),
         },
       ],
-      onOk: ({ mode }) => does('formula.calculationOptions', { mode }),
+      onOk: ({ mode }, changed) => !changed.size || does('formula.calculationOptions', { mode }),
     })
   }
 
