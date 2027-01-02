@@ -97,6 +97,11 @@ impl LentFace {
         1000.0 / f32::from(self.face.units_per_em().max(1))
     }
 
+    /// How far the face reaches below the baseline, in thousandths of an em.
+    pub(crate) fn descent_1000(&self) -> f32 {
+        -f32::from(self.face.descender()) * self.scale()
+    }
+
     /// A glyph's advance in thousandths of an em.
     pub(crate) fn advance_1000(&self, glyph: u16) -> u32 {
         (f32::from(self.face.glyph_hor_advance(GlyphId(glyph)).unwrap_or(0)) * self.scale()) as u32

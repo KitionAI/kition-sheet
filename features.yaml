@@ -1085,7 +1085,7 @@ features:
     paths: [crates/engine/engine/src/cmd/format.rs, web/src/ribbon/HomeTab.tsx, crates/engine/engine/src/cmd/print.rs, bindings/wasm/src/check.rs]
     target: "Excel"
     gap: Save and reopen as .xlsx is proven by command for merge and centre, horizontal and vertical alignment, wrap, indent and rotation; the feature's other commands are covered by engine tests only.
-    cases: [sheet.format.alignment/save-reopen, regressions/issue-3, regressions/issue-merge-answers-cleared]
+    cases: [sheet.format.alignment/save-reopen, regressions/issue-3, regressions/issue-merge-answers-cleared, regressions/issue-text-high-in-its-cell]
     since: "2026-11-17"
   - id: sheet.format.number
     title: "Number formats, accounting, percent, comma and decimals"

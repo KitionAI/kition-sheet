@@ -72,6 +72,13 @@ impl Faces {
     }
 }
 
+/// How far text set in the font `name`, drawn in `face`, reaches under its baseline, in ems: as the
+/// face does, and a Chinese font that another face stands in for as that font does.
+pub fn descent(name: &str, face: &FontArc) -> f32 {
+    let own = || -face.descent_unscaled() / face.units_per_em().filter(|upm| *upm > 0.0).unwrap_or(1000.0);
+    kition_sheet_engine::metrics::cjk_descent(name).unwrap_or_else(own)
+}
+
 /// What the renderer draws a font in when it has no face of that family (see
 /// [`Faces::substitute`]).
 pub struct Substitute {

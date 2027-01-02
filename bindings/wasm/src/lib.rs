@@ -1541,6 +1541,7 @@ impl SheetDocument {
                 vec![Segment {
                     text: shown.to_owned(),
                     face: font.clone(),
+                    descent: draw::descent(&style.font.name, font),
                     size,
                     rise: 0.0,
                     color,
@@ -1565,13 +1566,8 @@ impl SheetDocument {
             HAlign::Right => rect.x1 - pad - width - indent,
             _ => rect.x0 + pad + indent,
         };
-        // One line in the line box (its pitch, its baseline from the top).
-        let (pitch, first) = line_box(style.font.size, scale);
-        let baseline = match style.align.v {
-            VAlign::Top => rect.y0 + first,
-            VAlign::Center | VAlign::Justify | VAlign::Distributed => (rect.y0 + rect.y1) / 2.0 - pitch / 2.0 + first,
-            VAlign::Bottom => rect.y1 - pitch + first,
-        };
+        let below = segments.iter().map(Segment::below).fold(0.0, f64::max);
+        let baseline = first_baseline(rect, style, 1, scale, below);
         // Text runs on into empty cells beside it: right of left-aligned text, left of
         // right-aligned text, both ways from centred text (numbers never do).
         let mut clip = rect;
@@ -1724,15 +1720,9 @@ impl SheetDocument {
         let width = ((rect.x1 - rect.x0) / scale - f64::from(kition_sheet_engine::text_layout::CELL_PADDING_PX)).max(1.0);
         let lines = kition_sheet_engine::text_layout::wrap_lines(text, &style.font, width as f32);
         let pad = 2.5 * scale;
-        let (pitch, first_baseline) = line_box(style.font.size, scale);
-        let block = pitch * lines.len() as f64;
-        // Text taller than its cell starts at the top and is cut at the bottom.
-        let top = match style.align.v {
-            _ if block > rect.y1 - rect.y0 => rect.y0,
-            VAlign::Top => rect.y0,
-            VAlign::Center | VAlign::Justify | VAlign::Distributed => (rect.y0 + rect.y1) / 2.0 - block / 2.0,
-            VAlign::Bottom => rect.y1 - block,
-        };
+        let pitch = kition_sheet_engine::model::units::line_pitch_pt(style.font.size) * kition_sheet_engine::model::units::PX_PER_PT * scale;
+        let descent = draw::descent(&style.font.name, font);
+        let first_line = first_baseline(rect, style, lines.len(), scale, reach_below(descent, size, style.font.underline));
         // Where each line starts in the text (in characters), for the runs it shows.
         let mut cursor = 0;
         for (index, text_line) in lines.iter().enumerate() {
@@ -1742,7 +1732,7 @@ impl SheetDocument {
             };
             let first = text.get(..start).map_or(0, |head| head.chars().count());
             cursor = start + text_line.len();
-            let baseline = top + first_baseline + pitch * index as f64;
+            let baseline = first_line + pitch * index as f64;
             let x_for = |width: f64| match style.align.h {
                 HAlign::Center | HAlign::CenterAcross => (rect.x0 + rect.x1) / 2.0 - width / 2.0,
                 HAlign::Right => rect.x1 - pad - width,
@@ -1757,6 +1747,7 @@ impl SheetDocument {
             let segment = Segment {
                 text: text_line.clone(),
                 face: font.clone(),
+                descent,
                 size,
                 rise: 0.0,
                 color,
@@ -2674,6 +2665,7 @@ impl Runs<'_> {
                 };
                 out.push(Segment {
                     text,
+                    descent: draw::descent(&font.name, &picked.face),
                     face: picked.face,
                     size,
                     rise,
@@ -2698,6 +2690,8 @@ impl Runs<'_> {
 struct Segment {
     text: String,
     face: ab_glyph::FontArc,
+    /// How far its font reaches under the baseline, in ems ([`draw::descent`]).
+    descent: f32,
     size: f32,
     /// Baseline offset in pixels (negative: raised).
     rise: f64,
@@ -2755,6 +2749,12 @@ impl Segment {
         Line { font: &self.face, size: self.size, text: &self.text }
     }
 
+    /// How far the segment reaches under its baseline ([`reach_below`]). One set lower (a subscript)
+    /// counts as if it were not, so the cells of a row stay on one baseline.
+    fn below(&self) -> f64 {
+        reach_below(self.descent, self.size, self.underline)
+    }
+
     /// The segments' total width, and the largest ascent and descent.
     fn measure(segments: &[Segment]) -> (f64, f64, f64) {
         segments.iter().fold((0.0, 0.0, 0.0), |(w, a, d), s| {
@@ -2773,7 +2773,7 @@ impl Segment {
             let width = line.width();
             let baseline = y + s.rise;
             line.draw_weighted(canvas, pen, baseline, clip, s.color, s.bold, s.heavy, s.italic);
-            let thick = (f64::from(s.size) / 16.0).round().max(1.0);
+            let thick = underline_width(s.size);
             let (x0, x1) = (pen.max(clip.x0), (pen + width).min(clip.x1));
             let mut rule = |top: f64| {
                 if x0 < x1 && top >= clip.y0 && top + thick <= clip.y1 {
@@ -2796,13 +2796,27 @@ impl Segment {
     }
 }
 
-/// A line of cell text in a font of `size` points at `scale`: the distance between baselines
-/// and the baseline's depth below the line's top, in canvas pixels (the line box,
-/// `units::line_pitch_pt`).
-fn line_box(size: f32, scale: f64) -> (f64, f64) {
+/// Where the first baseline of a cell's text is, in canvas pixels: `lines` lines that reach `below`
+/// under their baseline ([`reach_below`]), in the cell `rect` (`units::first_baseline_pt`).
+fn first_baseline(rect: Rect, style: &kition_sheet_engine::model::Style, lines: usize, scale: f64, below: f64) -> f64 {
     use kition_sheet_engine::model::units;
     let px = units::PX_PER_PT * scale;
-    (units::line_pitch_pt(size) * px, units::first_baseline_pt(size) * px)
+    rect.y0 + units::first_baseline_pt(style.align.v, (rect.y1 - rect.y0) / px, lines, style.font.size, below / px) * px
+}
+
+/// How far text of `size` pixels reaches under its baseline: the `descent` of its font (in ems), or the
+/// lines under the text where a double underline goes further down.
+fn reach_below(descent: f32, size: f32, underline: Underline) -> f64 {
+    let descent = f64::from(descent * size);
+    match underline {
+        Underline::None | Underline::Single | Underline::SingleAccounting => descent,
+        Underline::Double | Underline::DoubleAccounting => descent.max(4.0 * underline_width(size)),
+    }
+}
+
+/// The thickness of a line under or through text of `size` pixels.
+fn underline_width(size: f32) -> f64 {
+    (f64::from(size) / 16.0).round().max(1.0)
 }
 
 /// The colour of a cell's solid fill.

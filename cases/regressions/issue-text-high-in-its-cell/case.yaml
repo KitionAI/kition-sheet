@@ -1,0 +1,19 @@
+format: 1
+id: regressions/issue-text-high-in-its-cell
+feature: sheet.format.alignment
+intent: >-
+  Text at the bottom of its cell (the alignment of every new cell) stands above the gridline by the
+  descent of its own face, in rows of every height, in the grid and in an exported PDF alike. It was
+  placed by a line box fitted to Chinese faces and taller than a new sheet's row, which left Latin
+  text and digits some 2 px too high, out of line with a neighbour whose text may wrap.
+layer: gate
+dimension: fidelity
+source: { kind: synthetic, from: "cells of a new workbook, as the revenue-margin-combo showcase shows them", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-kit, test: text_stands_on_its_cell }
+  - cargo-test: { package: kition-sheet-engine, filter: text_stands_on_the_bottom_of_its_cell }
+  - cargo-test: { package: kition-sheet-model, filter: text_stands_on_the_bottom_of_its_cell_by_its_descent }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2027-01-02"

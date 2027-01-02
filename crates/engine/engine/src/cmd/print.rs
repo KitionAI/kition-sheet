@@ -1335,17 +1335,17 @@ fn draw_text(pg: &mut Page, b: &Block, c: CellRef, l: &Look, rect: (f32, f32, f3
         (true, true) => vec![text.lines().next().unwrap_or_default().to_string()],
         (false, _) => vec![text],
     };
-    // The line box: lines 1.525 em apart, the first baseline 1.1 em below the block's top;
-    // a block taller than its cell starts at the top.
+    // Lines are as far apart, and stand in the cell, as in the grid. A double underline goes further
+    // down than some faces do.
     let line_h = (kition_sheet_model::units::line_pitch_pt(st.font.size) as f32) * b.scale;
-    let first = (kition_sheet_model::units::first_baseline_pt(st.font.size) as f32) * b.scale;
-    let block = lines.len().max(1) as f32 * line_h;
-    let first_baseline = match st.align.v {
-        _ if block > h => y + first,
-        VAlign::Top => y + first,
-        VAlign::Center | VAlign::Justify | VAlign::Distributed => y + (h - block) / 2.0 + first,
-        VAlign::Bottom => y + h - block + first,
+    let descent = crate::metrics::cjk_descent(&st.font.name).map_or_else(|| kition_sheet_pdf::descent(font, size), |em| em * size);
+    let below = match st.font.underline {
+        Underline::Double | Underline::DoubleAccounting => descent.max(size * 0.27),
+        _ => descent,
     };
+    let points = |length: f32| f64::from(length / b.scale);
+    let first = kition_sheet_model::units::first_baseline_pt(st.align.v, points(h), lines.len(), st.font.size, points(below));
+    let first_baseline = y + first as f32 * b.scale;
     // Overflow into empty neighbours (single-line text, not merged).
     let (mut clip_l, mut clip_r) = (x, x + w);
     if !wrap && !merged && !is_num && rot.abs() != 90 && tw + 2.0 * pad + indent > w {
@@ -2394,6 +2394,39 @@ mod tests {
         // Undoable as one step.
         s.execute("edit.undo", json!({})).unwrap();
         assert!(s.doc().unwrap().wb.active().unwrap().print.print_area.is_some());
+    }
+
+    /// The heights of the baselines of `text` on its pages, in points from their bottom.
+    fn baselines(pdf: &[u8], text: &str) -> Vec<f32> {
+        let pdf = String::from_utf8_lossy(pdf);
+        let (mut y, mut out) = (0.0, Vec::new());
+        for line in pdf.lines() {
+            match line.split_whitespace().collect::<Vec<&str>>().as_slice() {
+                [_, _, _, _, _, at, "Tm"] => y = at.parse().unwrap(),
+                _ if line == format!("({text}) Tj") => out.push(y),
+                _ => {}
+            }
+        }
+        out
+    }
+
+    /// Text stands as far above the bottom of its cell in a new sheet's rows (14.25 pt) as in
+    /// taller ones, and one line of text that may wrap as its neighbours do, as in the grid.
+    #[test]
+    fn text_stands_on_the_bottom_of_its_cell() {
+        let mut s = s();
+        s.execute("range.setValues", json!({"range": "A1", "values": [["short", "wraps", "yahei"], ["tall", "", ""]]})).unwrap();
+        s.execute("format.fontName", json!({"range": "C1", "fontFamily": "微软雅黑"})).unwrap();
+        s.execute("format.wrapText", json!({"range": "B1"})).unwrap();
+        s.execute("row.setHeight", json!({"rows": "1:1", "height": 14.25})).unwrap();
+        s.execute("row.setHeight", json!({"rows": "2:2", "height": 30})).unwrap();
+        let (pdf, _) = pdf_of(&mut s, json!({}));
+        let (short, wraps, tall) = (baselines(&pdf, "short"), baselines(&pdf, "wraps"), baselines(&pdf, "tall"));
+        assert!((short[0] - tall[0] - 30.0).abs() < 0.1, "{short:?} in a short row, {tall:?} in a tall one 30 pt below");
+        assert!((short[0] - wraps[0]).abs() < 0.1, "{short:?}, and {wraps:?} where the text may wrap");
+        // A Chinese font hangs lower than the face that stands in for it: 0.34 em, not 0.212.
+        let yahei = baselines(&pdf, "yahei");
+        assert!((yahei[0] - short[0] - 11.0 * 0.128).abs() < 0.1, "{yahei:?} in 微软雅黑, {short:?} in Calibri");
     }
 
     /// The parts of `text`, in points from its start, that the clipping of each page leaves to be

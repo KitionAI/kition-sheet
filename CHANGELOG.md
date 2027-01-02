@@ -52,6 +52,9 @@
   fills (`D1#`).
 - The window for a new scenario's values has the keyboard, Go To Special looks in each selected area and not between them,
   and the editor no longer reads all of a selected picture at every step (40 ms or more with one of 10 MB).
+- Text at the bottom of its cell, where a cell's text is unless it says otherwise, stands on the cell's edge by its
+  font's own descent. It stood too high, most of all in the low rows of a new workbook. A cell with Wrap Text that shows
+  one line is level with its neighbours, and an exported PDF places text as the sheet shows it.
 
 ## 0.2.2027010117
 

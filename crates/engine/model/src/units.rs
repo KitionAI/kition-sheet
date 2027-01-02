@@ -101,10 +101,26 @@ pub fn wrapped_height_pt(size: f32, lines: usize) -> f64 {
     (lines * line_pitch_pt(size) - 1e-6).ceil()
 }
 
-/// Where the first baseline of top-aligned text sits below the cell's top, in points.
-pub fn first_baseline_pt(size: f32) -> f64 {
-    let size = if size.is_finite() { f64::from(size).clamp(1.0, 409.0) } else { 11.0 };
-    size * 1.1
+/// The space between the text at the bottom of a cell and the cell's edge, in points.
+const FOOT_PT: f64 = 0.45;
+
+/// How far below the top of a cell `height` tall the first baseline of its text is, in points.
+/// The text is `lines` lines in a font of `size` points and reaches `below` under its baseline: the
+/// descent of its face. Text at the bottom stands on the cell's edge by that descent, whatever its face
+/// and the row's height; the line box ([`line_pitch_pt`]) is that of Chinese faces, which hang lower
+/// than Latin ones. Lines that are taller together than the cell start at its top.
+pub fn first_baseline_pt(align: crate::VAlign, height: f64, lines: usize, size: f32, below: f64) -> f64 {
+    use crate::VAlign;
+    let em = if size.is_finite() { f64::from(size).clamp(1.0, 409.0) } else { 11.0 };
+    let top = em * 1.1;
+    let pitch = line_pitch_pt(size);
+    let following = lines.clamp(1, 10_000) as f64 * pitch - pitch;
+    let first = match align {
+        VAlign::Top => top,
+        VAlign::Center | VAlign::Justify | VAlign::Distributed => (height - pitch - following) / 2.0 + top,
+        VAlign::Bottom => height - FOOT_PT - below - following,
+    };
+    if lines > 1 { first.max(top) } else { first }
 }
 
 /// The face of a font as a file names it: a theme font (`scheme` minor or major) is the
@@ -165,6 +181,25 @@ mod tests {
     }
 
     #[test]
+    fn text_stands_on_the_bottom_of_its_cell_by_its_descent() {
+        use crate::VAlign::{Bottom, Center, Top};
+        // 11 pt text reaching 3 pt under its baseline, in a new sheet's row and in a taller one.
+        for height in [14.25, 30.0] {
+            assert!((first_baseline_pt(Bottom, height, 1, 11.0, 3.0) - (height - 3.45)).abs() < 1e-9);
+        }
+        // At the top and in the middle the face does not matter.
+        for below in [2.0, 3.0] {
+            assert!((first_baseline_pt(Top, 30.0, 1, 10.0, below) - 11.0).abs() < 1e-9);
+            assert!((first_baseline_pt(Center, 30.0, 1, 10.0, below) - 18.375).abs() < 1e-9);
+        }
+        // The last of two lines stands as one line does; two that do not fit start at the top.
+        assert!((first_baseline_pt(Bottom, 40.0, 2, 10.0, 3.0) + line_pitch_pt(10.0) - 36.55).abs() < 1e-9);
+        for align in [Top, Center, Bottom] {
+            assert!((first_baseline_pt(align, 20.0, 2, 10.0, 3.0) - 11.0).abs() < 1e-9);
+        }
+    }
+
+    #[test]
     fn row_heights_and_wrapped_lines() {
         assert_eq!(default_row_height_pt(11.0), 16.0);
         assert_eq!(default_row_height_pt(9.0), 13.0);
@@ -184,6 +219,7 @@ mod tests {
         assert_eq!(wrapped_height_pt(10.0, 6), 92.0);
         assert_eq!(wrapped_height_pt(10.0, 8), 122.0);
         // Hostile sizes stay finite.
+        assert!(first_baseline_pt(crate::VAlign::Bottom, 16.0, usize::MAX, f32::NAN, 3.0).is_finite());
         assert!(default_row_height_pt(f32::NAN).is_finite() && char_steps("x", f32::INFINITY).is_finite());
     }
 }

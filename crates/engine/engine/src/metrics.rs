@@ -89,6 +89,17 @@ pub const CJK_FACES: [&str; 22] = [
     "songti sc",
 ];
 
+/// How far Chinese faces reach under their baseline, in ems.
+const CJK_DESCENT: f32 = 0.34;
+
+/// How far the font `name` reaches under its baseline, in ems, when it is one of [`CJK_FACES`] and the
+/// host has not lent it: its text is then drawn in faces that reach less far, and would stand lower
+/// in its cell than in the font itself.
+pub fn cjk_descent(name: &str) -> Option<f32> {
+    let lower = name.trim().to_lowercase();
+    (CJK_FACES.contains(&lower.as_str()) && crate::pdf::lent(name, false, false).is_none()).then_some(CJK_DESCENT)
+}
+
 /// The advance table for a font's name and weight, when it is one of the fonts above.
 fn table(name: &str, bold: bool) -> Option<&'static [u16; 95]> {
     let lower = name.trim().to_lowercase();

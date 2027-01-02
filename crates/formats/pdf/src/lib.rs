@@ -141,6 +141,16 @@ impl Font {
         }
     }
 
+    /// How far the font reaches below the baseline, in 1/1000 em: as the open faces of its widths do
+    /// (Arimo, Tinos, Cousine), which the grid draws such text in.
+    fn descent(self) -> u16 {
+        match self {
+            Font::Helvetica | Font::HelveticaBold | Font::HelveticaOblique | Font::HelveticaBoldOblique => 212,
+            Font::TimesRoman | Font::TimesBold | Font::TimesItalic | Font::TimesBoldItalic => 216,
+            Font::Courier | Font::CourierBold | Font::CourierOblique | Font::CourierBoldOblique => 300,
+        }
+    }
+
     /// Advance width of a character in 1/1000 em.
     pub fn char_width(self, c: char) -> u16 {
         let table: Option<&[u16; 95]> = match self {
@@ -256,6 +266,14 @@ pub fn text_width(font: impl Into<TextFont>, size: f32, text: &str) -> f32 {
     let own = font.face();
     let units: u32 = in_order(text).chars().map(|c| source(font, own.as_deref(), c).1).sum();
     units as f32 * size / 1000.0
+}
+
+/// How far text set in `font` at `size` points reaches below its baseline, in points: the descent of
+/// the lent face of its family, else of the standard font.
+pub fn descent(font: impl Into<TextFont>, size: f32) -> f32 {
+    let font = font.into();
+    let thousandths = font.face().map_or_else(|| f32::from(font.standard.descent()), |face| face.descent_1000());
+    thousandths * size / 1000.0
 }
 
 /// Whether some font can draw `c` (so a PDF shows it, rather than an empty box).
