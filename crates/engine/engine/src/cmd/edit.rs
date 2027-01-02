@@ -827,9 +827,11 @@ fn go_to(s: &mut Session, p: &Json) -> Result<Json> {
     let Some(reference) = str_param(p, "reference").or_else(|| str_param(p, "range")) else { return Err(bad("edit.goTo", "missing `reference`")) };
     // A defined name or table?
     let d = s.doc()?;
-    let resolved = if RangeRef::parse(split_sheet(reference).1).is_none() {
-        let sheet = d.wb.active_sheet;
-        if let Some(n) = d.wb.name(reference, sheet) {
+    let (of, bare) = split_sheet(reference);
+    let resolved = if RangeRef::parse(bare).is_none() {
+        // `Other!Rates` is the name as the sheet `Other` reads it.
+        let sheet = of.map_or(Some(d.wb.active_sheet), |of| d.wb.sheet_index(&of));
+        if let Some(n) = sheet.and_then(|sheet| d.wb.name(bare, sheet)) {
             n.formula.clone()
         } else if let Some((si, ti)) = d.wb.table(reference) {
             // A table's name stands for its data, without the header and totals rows.

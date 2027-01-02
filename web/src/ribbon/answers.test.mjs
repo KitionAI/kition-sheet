@@ -1,8 +1,8 @@
-// What the ribbon's small windows are filled with: the cell beside a range, a reference to another
-// sheet.
+// What the ribbon's small windows are filled with: a name's cells, the cell beside a range, a
+// reference to another sheet.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { besides, isCell, isRange, placed, spansOf } from './answers.ts'
+import { absolute, besides, isCell, isRange, nameOn, placed, spansOf } from './answers.ts'
 
 test('the columns and rows of a selection', () => {
   assert.deepEqual(spansOf('B2:C4,E1', false), [[1, 2], [4, 4]])
@@ -10,6 +10,19 @@ test('the columns and rows of a selection', () => {
   assert.deepEqual(spansOf('D:B', false), [[1, 3]])
   assert.deepEqual(spansOf('3:5', true), [[2, 4]])
   assert.deepEqual(spansOf('3:5', false), [[0, 16_383]])
+})
+
+test('a name holds its cells where they are', () => {
+  assert.equal(absolute('B1:B2'), '$B$1:$B$2')
+  assert.equal(absolute('$B1'), '$B$1')
+  assert.equal(absolute('B:C'), '$B:$C')
+  assert.equal(absolute('3:5'), '$3:$5')
+})
+
+test('a name of another sheet is written with its sheet', () => {
+  assert.equal(nameOn({ name: 'Sales', scope: 'Workbook' }, 'East'), 'Sales')
+  assert.equal(nameOn({ name: 'Sales', scope: 'East' }, 'East'), 'Sales')
+  assert.equal(nameOn({ name: 'Sales', scope: 'East 2' }, 'West'), "'East 2'!Sales")
 })
 
 test('a sparkline goes beside a row and under a column', () => {

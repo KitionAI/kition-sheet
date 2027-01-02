@@ -1,0 +1,25 @@
+format: 1
+id: regressions/issue-names-keep-their-cells
+feature: sheet.editor.ribbon-answers
+intent: >-
+  Define Name writes the selected cells as `$B$1:$B$2`, so that the name means the same cells in every program, and does
+  not replace a name that is there: Name Manager has Edit for that. A name of one sheet is inserted in a formula on
+  another with its sheet, and Go To goes to its own cells. One who may only read the workbook sees no button to add,
+  change or delete a name or a view.
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/tests/hand/ribbon-answers.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/ribbon-answers.mjs, chromium, define-name, name-manager, name-taken, name-of-a-sheet, viewer]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 300
+since: "2027-01-01"

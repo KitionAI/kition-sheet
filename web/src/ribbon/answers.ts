@@ -25,6 +25,12 @@ export function spansOf(selection: string, rows: boolean): Array<[number, number
   })
 }
 
+/** A selection as a reference that stays where it is, as a name holds it: `B1:B2` → `$B$1:$B$2`. */
+export const absolute = (range: string) => range.replaceAll('$', '').replace(/[A-Za-z]+|\d+/g, (part) => `$${part}`)
+
+/** A name as a formula on the sheet `here` writes it: one of another sheet with its sheet before it. */
+export const nameOn = ({ name, scope }: { name: string; scope: string }, here: string) => (scope === 'Workbook' ? name : placed(scope, name, here))
+
 /** The cell a sparkline of `range` goes in by itself: right of a row (or a block), under a column. */
 export function besides(range: string): string {
   const match = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(range.replaceAll('$', ''))

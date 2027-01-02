@@ -19,6 +19,9 @@
   are offered only for objects they take, and `arrange.align`, `arrange.bringForward` and `arrange.sendBackward` are refused on
   a protected sheet, as `drawing.transform` is. `arrange.selectionPane` lists a group before its shapes; the Selection Pane
   selects the group, and a key pressed for an object that another editor deleted no longer clears the cell under it.
+- Define Name takes the selected cells as `$B$1:$B$2`, which mean the same cells in every program, and does not replace a name
+  that is there: Name Manager changes it. A name of another sheet goes into a formula with its sheet, and `edit.goTo` goes to
+  `Sheet!Name`.
 - The formula bar for a locked cell takes no typing and says why once; the text used to stay in it until Enter dropped it.
 - `formula.tracePrecedents` and `formula.traceDependents` follow names, tables, INDIRECT and OFFSET. `data.circleInvalid` counts
   the cells it did not check (`unchecked`). `workbook.statistics` leaves cells that hold only a format out of the workbook's

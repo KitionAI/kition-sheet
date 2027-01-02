@@ -69,7 +69,7 @@ const list = [
     // Define Name takes the selected cells.
     await choose(e, 'B1', 'B2')
     await press(e, 'formulas', 'Define Name', 'sheet-define-name')
-    assert.equal(await e.kit.getByTestId('sheet-define-name-refersTo').inputValue(), '=Named!B1:B2')
+    assert.equal(await e.kit.getByTestId('sheet-define-name-refersTo').inputValue(), '=Named!$B$1:$B$2', 'the cells stay the same wherever the name is used')
     await e.kit.getByTestId('sheet-define-name-ok').click()
     await e.until(async () => (await e.kit.getByTestId('sheet-define-name-why').innerText()) !== '', 20)
     assert.equal(await e.kit.getByTestId('sheet-define-name-why').innerText(), 'Fill in: Name')
@@ -98,10 +98,10 @@ const list = [
     await e.page.keyboard.press('Escape')
     await gone(e, 'sheet-define-name')
     // It lists the names, and goes to the one chosen.
-    await e.agent([{ command: 'name.define', params: { name: 'Sides', refersTo: '=Managed!B1:B2' } }])
+    await e.agent([{ command: 'name.define', params: { name: 'Sides', refersTo: '=Managed!$B$1:$B$2' } }])
     const row = () => e.kit.getByTestId('sheet-names-list').getByRole('option').filter({ hasText: 'Sides' })
     await press(e, 'formulas', 'Name Manager', 'sheet-names')
-    assert.match((await rows(e, 'sheet-names')).find((text) => text.startsWith('Sides')) ?? '', /^Sides =Managed!\$?B\$?1:\$?B\$?2 · Workbook/)
+    assert.match((await rows(e, 'sheet-names')).find((text) => text.startsWith('Sides')) ?? '', /^Sides =Managed!\$B\$1:\$B\$2 · Workbook/)
     await row().click()
     await e.kit.getByTestId('sheet-names-go').click()
     await gone(e, 'sheet-names')
@@ -115,6 +115,83 @@ const list = [
     assert(!(await e.ask('name.manage')).some((item) => item.name === 'Sides'))
     await e.until(async () => !(await e.kit.getByTestId('sheet-names').innerText()).includes('Sides'), 30)
     await close(e, 'sheet-names')
+  }],
+  ['name-taken', async (e) => {
+    await sheet(e, 'Taken', [['North', 3], ['South', 4]])
+    await e.agent([{ command: 'name.define', params: { name: 'Quota', refersTo: '=Taken!$A$1', comment: 'For the year' } }])
+    const quota = async () => {
+      const { refersTo, comment } = (await e.ask('name.manage')).find((item) => item.name === 'Quota')
+      return [refersTo, comment]
+    }
+    // A name that is there is not replaced.
+    await e.click('B2')
+    await press(e, 'formulas', 'Define Name', 'sheet-define-name')
+    await fill(e, 'sheet-define-name', { name: 'quota' })
+    await e.page.keyboard.press('Enter')
+    await e.until(async () => (await e.kit.getByTestId('sheet-define-name-why').innerText()) !== '', 20)
+    assert.match(await e.kit.getByTestId('sheet-define-name-why').innerText(), /“Quota” stands for =Taken!\$A\$1 already/)
+    assert.deepEqual(await quota(), ['=Taken!$A$1', 'For the year'])
+    await e.kit.getByTestId('sheet-define-name-cancel').click()
+    await gone(e, 'sheet-define-name')
+    // Name Manager changes it, and keeps what is not changed.
+    await press(e, 'formulas', 'Name Manager', 'sheet-names')
+    await e.kit.getByTestId('sheet-names-list').getByRole('option').filter({ hasText: 'Quota' }).click()
+    await e.kit.getByTestId('sheet-names-edit').click()
+    await e.until(() => e.kit.getByTestId('sheet-edit-name').isVisible(), 30)
+    await fill(e, 'sheet-edit-name', { refersTo: '=Taken!$B$2' })
+    await e.page.keyboard.press('Enter')
+    await gone(e, 'sheet-edit-name')
+    await e.until(async () => (await quota())[0] === '=Taken!$B$2', 30)
+    assert.deepEqual(await quota(), ['=Taken!$B$2', 'For the year'])
+  }],
+  ['name-of-a-sheet', async (e) => {
+    await sheet(e, 'Far', [[11], [12]])
+    await sheet(e, 'Near', [[21], [22]])
+    await e.agent([
+      { command: 'name.define', params: { name: 'Level', scope: 'Far', refersTo: '=Far!$A$2' } },
+      { command: 'name.define', params: { name: 'Level', scope: 'Near', refersTo: '=Near!$A$2' } },
+    ])
+    const row = (window) => e.kit.getByTestId(`${window}-list`).getByRole('option').filter({ hasText: 'Level' }).filter({ hasText: '· Far' })
+    // In a formula it stands with its sheet.
+    await e.click('D4')
+    await press(e, 'formulas', 'Use in Formula', 'sheet-use-name')
+    await row('sheet-use-name').click()
+    await e.kit.getByTestId('sheet-use-name-insert').click()
+    await gone(e, 'sheet-use-name')
+    await e.until(async () => /Level/.test((await e.details()).editText ?? '') || (await e.value('D4')) != null, 30)
+    await e.page.keyboard.press('Enter')
+    await e.until(async () => (await e.ask('cell.get', { cell: 'Near!D4' })).value === 12, 30)
+    const typed = await e.ask('cell.get', { cell: 'Near!D4' })
+    assert.deepEqual([typed.value, typed.formula], [12, '=Far!Level'])
+    // Go To goes to its own cells.
+    await press(e, 'formulas', 'Name Manager', 'sheet-names')
+    await row('sheet-names').click()
+    await e.kit.getByTestId('sheet-names-go').click()
+    await e.until(async () => (await e.details()).sheet === 'Far', 30)
+    const at = await e.details()
+    assert.deepEqual([at.sheet, at.active], ['Far', 'A2'])
+  }],
+  ['viewer', async (e) => {
+    // One who may only read the workbook sees its names and views, and no button that would be refused.
+    const page = await e.page.context().newPage()
+    try {
+      await page.goto(new URL('/dev.html?locale=en-US&role=viewer', e.page.url()).href)
+      await page.waitForFunction(() => document.getElementById('status')?.textContent?.includes(' open in '), null, { timeout: 90_000 })
+      const kit = page.frameLocator('#kit')
+      await kit.getByTestId('ribbon-tab-view').click()
+      await kit.getByRole('button', { name: /^Custom Views…?$/ }).click()
+      await kit.getByTestId('sheet-views').waitFor()
+      assert.deepEqual(await kit.getByTestId('sheet-views').locator('.sheet-dialog-actions button').allInnerTexts(), ['Close'])
+      await kit.getByTestId('sheet-views-close').click()
+      await kit.getByTestId('kit-canvas-surface').click()
+      await page.keyboard.press('ControlOrMeta+Shift+p')
+      await kit.getByTestId('sheet-palette-field').fill('Name Manager')
+      await kit.getByTestId('sheet-palette-item').first().click()
+      await kit.getByTestId('sheet-names').waitFor()
+      assert.deepEqual(await kit.getByTestId('sheet-names').locator('.sheet-dialog-actions button').allInnerTexts(), ['Close'])
+    } finally {
+      await page.close()
+    }
   }],
   ['trace', async (e) => {
     await sheet(e, 'Traced', [[1, 2], [3, 4]])

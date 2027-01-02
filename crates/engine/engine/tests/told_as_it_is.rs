@@ -93,3 +93,15 @@ fn only_the_usual_name_of_a_sheet_is_told() {
     let sheets: Vec<&str> = issues.as_array().unwrap().iter().map(|issue| issue["sheet"].as_str().unwrap()).collect();
     assert_eq!(sheets, ["Sheet1"]);
 }
+
+#[test]
+fn a_name_of_another_sheet_is_gone_to_by_its_sheet_and_name() {
+    let mut s = book();
+    run(&mut s, "sheet.insert", json!({ "name": "East 2" }));
+    run(&mut s, "name.define", json!({ "name": "Rates", "scope": "East 2", "refersTo": "='East 2'!$C$3:$C$5" }));
+    run(&mut s, "name.define", json!({ "name": "Rates", "refersTo": "=Sheet1!$A$1" }));
+    run(&mut s, "sheet.activate", json!({ "sheet": "Sheet1" }));
+    assert!(s.execute("edit.goTo", json!({ "reference": "West!Rates" })).is_err(), "there is no such sheet");
+    let gone = run(&mut s, "edit.goTo", json!({ "reference": "'East 2'!Rates" }));
+    assert_eq!((gone, s.doc().unwrap().wb.active_sheet), (json!({ "selection": "C3:C5", "active": "C3" }), 1));
+}

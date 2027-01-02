@@ -5,7 +5,7 @@ import { openAsk, type AskField } from '../AskDialog'
 import { openInsertFunction } from '../InsertFunction'
 import { tell } from '../SheetDialogs'
 import { backToGrid, type SheetInfo } from '../sheet'
-import { besides, isCell, isRange, placed } from './answers'
+import { absolute, besides, isCell, isRange, nameOn, placed } from './answers'
 
 /** The functions of each Function Library button, as Insert Function names their category. */
 const FUNCTION_BUTTONS: Record<string, string> = {
@@ -43,6 +43,8 @@ function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInf
   }
   /** Runs what a window's OK does; false (the window stays) when it was refused, which a notice says. */
   const does = async (id: string, params: Record<string, unknown>) => (await run(id, params)) != null
+  /** Whether this person may run a command at all: a window shows a viewer no button that would be refused. */
+  const may = (id: string) => editor.host.readOnly !== true && editor.enabled(id)
   const goTo = (reference: string) => run('edit.goTo', { reference })
   const ids = state.shapes
 
@@ -74,17 +76,36 @@ function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInf
     })
   }
 
-  const defineName = () =>
+  /** A new name. One there is already stays as it is: Name Manager changes it. */
+  const defineName = async () => {
+    const names = await answer<Name[]>('name.manage')
+    if (!names) return
     openAsk({
       title: title('name.define'),
       testId: 'sheet-define-name',
       fields: [
         { key: 'name', label: t('nameName') },
         { key: 'scope', label: t('nameScope'), kind: 'choice', choices: [{ value: 'Workbook', label: t('nameWorkbook') }, ...state.sheets.filter((sheet) => sheet !== 'Workbook').map((sheet) => ({ value: sheet, label: sheet }))] },
-        { key: 'refersTo', label: t('nameRefersTo'), value: `=${placed(state.sheet, state.selection.includes(',') ? state.active : state.selection)}` },
+        { key: 'refersTo', label: t('nameRefersTo'), value: `=${placed(state.sheet, absolute(state.selection.includes(',') ? state.active : state.selection))}` },
         { key: 'comment', label: t('nameComment'), optional: true },
       ],
-      onOk: ({ name, scope, refersTo, comment }) => does('name.define', { name, scope, refersTo, ...(comment ? { comment } : {}) }),
+      onOk: async ({ name, scope, refersTo, comment }) => {
+        const there = names.find((item) => item.scope === scope && item.name.toLowerCase() === name.toLowerCase())
+        if (there) return t('nameTaken', { name: there.name, refersTo: there.refersTo })
+        return does('name.define', { name, scope, refersTo, ...(comment ? { comment } : {}) })
+      },
+    })
+  }
+  /** What a name there is stands for, and its comment. */
+  const changeName = ({ name, scope, refersTo, comment }: Name) =>
+    openAsk({
+      title: t('nameEditTitle', { name }),
+      testId: 'sheet-edit-name',
+      fields: [
+        { key: 'refersTo', label: t('nameRefersTo'), value: refersTo },
+        { key: 'comment', label: t('nameComment'), value: comment ?? '', optional: true },
+      ],
+      onOk: (values) => does('name.define', { name, scope, ...values }),
     })
   const nameRows = (names: Name[]): AnswerRow[] =>
     names.map((item, index) => ({ key: String(index), label: item.name, detail: `${item.refersTo} · ${item.scope === 'Workbook' ? t('nameWorkbook') : item.scope}${item.comment ? ` · ${item.comment}` : ''}` }))
@@ -97,21 +118,33 @@ function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInf
       rows: nameRows(names),
       none: t('namesNone'),
       actions: [
-        ...(names.length ? [{ id: 'go', label: t('goToOk'), run: (key: string) => goTo(names[Number(key)].name) }] : []),
-        { id: 'new', label: t('nameNew'), always: true, run: defineName },
-        {
-          id: 'delete',
-          label: t('nameDelete'),
-          stays: true,
-          run: async (key) => {
-            const { name, scope } = names[Number(key)]
-            if (await does('name.delete', { name, scope })) await manageNames()
-          },
-        },
+        // The cells themselves: a name of another sheet, or one that this sheet has too, is not known here by itself.
+        ...(names.length ? [{ id: 'go', label: t('goToOk'), run: (key: string) => goTo(isRange(names[Number(key)].refersTo.slice(1)) ? names[Number(key)].refersTo.slice(1) : nameOn(names[Number(key)], state.sheet)) }] : []),
+        ...(may('name.define') ? [{ id: 'new', label: t('nameNew'), always: true, run: defineName }, { id: 'edit', label: t('nameEdit'), run: (key: string) => changeName(names[Number(key)]) }] : []),
+        ...(may('name.delete')
+          ? [
+              {
+                id: 'delete',
+                label: t('nameDelete'),
+                stays: true,
+                run: async (key: string) => {
+                  const { name, scope } = names[Number(key)]
+                  if (await does('name.delete', { name, scope })) await manageNames()
+                },
+              },
+            ]
+          : []),
       ],
     })
   }
 
+  const addView = (taken: string[]) =>
+    openAsk({
+      title: t('viewsAddTitle'),
+      testId: 'sheet-view-add',
+      fields: [{ key: 'save', label: t('viewsName') }],
+      onOk: async ({ save }) => (taken.includes(save) ? t('viewsTaken', { name: save }) : does('view.customViews', { save })),
+    })
   const customViews = async () => {
     const views = Object.keys((await answer<Record<string, unknown>>('view.customViews')) ?? {})
     openAnswer({
@@ -122,26 +155,19 @@ function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInf
       none: t('viewsNone'),
       actions: [
         ...(views.length ? [{ id: 'show', label: t('viewsShow'), run: (show: string) => run('view.customViews', { show }) }] : []),
-        {
-          id: 'add',
-          label: t('viewsAdd'),
-          always: true,
-          run: () =>
-            openAsk({
-              title: t('viewsAddTitle'),
-              testId: 'sheet-view-add',
-              fields: [{ key: 'save', label: t('viewsName') }],
-              onOk: ({ save }) => (views.includes(save) ? Promise.resolve(t('viewsTaken', { name: save })) : does('view.customViews', { save })),
-            }),
-        },
-        {
-          id: 'delete',
-          label: t('nameDelete'),
-          stays: true,
-          run: async (name) => {
-            if (await does('view.customViews', { delete: name })) await customViews()
-          },
-        },
+        ...(may('view.customViews')
+          ? [
+              { id: 'add', label: t('viewsAdd'), always: true, run: () => addView(views) },
+              {
+                id: 'delete',
+                label: t('nameDelete'),
+                stays: true,
+                run: async (name: string) => {
+                  if (await does('view.customViews', { delete: name })) await customViews()
+                },
+              },
+            ]
+          : []),
       ],
     })
   }
@@ -299,8 +325,10 @@ function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInf
         rows: nameRows(names),
         none: t('namesNone'),
         actions: names.length
-          ? [{ id: 'insert', label: t('nameInsert'), run: (key) => run('formula.useInFormula', { name: names[Number(key)].name }) }]
-          : [{ id: 'new', label: t('nameNew'), always: true, run: defineName }],
+          ? [{ id: 'insert', label: t('nameInsert'), run: (key) => run('formula.useInFormula', { name: nameOn(names[Number(key)], state.sheet) }) }]
+          : may('name.define')
+            ? [{ id: 'new', label: t('nameNew'), always: true, run: defineName }]
+            : [],
       })
     },
     'name.manage': manageNames,
