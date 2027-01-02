@@ -1,0 +1,18 @@
+format: 1
+id: regressions/issue-review-buttons-say
+feature: sheet.editor.ribbon-answers
+intent: >-
+  Protect Sheet, Unprotect Sheet, Protect Workbook and Delete Comment say what they did, or that there was nothing to do,
+  which is no step to undo. Nothing was said, and the census of the buttons passed them by: it had looked for their
+  answer from another tab.
+layer: gate
+dimension: function
+source: { kind: probe, from: web/tests/hand/ribbon-answers.mjs, license: owned }
+input: []
+steps:
+  - exec: { cmd: [pnpm, --dir, web, exec, node, tests/hand/ribbon-answers.mjs, chromium, review-says] }
+expected:
+  - { actual: out:exit, compare: exit, value: 0 }
+requires: [chromium]
+timeout_s: 300
+since: "2027-01-02"

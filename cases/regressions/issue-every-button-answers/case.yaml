@@ -5,7 +5,9 @@ intent: >-
   Every button and menu row of every ribbon tab, those that come with a table, an object or a chart too, is pressed once
   in the Chinese editor, each from the same state. It changes something a person sees, or is refused in Chinese for a
   reason that is listed by its name; none says that a value is missing, and none shows English words of the editor or the
-  engine. Those that are rightly silent are listed with the reason.
+  engine. Those that are rightly silent are listed with the reason. A window it opens is confirmed as it opened: the
+  workbook is saved as before and there is no step to undo, except for the windows listed whose OK does something by
+  itself.
 layer: gate
 dimension: function
 source:

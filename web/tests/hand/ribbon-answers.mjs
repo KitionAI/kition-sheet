@@ -1391,6 +1391,30 @@ const list = [
     await click('review', 'Convert to Comments')
     await said(e, /are comments now: 1\./)
   }],
+  // What changes nothing on the sheet says what it did, and what had nothing to do is no step to undo.
+  ['review-says', async (e) => {
+    await sheet(e, 'Guarded', [['Name', 'Count'], ['North', 3]])
+    await e.click('A2')
+    const steps = async () => (await e.ask('history.list')).undo.length
+    const before = await steps()
+    const click = async (name, words, more) => {
+      await showTab(e, 'review')
+      await button(e, name).click()
+      await said(e, words)
+      assert.equal((await steps()) - before, more, name)
+    }
+    await click('Delete Comment', /no comments or notes/, 0)
+    await click('Unprotect Sheet', /Guarded is not protected/, 0)
+    await click('Protect Sheet', /Guarded is protected now/, 1)
+    await click('Unprotect Sheet', /Guarded is no longer protected/, 2)
+    await click('Protect Workbook', /The workbook is protected now/, 3)
+    await click('Protect Workbook', /The workbook is no longer protected/, 4)
+    await e.agent([{ command: 'comment.add', params: { cell: 'Guarded!A2', body: 'Counted twice' } }])
+    await showTab(e, 'review')
+    await button(e, 'Delete Comment').click()
+    await e.until(async () => (await e.ask('comment.list')).length === 0, 30)
+    assert.deepEqual(await e.kit.locator('.kui-toast').allInnerTexts().then((all) => all.filter((text) => /no comments/.test(text))), [])
+  }],
   ['off-the-ribbon', async (e) => {
     for (const [tab, names] of [['formulas', ['Watch Window', 'Remove Arrows']], ['review', ['Thesaurus']], ['data', ['Queries & Connections']], ['view', ['Hide', 'Unhide…']]]) {
       await showTab(e, tab)

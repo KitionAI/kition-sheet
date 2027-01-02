@@ -4,7 +4,9 @@
 // - it is refused, unless EXPECTED says so with the words the person reads (never "missing parameter");
 // - what it shows has English words of the editor or the engine in it, or its own name has;
 // - nothing changes that a person sees (the grid as drawn, the ribbon and the bars, a menu, a window, a notice),
-//   unless EXEMPT has the reason it is rightly silent.
+//   unless EXEMPT has the reason it is rightly silent;
+// - it opens a window whose OK, pressed as the window opened, changes the workbook as it is saved, unless ACTS says what
+//   that OK does by itself, or leaves a step to undo that changes nothing.
 // Greyed ones are counted, not pressed. Of a palette's tiles (colours, symbols, sizes, fonts, styles), which are one
 // command with another value, one is pressed.
 // node tests/hand/census.mjs [chromium|webkit] [tab…]; without a tab, all of them, in two browsers at a time.
@@ -33,11 +35,15 @@ const EXEMPT = {
   '开始 › 合并后居中 › 取消合并': 'the cell is not merged',
   '开始 › 条件格式 › 清除规则': 'the cell has no rules',
   '开始 › 格式 › 自动调整行高': 'the row is as high as its text',
-  '开始 › 清除 › 清除批注': 'the cell has no comment',
   '开始 › 清除 › 清除超链接': 'the cell has no link',
   '绘图 › 选择': 'it is the tool in hand (the button is pressed)',
   '绘图 › 套索选择': 'it waits for a drag over ink, and selecting is the tool in hand',
   '页面布局 › 上移一层': 'the two objects are in front of the others',
+  '视图 › 网格线颜色 › 自动': 'the lines have no colour of their own',
+  '视图 › 高亮颜色 › 高亮颜色 1': 'the colour is in use already, and the highlight is off',
+  '视图 › 缩放 › 100%': 'this is the zoom',
+  '视图 › 缩放 › 确定': 'the zoom in the field is the one there is',
+  '视图 › 100%': 'this is the zoom',
   '公式 › 立即计算': 'every result is as calculated already',
   '公式 › 计算工作表': 'every result is as calculated already',
   '图表设计 › 更改图表类型 › 簇状柱形图': 'the chart is of this type',
@@ -51,8 +57,23 @@ const EXEMPT = {
   '形状格式 › 形状轮廓 › 0.75 磅': 'the outline is this wide',
   '形状格式 › 形状轮廓 › 0.5 磅': 'on this screen it is a pixel wide, as before',
 }
+/** Windows whose OK does something as they open, and what. */
+const ACTS = {
+  '开始 › 排序选项 › 自定义排序': 'it sorts by the first column, as the window says',
+  '开始 › 套用表格样式 › 表样式浅色 2': 'it makes a table of the cells it names',
+  '页面布局 › 设置打印区域': 'it prints the selection alone',
+  '页面布局 › 分页符': 'it puts a break before the cell',
+  '页面布局 › 对齐': 'it aligns the two objects to the left',
+  '图表设计 › 更改颜色': 'it gives the chart the colours of the first palette, as the window says',
+  '图表设计 › 更改图表类型 › 饼图': 'the window asks which series the pie shows, and OK takes the first',
+  '图表设计 › 更改图表类型 › 圆环图': 'the window asks which series the doughnut shows, and OK takes the first',
+  '数据 › 排序': 'it sorts by the first column, as the window says',
+  '数据 › 分列': 'it splits the cell at its commas (there are none), and that is a step to undo',
+}
+/** Presses the ribbon remembers (a colour used last): the page is at rest with them. */
+const REMEMBERED = /更多选项 › #[0-9A-F]{6}$/
 /** Words that are the same in Chinese, and those of the census's workbook. */
-const SAME = /\b(Kition|Excel|XLSX|XLTX|CSV|PDF|HTML|PNG|Web|XML|URL|Calibri|Cambria|Arial|Aptos|Times New Roman|Courier New|Verdana|Georgia|Helvetica|Tahoma|Consolas|Cmd|Ctrl|Shift|Alt|Delete|https?)\b|[⌘⌃⌥⇧]\+?[A-Z]?/g
+const SAME = /\b(Kition|Excel|XLSX|XLTX|CSV|PDF|HTML|PNG|Web|XML|URL|Calibri|Cambria|Arial|Aptos|Times New Roman|Courier New|Verdana|Georgia|Helvetica|Tahoma|Consolas|Cmd|Ctrl|Shift|Alt|Delete|https?)\b|\.(pdf|csv|html|png|xlsx|xltx)\b|[⌘⌃⌥⇧]\+?[A-Z]?/g
 const OWN = /#[0-9A-F]{6}\b|Sample( \d)?\.(xlsx|ksheet)|\b(Region|Total|North|South|East|West|Sheet\d|Sample|Sales by quarter|Table\d|Item|Count|Visits|Logo)\b/g
 const english = (text) => /[a-z]{3}/i.test(text.replace(SAME, '').replace(OWN, ''))
 const han = /[\u4e00-\u9fff]/
@@ -91,7 +112,9 @@ const CENSUS = () => {
   const name = (element) => flat(element.getAttribute('aria-label') || element.innerText || element.closest('label')?.innerText || element.title)
   const off = (element) => element.disabled === true || element.getAttribute('aria-disabled') === 'true'
   const OVER = '[role=menu], [role=listbox], [role=dialog], [role=alertdialog], .kui-popover'
-  const over = () => all(OVER).filter((box, _index, boxes) => !boxes.some((other) => other !== box && other.contains(box)))
+  // (A menu's submenu is inside it, and one more.)
+  const submenu = (element) => element.closest('.kui-submenu-popover')
+  const over = () => all(OVER).filter((box, _index, boxes) => !boxes.some((other) => other !== box && other.contains(box) && submenu(other) === submenu(box)))
   const HELD = '[aria-pressed], [aria-selected], [aria-checked], [data-color], input, select, textarea'
   const words = () => {
     const held = all(HELD).filter((element) => element.getAttribute('data-testid') !== 'kit-status')
@@ -109,13 +132,14 @@ const CENSUS = () => {
     return hash
   }
   const look = () => ({ words: words(), drawn: drawn() })
-  const same = (one, other) => one.words === other.words && one.drawn === other.drawn
+  /** Whether the page looks as `kept` (its words first: reading the pixels back is slow in WebKit). */
+  const as = (kept) => words() === kept.words && drawn() === kept.drawn
   const next = () => new Promise((done) => setTimeout(done, 16))
   const RIBBON = '.kui-ribbon-body .kui-ribbon-group'
   const controls = (place) => {
     if (place === 'ribbon') return all(`${RIBBON} button, ${RIBBON} input[type=checkbox], ${RIBBON} select`)
     const box = over()[place]
-    return box ? all('button, [role^=menuitem], [role=option]', box) : []
+    return box ? all('button, [role^=menuitem], [role=option]', box).filter((element) => submenu(element) === submenu(box)) : []
   }
   window.census = {
     base: null,
@@ -126,14 +150,20 @@ const CENSUS = () => {
       off: off(element),
       kind: element.tagName === 'SELECT' ? 'select' : element.getAttribute('role') ?? (element.type === 'checkbox' ? 'checkbox' : 'button'),
       opens: element.getAttribute('aria-haspopup') != null,
+      toggles: element.type === 'checkbox' || element.hasAttribute('aria-pressed'),
     })),
+    /** The controls of a menu, once they are there: some wait for the engine. */
+    async rows(place) {
+      for (const end = performance.now() + 2000; !controls(place).length && performance.now() < end; ) await next()
+      return this.controls(place)
+    },
     /** Where to press the control, once it is there and nothing is over it; else `why` it cannot be pressed. */
     async at(place, wanted) {
       let why = ''
       for (const end = performance.now() + 3000; performance.now() < end; await next()) {
         const element = controls(place).filter((item) => (item.dataset.testid ?? '') === wanted.id && name(item) === wanted.name)[wanted.nth]
         if (!element) {
-          why = `not among ${controls(place).length} there; open: ${over().map((box) => flat(box.innerText).slice(0, 40)).join(' / ') || 'nothing'}`
+          why = `not among ${controls(place).length} there; open: ${over().map((box) => flat(box.innerText).slice(0, 40) || 'an empty one').join(' / ') || 'nothing'}`
           continue
         }
         // (Grey for a moment after the selection came back.)
@@ -150,47 +180,47 @@ const CENSUS = () => {
       }
       return { why }
     },
+    /** Waits until the page no longer looks as `base`: the objects are let go of. */
+    async left() {
+      for (const end = performance.now() + 1000; words() === this.base.words && performance.now() < end; ) await next()
+    },
     /** Waits until the page looks as `base`; what differs otherwise. */
     async back(ms) {
       for (const end = performance.now() + ms; ; await next()) {
-        const now = look()
-        if (same(now, this.base)) return null
+        if (as(this.base)) return null
         if (performance.now() > end) {
+          const now = look()
           if (now.words === this.base.words) return 'the grid is drawn differently'
           const at = [...now.words].findIndex((letter, index) => letter !== this.base.words[index])
           return `"${now.words.slice(Math.max(0, at - 20), at + 20)}" was "${this.base.words.slice(Math.max(0, at - 20), at + 20)}"`.replace(/\s+/g, ' ')
         }
       }
     },
-    /** Undoes what the press did, a step at a time. */
-    async undo() {
-      if (document.querySelector('[data-testid=kit-zoom]').value !== '100%') document.querySelector('[data-testid=sheet-view-zoom-100]')?.click()
-      const button = () => document.querySelector('[data-testid=sheet-undo]')
-      for (const end = performance.now() + 1500; !button().disabled && performance.now() < end; await next()) {
-        const before = look()
-        button().click()
-        // The button greys a moment after the grid is drawn.
-        for (const soon = performance.now() + 400; same(before, look()) && !button().disabled && performance.now() < soon; ) await next()
-        for (const soon = performance.now() + 80; !button().disabled && performance.now() < soon; ) await next()
-      }
+    /** The zoom and the comments beside the sheet are no steps to undo; whether it was zoomed. */
+    async shut() {
+      const zoomed = () => document.querySelector('[data-testid=kit-zoom]').value !== '100%'
+      const was = zoomed()
+      if (was) document.querySelector('[data-testid=sheet-view-zoom-100]')?.click()
+      if (document.querySelector('[data-testid=sheet-comments-panel]')) document.querySelector('[data-testid="sheet-cmd-view.comments"]')?.click()
+      for (const end = performance.now() + 1000; zoomed() && performance.now() < end; ) await next()
+      return was
     },
     /** Keeps how the page looks at rest. */
     async rest(kept) {
       let before = look()
       for (let still = 0; still < 8; ) {
         await next()
-        const now = look()
-        still = same(before, now) ? still + 1 : 0
-        before = now
+        still = as(before) ? still + 1 : 0
+        if (!still) before = look()
       }
       this[kept] = before
     },
     /** Waits for what a press shows, up to `ms`, and until it has all come: what differs from how it looked at `rest`. */
     async answer(ms, rest = 'base') {
-      const shows = (now) => !same(now, this[rest])
-      let now = look()
-      for (const end = performance.now() + ms; !shows(now) && performance.now() < end; now = look()) await next()
-      if (shows(now)) {
+      const shows = () => !as(this[rest])
+      let shown = shows()
+      for (const end = performance.now() + ms; !shown && performance.now() < end; shown = shows()) await next()
+      if (shown) {
         let before = words()
         for (let still = 0, end = performance.now() + 2000; still < 6 && performance.now() < end; ) {
           await next()
@@ -198,7 +228,7 @@ const CENSUS = () => {
           still = before === after ? still + 1 : 0
           before = after
         }
-        now = look()
+        shown = shows()
       }
       const lines = (box) => [
         ...box.innerText.split('\n'),
@@ -206,13 +236,30 @@ const CENSUS = () => {
         ...[...box.querySelectorAll('[placeholder], [aria-label], [title]')].flatMap((item) => ['placeholder', 'aria-label', 'title'].map((key) => item.getAttribute(key))),
       ]
       return {
-        shows: shows(now),
+        shows: shown,
         refused: all('.kui-toast[data-level=error]').map((toast) => flat(toast.innerText)),
         notices: all('.kui-toast').map((toast) => flat(toast.innerText)),
         menus: over().filter((box) => !/dialog/.test(box.getAttribute('role') ?? '')).length,
         windows: all('[role=dialog], [role=alertdialog]').length,
         lines: [...new Set(over().flatMap(lines).filter(Boolean).map(flat))],
       }
+    },
+    /** Where the OK of the window in front is; null for one without (a list, a notice). */
+    ok() {
+      const open = all('[role=dialog], [role=alertdialog]').at(-1)
+      const button = open && all('[data-testid$="-ok"]', open)[0]
+      this.front = open
+      if (!button || off(button)) return null
+      button.scrollIntoView({ block: 'nearest' })
+      const box = button.getBoundingClientRect()
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    },
+    /** Waits until the window in front is done: gone, in another's place, or saying why not. */
+    async done(ms) {
+      const front = () => all('[role=dialog], [role=alertdialog]').at(-1)
+      const was = this.front
+      for (const end = performance.now() + ms; front() === was && !flat(was.querySelector('[role=alert]')?.innerText) && !all('.kui-toast').length && performance.now() < end; ) await next()
+      return all('.kui-toast[data-level=error]').map((toast) => flat(toast.innerText))
     },
     clear() {
       for (const close of document.querySelectorAll('.kui-toast-close')) close.click()
@@ -238,40 +285,73 @@ async function pressAll(e, tab, place, only) {
       if (index) await e.page.keyboard.up('Shift')
     }
   }
+  /** The windows without an OK (a list to work on, a notice, an export), and what had to be done twice. */
+  const lists = []
+  const reopened = []
   let title = ''
   const start = async () => {
     await choose()
     const shown = e.kit.getByTestId(`ribbon-tab-${tab}`)
-    await shown.waitFor()
+    // (On a very busy machine the object is chosen once more; the summary says so.)
+    await shown.waitFor({ timeout: 5000 }).catch(async () => {
+      reopened.push('an object was chosen twice')
+      await choose()
+      await shown.waitFor()
+    }).catch(async () => {
+      const { active, selection, chart, shape, editing } = await e.details()
+      throw new Error(`the tab ${tab} does not come; selected: ${JSON.stringify({ active, selection, chart, shape, editing })}; open: ${await inPage(() => window.census.clear())}`)
+    })
     title = (await shown.innerText()).trim()
     if (tab !== 'File' && (await shown.getAttribute('aria-selected')) !== 'true') await shown.click()
   }
   const away = await e.cellPoint(AWAY)
+  /** The workbook as it is saved. */
+  const saved = async () => (await e.ask('file.saveBytes', { format: 'json' })).base64
+  /** The steps that can be undone. */
+  const steps = async () => (await e.ask('history.list')).undo.length
+  /** As many as there are at rest, and the workbook as it is saved then. */
+  let atRest = 0
+  let kept = ''
   /** Keeps how the page looks at rest, with another cell selected too (the frame round the selection covers its borders). */
   const ready = async () => {
     await inPage(CENSUS)
+    // (The tab first: what is silent would differ from a look at another tab.)
+    await start()
     await e.page.mouse.click(away.x, away.y)
     await inPage(() => window.census.rest('away'))
     await start()
     await inPage(() => window.census.rest('base'))
+    atRest = await steps()
+    kept = await saved()
   }
-  await start()
   await ready()
   const wrong = []
   const paths = new Set()
-  const tally = { pressed: 0, grey: 0, silent: 0, refused: 0 }
-  const reopened = []
+  const tally = { pressed: 0, grey: 0, silent: 0, refused: 0, confirmed: 0, acts: 0 }
 
-  /** The workbook and the editor as before the press. */
-  const restore = async (path) => {
+  /** The workbook and the editor as before the press; `again` presses a button that is its own way back. */
+  const restore = async (path, again) => {
     for (let index = 0; index < 4 && (await inPage(() => window.census.clear())); index += 1) await e.page.keyboard.press('Escape')
     await e.page.keyboard.press('Escape')
-    await choose()
-    await inPage(() => window.census.undo())
+    if (await inPage(() => window.census.shut())) await e.home()
+    for (let more = (await steps()) - atRest; more > 0; more -= 1) await e.ask('edit.undo', { scope: 'person' })
+    if (place !== 'cell') {
+      await e.page.mouse.click(away.x, away.y)
+      // (Chosen again before the page had shown this, they would seem to be back, and their tab go and come under the next press.)
+      await inPage(() => window.census.left())
+    }
     await start()
-    const why = await inPage((ms) => window.census.back(ms), 800)
+    if (REMEMBERED.test(path)) await inPage(() => window.census.rest('base'))
+    let why = await inPage((ms) => window.census.back(ms), again ? 200 : 800)
+    if (why && again) {
+      await again()
+      // The grid moves when the formula bar comes back.
+      await inPage(() => window.census.rest('moved'))
+      await start()
+      why = await inPage((ms) => window.census.back(ms), 800)
+    }
     if (!why) return
-    reopened.push(`${path} (${why})`)
+    reopened.push(`the page was opened again after ${path} (${why})`)
     await reopen(e)
     await ready()
   }
@@ -295,6 +375,26 @@ async function pressAll(e, tab, place, only) {
     if (found.shows) return found
     await e.page.mouse.click(away.x, away.y)
     return inPage(() => window.census.answer(300, 'away'))
+  }
+  /** Presses OK in the window the press opened, as it opened: what it changed is wrong. */
+  const confirm = async (path) => {
+    const ok = await inPage(() => window.census.ok())
+    if (!ok) {
+      lists.push(path)
+      return
+    }
+    if (ACTS[path]) {
+      tally.acts += 1
+      return
+    }
+    const before = await saved()
+    await click(ok)
+    const refused = await inPage((ms) => window.census.done(ms), 3000)
+    tally.confirmed += 1
+    for (const text of refused) if (english(text)) wrong.push(`${path}: its OK is refused in English, "${text}"`)
+    const after = await saved()
+    if (after !== before) wrong.push(`${path}: its OK changes the workbook, and nothing was changed in the window`)
+    else if (after === kept && (await steps()) > atRest) wrong.push(`${path}: a step to undo that changes nothing`)
   }
   const numbered = (list) => list.map((item, index) => ({ ...item, nth: list.slice(0, index).filter((other) => other.id === item.id && other.name === item.name).length }))
   const walk = async (list, trail) => {
@@ -343,8 +443,10 @@ async function pressAll(e, tab, place, only) {
         if (EXEMPT[path]) tally.silent += 1
         else wrong.push(`${path}: nothing to see`)
       }
-      const opened = found.menus && !found.windows ? await inPage((at) => window.census.controls(at), tab === 'File' ? trail.length + 1 : trail.length) : []
-      await restore(path)
+      if (found.windows) await confirm(path)
+      const opened = found.menus && !found.windows ? await inPage((at) => window.census.rows(at), tab === 'File' ? trail.length + 1 : trail.length) : []
+      if (control.opens && !found.windows && !opened.length) wrong.push(`${path}: its menu has nothing to press`)
+      await restore(path, control.toggles && !trail.length ? () => press(trail, control) : undefined)
       if (opened.length && trail.length < 2) await walk(opened, [...trail, control])
     }
   }
@@ -359,8 +461,8 @@ async function pressAll(e, tab, place, only) {
     await walk((await inPage(() => window.census.controls('ribbon'))).filter(({ id }) => !only || only.test(id)), [])
   }
   // The two lists name buttons there are.
-  if (!only) for (const path of [...Object.keys(EXPECTED), ...Object.keys(EXEMPT)]) if (path.startsWith(`${title} › `) && !paths.has(path)) wrong.push(`${path}: no such button`)
-  console.log(`  ${title}: ${tally.pressed} pressed, ${tally.grey} grey, ${tally.refused} rightly refused, ${tally.silent} rightly silent, ${wrong.length} wrong${reopened.length ? `; opened again after ${reopened.join(', ')}` : ''}`)
+  if (!only) for (const path of [EXPECTED, EXEMPT, ACTS].flatMap(Object.keys)) if (path.startsWith(`${title} › `) && !paths.has(path)) wrong.push(`${path}: no such button`)
+  console.log(`  ${title}: ${tally.pressed} pressed, ${tally.grey} grey, ${tally.refused} rightly refused, ${tally.silent} rightly silent, ${tally.confirmed} windows confirmed unchanged, ${tally.acts} whose OK acts, ${wrong.length} wrong${lists.length ? `; without an OK: ${lists.join(', ')}` : ''}${reopened.map((what) => `; ${what}`).join('')}`)
   return wrong
 }
 

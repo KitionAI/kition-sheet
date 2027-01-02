@@ -1025,7 +1025,10 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   // is named after its sheet too.
   const sheetIndex = state ? Math.max(0, state.sheets.indexOf(state.sheet)) : 0
   const sheetCount = state?.sheets.length ?? 1
+  // The parameters an agent has for it, named for a person; `sheet` is an id, and the scopes choose the sheets.
+  const exportFields = useMemo<ExportOptions['fields']>(() => ({ sheet: null, fitToPage: { label: t('exportFitToPage') }, bom: { label: t('exportBom') }, scale: { label: t('exportScale') } }), [t])
   const exportOptions: ExportOptions = {
+    fields: exportFields,
     scopes: [
       { id: 'workbook', label: t('exportWorkbook'), formats: ['pdf'], params: () => ({ pages: `1-${sheetCount}` }) },
       { id: 'sheet', label: t('exportSheet'), formats: ['pdf', 'csv', 'html', 'png'], params: () => ({ pages: String(sheetIndex + 1) }) },

@@ -341,10 +341,23 @@ function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInf
     })
   }
 
-  /** What only a printed page or the file shows, turned on or off. */
+  /** What only a printed page, the file or a refusal shows, turned on or off. */
   const turn = async (id: string, key: string) => {
     const now = await answer<Record<string, boolean>>(id, {})
     if (now) say(id, t(`${key}:${now[key] ? 'on' : 'off'}`))
+  }
+
+  /** Protect Sheet and Unprotect Sheet: what shows otherwise is a lock on the sheet's tab. */
+  const protect = async (id: 'sheet.protect' | 'sheet.unprotect') => {
+    const was = state.tabs.find((tab) => tab.name === state.sheet)?.protected
+    if (id === 'sheet.unprotect' && !was) say(id, t('sheetNotProtected', { sheet: state.sheet }))
+    else if (await does(id, {})) say(id, t(id === 'sheet.protect' ? 'sheetProtected' : 'sheetUnprotected', { sheet: state.sheet }))
+  }
+
+  const deleteThreads = async () => {
+    const count = async () => (await answer<unknown[]>('comment.list'))?.length
+    const was = await count()
+    if ((await does('comment.delete', {})) && was != null && (await count()) === was) say('comment.delete', t('threadsNone'))
   }
 
   const note = async () => {
@@ -405,6 +418,10 @@ function windows({ editor, state, t, phrase }: { editor: Editor; state: SheetInf
     'workbook.statistics': statistics,
     'accessibility.check': accessibility,
     'comment.addNote': note,
+    'comment.delete': deleteThreads,
+    'sheet.protect': () => protect('sheet.protect'),
+    'sheet.unprotect': () => protect('sheet.unprotect'),
+    'workbook.protect': () => turn('workbook.protect', 'protectedStructure'),
     'view.customViews': customViews,
     'pivot.recommended': suggestions,
     'data.circleInvalid': circleInvalid,

@@ -1,0 +1,17 @@
+format: 1
+id: regressions/issue-export-window-in-chinese
+feature: sheet.editor.ribbon-answers
+intent: >-
+  The rows of File > Export are pressed in the Chinese editor too: its window has its settings in the editor's language.
+  They were named after an agent's parameters (Fit to page, Bom, Scale), and one asked for the id of a sheet.
+layer: gate
+dimension: function
+source: { kind: probe, from: web/tests/hand/census.mjs, license: owned }
+input: []
+steps:
+  - exec: { cmd: [pnpm, --dir, web, exec, node, tests/hand/census.mjs, chromium, File] }
+expected:
+  - { actual: out:exit, compare: exit, value: 0 }
+requires: [chromium]
+timeout_s: 300
+since: "2027-01-02"
