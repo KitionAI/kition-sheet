@@ -526,19 +526,23 @@ fn show_formulas(s: &mut Session, p: &Json) -> Result<Json> {
     })
 }
 
+/// The most cells Error Checking lists; `unlisted` counts those after them.
+const LISTED_ERRORS: usize = 10_000;
+
 fn error_checking(s: &mut Session, _: &Json) -> Result<Json> {
     let d = s.doc()?;
     let mut out = Vec::new();
+    let mut unlisted = 0;
     for sh in &d.wb.sheets {
         for (c, cell) in sh.cells.iter() {
-            if let Some(e) = cell.value.as_error() {
-                out.push(
-                    json!({"sheet": sh.name, "cell": c.a1(), "error": e.as_str(), "formula": cell.formula.as_ref().map(|f| format!("={}", f.text))}),
-                );
+            let Some(e) = cell.value.as_error() else { continue };
+            if out.len() >= LISTED_ERRORS {
+                unlisted += 1;
+                continue;
             }
-            if out.len() >= 10_000 {
-                break;
-            }
+            out.push(
+                json!({"sheet": sh.name, "cell": c.a1(), "error": e.as_str(), "formula": cell.formula.as_ref().map(|f| format!("={}", f.text))}),
+            );
         }
     }
     // The cells caught in circular references (they show 0), as calc left them on each sheet.
@@ -547,7 +551,11 @@ fn error_checking(s: &mut Session, _: &Json) -> Result<Json> {
             .iter()
             .flat_map(|sh| sh.circular.iter().map(move |c| format!("{}!{}", kition_sheet_formula::quote_sheet(&sh.name), c.a1())))
             .collect();
-    Ok(json!({"errors": out, "circular": circ}))
+    let mut found = json!({"errors": out, "circular": circ});
+    if unlisted > 0 {
+        found["unlisted"] = json!(unlisted);
+    }
+    Ok(found)
 }
 
 fn evaluate_formula(s: &mut Session, p: &Json) -> Result<Json> {

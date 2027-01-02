@@ -105,3 +105,19 @@ fn a_name_of_another_sheet_is_gone_to_by_its_sheet_and_name() {
     let gone = run(&mut s, "edit.goTo", json!({ "reference": "'East 2'!Rates" }));
     assert_eq!((gone, s.doc().unwrap().wb.active_sheet), (json!({ "selection": "C3:C5", "active": "C3" }), 1));
 }
+
+#[test]
+fn error_checking_counts_the_errors_it_does_not_list() {
+    let mut s = book();
+    run(&mut s, "range.setValues", json!({ "range": "A1:A10003", "values": vec![["=NA()"]; 10_003] }));
+    run(&mut s, "sheet.insert", json!({ "name": "Other" }));
+    run(&mut s, "range.setValues", json!({ "range": "B2", "values": [["=1/0", "=2"]] }));
+    let found = run(&mut s, "formula.errorChecking", json!({}));
+    assert_eq!((found["errors"].as_array().unwrap().len(), &found["unlisted"]), (10_000, &json!(4)));
+
+    // All of them listed, there is nothing else to count.
+    run(&mut s, "sheet.activate", json!({ "sheet": "Sheet1" }));
+    run(&mut s, "edit.clearAll", json!({ "range": "A1:A10003" }));
+    let found = run(&mut s, "formula.errorChecking", json!({}));
+    assert_eq!(found, json!({ "errors": [{ "sheet": "Other", "cell": "B2", "error": "#DIV/0!", "formula": "=1/0" }], "circular": [] }));
+}

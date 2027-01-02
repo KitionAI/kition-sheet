@@ -2635,7 +2635,7 @@
   }
  },
  "formula.errorChecking": {
-  "description": "Lists cells whose formulas end in errors (#DIV/0!, #REF!, #NAME?…) and circular references on the active sheet.",
+  "description": "Lists the workbook's cells that hold an error (#DIV/0!, #REF!, #NAME?…) and those in circular references; `unlisted` counts the errors left out of a very long list.",
   "output": {
    "additionalProperties": true,
    "properties": {
@@ -2644,6 +2644,9 @@
     },
     "errors": {
      "type": "array"
+    },
+    "unlisted": {
+     "type": "number"
     }
    },
    "type": "object"

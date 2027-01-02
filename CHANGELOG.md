@@ -30,6 +30,9 @@
 - Advanced Filter and Consolidate ask for their ranges, and Picture lets a file be chosen; each used to fail or show the names
   an agent uses. Link, Go To Special and Series ask in the editor's language for what a person decides, and the themes are
   named in it.
+- Scenario Manager, Manage Rules and Error Checking show a list to work on, where nothing was shown: a scenario is made,
+  shown and deleted, a rule moved and deleted, an error gone to. Next Comment, Previous Comment and Show All Notes say when
+  there is none. `formula.errorChecking` counts the errors it leaves out of a very long list (`unlisted`).
 
 ## 0.2.2027010117
 

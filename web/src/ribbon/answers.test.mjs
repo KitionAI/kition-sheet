@@ -4,7 +4,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { CATALOGS } from '../strings.ts'
-import { absolute, besides, isCell, isRange, listed, nameOn, placed, spansOf } from './answers.ts'
+import { ruleText } from './ruleText.ts'
+import { absolute, besides, cellsOf, isCell, isRange, listed, nameOn, placed, spansOf } from './answers.ts'
 
 test('the columns and rows of a selection', () => {
   assert.deepEqual(spansOf('B2:C4,E1', false), [[1, 2], [4, 4]])
@@ -50,6 +51,30 @@ test('what reads as cells', () => {
 test('a list of places, one on a line or with a comma or a semicolon between them', () => {
   assert.deepEqual(listed("North!A1:C9\n 'East, West'!A1:C9 ;B2，C3\n\n"), ['North!A1:C9', "'East, West'!A1:C9", 'B2', 'C3'])
   assert.deepEqual(listed(''), [])
+})
+
+test('the cells a scenario changes, one by one', () => {
+  assert.deepEqual(cellsOf('B2:C3', 32), ['B2', 'C2', 'B3', 'C3'])
+  assert.deepEqual(cellsOf('$b$2, Plan!D1:D2, B2', 32), ['B2', 'Plan!D1', 'Plan!D2'])
+  assert.equal(cellsOf('A1:A33', 32), null, 'more than a scenario keeps')
+  assert.equal(cellsOf('B:B', 32), null)
+})
+
+test('a conditional formatting rule is told in the words of its menu', () => {
+  const t = (key, params = {}) => CATALOGS['en-US'][key].replace(/\{(\w+)\}/g, (_, name) => String(params[name]))
+  for (const [rule, text] of [
+    [{ kind: 'cellValue', operator: 'greaterThan', value: '100' }, 'Greater than 100'],
+    [{ kind: 'cellValue', operator: 'between', value: '1', secondValue: '=B1' }, 'Between 1 and =B1'],
+    [{ kind: 'containsText', text: 'late' }, 'Text contains “late”'],
+    [{ kind: 'top', count: 10 }, 'Top 10'],
+    [{ kind: 'top', count: 0.1, percent: true, bottom: true }, 'Bottom 10%'],
+    [{ kind: 'aboveAverage', below: true, equal: true }, 'Equal to or below average'],
+    [{ kind: 'aboveAverage', standardDeviations: 2 }, '2 standard deviations above average'],
+    [{ kind: 'timePeriod', period: 'last7Days' }, 'Date: Last 7 Days'],
+    [{ kind: 'expression', formula: '=A1>B1' }, 'Formula: =A1>B1'],
+    [{ kind: 'dataBar' }, 'Data bars'],
+    [{ kind: 'aKindToCome' }, 'Another rule'],
+  ]) assert.equal(ruleText(rule, t), text)
 })
 
 test('every theme the engine has is named in each language', () => {

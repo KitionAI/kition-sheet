@@ -1,5 +1,6 @@
 import { base64, toast } from '@kition/base/editor'
 import { openAsk, type AskField } from '../AskDialog'
+import { tell } from '../SheetDialogs'
 import { isRange, spansOf } from './answers'
 import type { WindowTools } from './useRibbonWindows'
 
@@ -8,7 +9,7 @@ const PICTURES = ['png', 'jpg', 'jpeg']
 const SPECIAL = ['blanks', 'constants', 'formulas', 'numbers', 'text', 'errors', 'comments', 'conditionalFormats', 'dataValidation', 'visible', 'currentRegion', 'lastCell']
 const DATE_UNITS = ['day', 'weekday', 'month', 'year']
 
-/** Insert Picture and Link, the Home tab's Go To Special and Series. */
+/** Insert Picture and Link, the Home tab's Go To Special and Series, and the comments there may be none of. */
 export function editWindows({ editor: { run, host }, state, t, title, answer, does }: WindowTools): Record<string, () => unknown> {
   const choices = (prefix: string, values: string[]) => values.map((value) => ({ value, label: t(`${prefix}:${value}`) }))
 
@@ -91,10 +92,24 @@ export function editWindows({ editor: { run, host }, state, t, title, answer, do
     })
   }
 
+  /** The next comment or the one before, or that there is none. */
+  const comment = async (id: 'comment.next' | 'comment.previous') => {
+    const found = await answer<{ id?: string } | null>(id)
+    if (!found?.id) tell(title(id), t('commentsNone'), 'sheet-no-comments')
+  }
+  const notes = async () => {
+    const threads = state.notesShown ? [] : ((await answer<Array<{ note?: boolean }>>('comment.list')) ?? [])
+    if (state.notesShown || threads.some((thread) => thread.note)) await run('view.notes', {})
+    else tell(title('view.notes'), t('notesNone'), 'sheet-no-notes')
+  }
+
   return {
     'image.insert': picture,
     'link.insert': link,
     'edit.goToSpecial': special,
     'edit.fillSeries': series,
+    'comment.next': () => comment('comment.next'),
+    'comment.previous': () => comment('comment.previous'),
+    'view.notes': notes,
   }
 }

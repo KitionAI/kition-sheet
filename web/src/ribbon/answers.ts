@@ -49,3 +49,17 @@ export function listed(text: string): string[] {
   const places = text.match(/(?:'(?:[^']|'')*'|[^'\n;；,，])+/g) ?? []
   return places.map((place) => place.trim()).filter(Boolean)
 }
+
+/** The cells a list of places names, row by row, each once and with its sheet when it is named; null for more than `most`. */
+export function cellsOf(text: string, most: number): string[] | null {
+  const cells = new Set<string>()
+  for (const place of listed(text)) {
+    const at = place.lastIndexOf('!') + 1
+    const area = place.slice(at).replaceAll('$', '').toUpperCase()
+    const [[top, bottom]] = spansOf(area, true)
+    const [[left, right]] = spansOf(area, false)
+    if ((bottom - top + 1) * (right - left + 1) > most) return null
+    for (let row = top; row <= bottom; row += 1) for (let col = left; col <= right; col += 1) cells.add(`${place.slice(0, at)}${letters(col)}${row + 1}`)
+  }
+  return cells.size > most ? null : [...cells]
+}

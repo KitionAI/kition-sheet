@@ -36,6 +36,12 @@ const why = async (e, window) => {
   await e.until(async () => (await line.innerText()) !== '', 20)
   return line.innerText()
 }
+/** What-If Analysis has Scenario Manager among its rows, or a button of its own in a wide window. */
+const openScenarios = async (e, row) => {
+  await showTab(e, 'data')
+  if (!(await button(e, 'Scenario Manager').count())) return row('What-If Analysis', 'Scenario Manager', 'sheet-scenarios')
+  return press(e, 'data', 'Scenario Manager', 'sheet-scenarios')
+}
 const gone = async (e, window) => {
   await e.until(async () => (await e.kit.getByTestId(window).count()) === 0, 40)
   assert.equal(await e.kit.getByTestId(window).count(), 0, `${window} closes (${await e.kit.getByTestId(window).allInnerTexts()})`)
@@ -595,6 +601,119 @@ const list = [
     await gone(e, 'sheet-consolidate')
     await e.until(async () => (await e.ask('cell.get', { cell: 'Parts!H2' })).value === 5, 30)
     assert.deepEqual((await e.ask('sheet.read', { sheet: 'Parts', range: 'G1:H3' })).values.slice(1), [['Pens', 5], ['Ink', 7]])
+  }],
+  ['scenarios', async (e) => {
+    await sheet(e, 'Plan', [['Price', 2], ['Count', 3]])
+    await e.agent([{ command: 'cell.set', params: { cell: 'B3', input: '=B1*B2' } }])
+    await choose(e, 'B1', 'B2')
+    const row = (menuName, name, window) => pressRow(e, 'data', menuName, name, window)
+    const none = await openScenarios(e, row)
+    assert.match(await none.innerText(), /no scenario yet/)
+    for (const [name, values] of [['High', { B1: '5', B2: '10' }], ['Low', { B1: '1' }]]) {
+      if (name === 'Low') await openScenarios(e, row)
+      await e.kit.getByTestId('sheet-scenarios-add').click()
+      await e.until(() => e.kit.getByTestId('sheet-scenario-add').isVisible(), 30)
+      assert.equal(await e.kit.getByTestId('sheet-scenario-add-changing').inputValue(), 'B1:B2')
+      await fill(e, 'sheet-scenario-add', { name })
+      await e.page.keyboard.press('Enter')
+      await e.until(() => e.kit.getByTestId('sheet-scenario-values').isVisible(), 30)
+      assert.equal(await e.kit.getByTestId('sheet-scenario-values-B2').inputValue(), '3', 'the value there is')
+      await fill(e, 'sheet-scenario-values', values)
+      await e.page.keyboard.press('Enter')
+      await gone(e, 'sheet-scenario-values')
+    }
+    await openScenarios(e, row)
+    assert.deepEqual(await rows(e, 'sheet-scenarios'), ['High B1 = 5, B2 = 10', 'Low B1 = 1, B2 = 3'])
+    await e.kit.getByTestId('sheet-scenarios-show').click()
+    await gone(e, 'sheet-scenarios')
+    await e.until(async () => (await e.ask('cell.get', { cell: 'Plan!B3' })).value === 50, 30)
+    assert.equal((await e.ask('cell.get', { cell: 'Plan!B3' })).value, 50)
+    // A summary of them on a sheet of its own.
+    await e.click('B3')
+    await openScenarios(e, row)
+    await e.kit.getByTestId('sheet-scenarios-summary').click()
+    await e.until(() => e.kit.getByTestId('sheet-scenario-summary').isVisible(), 30)
+    assert.equal(await e.kit.getByTestId('sheet-scenario-summary-resultCells').inputValue(), 'B3', 'the formula selected')
+    const sheets = (await e.details()).sheets.length
+    await e.kit.getByTestId('sheet-scenario-summary-ok').click()
+    await gone(e, 'sheet-scenario-summary')
+    await e.until(async () => (await e.details()).sheets.length === sheets + 1, 30)
+    assert.equal((await e.details()).sheets.length, sheets + 1)
+    await e.kit.getByTestId('sheet-tab-Plan').click()
+    await e.until(async () => (await e.details()).sheet === 'Plan', 30)
+    await openScenarios(e, row)
+    await e.kit.getByTestId('sheet-scenarios-delete').click()
+    await e.until(async () => (await rows(e, 'sheet-scenarios')).length === 1, 30)
+    assert.deepEqual(await rows(e, 'sheet-scenarios'), ['Low B1 = 1, B2 = 3'])
+    await close(e, 'sheet-scenarios')
+  }],
+  ['rules', async (e) => {
+    await sheet(e, 'Coloured', [[5], [15], [25]])
+    await pressRow(e, 'home', 'Conditional Formatting', 'Manage Rules', 'sheet-rules')
+    assert.match(await e.kit.getByTestId('sheet-rules').innerText(), /Coloured has no conditional formatting rule/)
+    await close(e, 'sheet-rules')
+    await e.agent([
+      { command: 'sheet.activate', params: { sheet: 'Coloured' } },
+      { command: 'conditionalFormat.apply', params: { range: 'A1:A3', rule: { kind: 'dataBar' } } },
+      { command: 'conditionalFormat.apply', params: { range: 'A1:A2', rule: { kind: 'cellValue', operator: 'greaterThan', value: '10', style: { font: { bold: true } } } } },
+    ])
+    await pressRow(e, 'home', 'Conditional Formatting', 'Manage Rules', 'sheet-rules')
+    const first = await rows(e, 'sheet-rules')
+    assert.deepEqual([...first].sort(), ['Data bars on A1:A3', 'Greater than 10 on A1:A2'])
+    assert(await e.kit.getByTestId('sheet-rules-up').isDisabled(), 'the first is not moved up')
+    await e.kit.getByTestId('sheet-rules-down').click()
+    await e.until(async () => (await rows(e, 'sheet-rules'))[1] === first[0], 30)
+    assert.deepEqual(await rows(e, 'sheet-rules'), [first[1], first[0]])
+    assert(await e.kit.getByTestId('sheet-rules-down').isDisabled(), 'it stays chosen, and is the last now')
+    await e.kit.getByTestId('sheet-rules-delete').click()
+    await e.until(async () => (await rows(e, 'sheet-rules')).length === 1, 30)
+    assert.deepEqual(await rows(e, 'sheet-rules'), [first[1]])
+    await e.kit.getByTestId('sheet-rules-select').click()
+    const range = first[1].split(' on ')[1]
+    await e.until(async () => (await e.details()).selection === range, 30)
+    assert.equal((await e.details()).selection, range)
+  }],
+  ['errors', async (e) => {
+    await sheet(e, 'Broken', [['Rate', 4]])
+    const found = async () => (await e.ask('formula.errorChecking'))
+    if ((await found()).errors.length + (await found()).circular.length === 0) {
+      const none = await press(e, 'formulas', 'Error Checking', 'sheet-errors')
+      assert.match(await none.innerText(), /No cell of this workbook has an error/)
+      await close(e, 'sheet-errors')
+    }
+    await e.agent([{ command: 'cell.set', params: { cell: 'Broken!C7', input: '=B1/0' } }, { command: 'cell.set', params: { cell: 'Broken!D7', input: '=D7+1' } }])
+    await press(e, 'formulas', 'Error Checking', 'sheet-errors')
+    const shown = await rows(e, 'sheet-errors')
+    assert(shown.includes('C7 =B1/0 #DIV/0!') && shown.includes('D7 The formula refers to its own cell'), JSON.stringify(shown))
+    await e.kit.getByTestId('sheet-errors-list').getByRole('option').filter({ hasText: 'C7' }).click()
+    await e.kit.getByTestId('sheet-errors-go').click()
+    await e.until(async () => (await e.details()).active === 'C7', 30)
+    assert.equal((await e.details()).active, 'C7')
+  }],
+  ['no-comments', async (e) => {
+    await sheet(e, 'Quiet')
+    for (const thread of await e.ask('comment.list')) await e.agent([{ command: 'comment.delete', params: { id: thread.id } }])
+    for (const name of ['Next Comment', 'Previous Comment']) {
+      const told = await press(e, 'review', name, 'sheet-no-comments')
+      assert.match(await told.innerText(), /This workbook has no comments/)
+      await e.page.keyboard.press('Escape')
+      await gone(e, 'sheet-no-comments')
+    }
+    const told = await press(e, 'review', 'Show All Notes', 'sheet-no-notes')
+    assert.match(await told.innerText(), /This workbook has no notes/)
+    await e.page.keyboard.press('Escape')
+    await gone(e, 'sheet-no-notes')
+    // With one, they do what they say.
+    await e.agent([{ command: 'comment.addNote', params: { cell: 'Quiet!C4', body: 'Ask' } }])
+    await showTab(e, 'review')
+    await button(e, 'Next Comment').click()
+    await e.until(async () => (await e.details()).active === 'C4', 30)
+    assert.equal((await e.details()).active, 'C4')
+    await button(e, 'Show All Notes').click()
+    await e.until(async () => (await e.details()).notesShown === true, 30)
+    assert.equal((await e.details()).notesShown, true)
+    await button(e, 'Show All Notes').click()
+    await e.until(async () => (await e.details()).notesShown !== true, 30)
   }],
   ['link', async (e) => {
     await sheet(e, 'Linked', [['Prices', 12.5]])

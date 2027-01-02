@@ -1,0 +1,31 @@
+format: 1
+id: regressions/issue-lists-to-work-on
+feature: sheet.editor.ribbon-answers
+intent: >-
+  Scenario Manager, Manage Rules and Error Checking list what there is and what can be done with it: a scenario is
+  made, shown, summed up and deleted; a rule is moved, selected and deleted; an error is gone to. Each says so when
+  there is nothing, as do Next Comment, Previous Comment and Show All Notes. The answer about errors counts those it
+  leaves out of a very long list.
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/tests/hand/ribbon-answers.mjs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: told_as_it_is
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/ribbon-answers.mjs, chromium, scenarios, rules, errors, no-comments]
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 300
+since: "2027-01-01"

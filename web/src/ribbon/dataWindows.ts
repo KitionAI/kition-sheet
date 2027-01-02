@@ -1,10 +1,18 @@
+import { openAnswer } from '../AnswerDialog'
 import { openAsk } from '../AskDialog'
 import { tell } from '../SheetDialogs'
-import { listed, isRange, placed } from './answers'
+import { cellsOf, listed, isRange, placed } from './answers'
+import { ruleText, type Rule } from './ruleText'
 import type { WindowTools } from './useRibbonWindows'
 
-/** What the Data tab's filter and totals are made from. */
-export function dataWindows({ state, t, title, answer, does, cellsField, badCells, several }: WindowTools): Record<string, () => unknown> {
+/** The cells a scenario keeps, at most (the engine's limit). */
+const MAX_CHANGING = 32
+
+type Scenario = { name: string; changing: string; values: unknown[]; comment?: string }
+type Value = string | number | boolean | null
+
+/** The Data tab's windows, and the rules of Conditional Formatting: lists to work on, and what a filter or a total is made from. */
+export function dataWindows({ editor: { run }, state, t, title, answer, does, may, goTo, cellsField, badCells, several }: WindowTools): Record<string, () => unknown> {
   const advancedFilter = () =>
     openAsk({
       title: t('advancedTitle'),
@@ -48,8 +56,135 @@ export function dataWindows({ state, t, title, answer, does, cellsField, badCell
       },
     })
 
+  /** A new scenario: its name and its cells, then the value each cell is to have in it. */
+  const addScenario = (taken: string[]) =>
+    openAsk({
+      title: t('scenarioAddTitle'),
+      testId: 'sheet-scenario-add',
+      fields: [
+        { key: 'name', label: t('scenarioName') },
+        { key: 'changing', label: t('scenarioCells'), value: state.selection, hint: t('scenarioCellsHint') },
+        { key: 'comment', label: t('nameComment'), hint: t('askOptional'), optional: true },
+      ],
+      onOk: async ({ name, changing, comment }) => {
+        if (taken.some((other) => other.toLowerCase() === name.toLowerCase())) return t('scenarioTaken', { name })
+        const none = listed(changing).find((place) => !isRange(place))
+        if (none != null) return t('askNotRange', { text: none })
+        const cells = cellsOf(changing, MAX_CHANGING)
+        if (!cells?.length) return t('scenarioTooMany', { count: MAX_CHANGING })
+        const fields = []
+        for (const cell of cells) {
+          const held = await answer<{ input: string; formula: string | null; value: Value }>('cell.get', { cell })
+          if (!held) return false
+          fields.push({ key: cell, label: cell, value: held.formula ? String(held.value ?? '') : held.input, optional: true })
+        }
+        openAsk({
+          title: t('scenarioValuesTitle', { name }),
+          testId: 'sheet-scenario-values',
+          about: t('scenarioValuesAbout'),
+          fields,
+          start: cells[0],
+          onOk: (values) => does('data.scenarioAdd', { name, changing: cells.join(','), values: cells.map((cell) => values[cell]), ...(comment ? { comment } : {}) }),
+        })
+        return true
+      },
+    })
+
+  const summary = () =>
+    openAsk({
+      title: t('scenarioSummaryTitle'),
+      testId: 'sheet-scenario-summary',
+      about: t('scenarioSummaryAbout'),
+      fields: [{ key: 'resultCells', label: t('scenarioResult'), value: state.content.startsWith('=') ? state.active : '', hint: t('scenarioCellsHint'), optional: true }],
+      onOk: async ({ resultCells }) => {
+        const none = listed(resultCells).find((place) => !isRange(place))
+        if (none != null) return t('askNotRange', { text: none })
+        return does('data.scenarioSummary', resultCells ? { resultCells: listed(resultCells).join(',') } : {})
+      },
+    })
+
+  const scenarios = async () => {
+    const found = (await answer<{ scenarios: Scenario[] }>('data.scenarioManager'))?.scenarios
+    if (!found) return
+    const named = (key: string) => found[Number(key)].name
+    openAnswer({
+      title: title('data.scenarioManager'),
+      testId: 'sheet-scenarios',
+      about: t('scenarioAbout'),
+      rows: found.map((item, index) => {
+        const cells = item.changing.split(',')
+        const values = cells.map((cell, at) => `${cell} = ${item.values[at] ?? ''}`).join(t('listComma'))
+        return { key: String(index), label: item.name, detail: item.comment ? `${values} · ${item.comment}` : values }
+      }),
+      none: t('scenarioNone'),
+      actions: may('data.scenarioAdd')
+        ? [
+            ...(found.length ? [{ id: 'show', label: t('viewsShow'), run: (key: string) => run('data.scenarioShow', { name: named(key) }) }] : []),
+            { id: 'add', label: t('scenarioAdd'), always: true, run: () => addScenario(found.map((item) => item.name)) },
+            { id: 'summary', label: t('scenarioSummary'), run: summary },
+            {
+              id: 'delete',
+              label: t('nameDelete'),
+              stays: true,
+              run: async (key) => {
+                if (await does('data.scenarioDelete', { name: named(key) })) await scenarios()
+              },
+            },
+          ]
+        : [],
+    })
+  }
+
+  const rules = async (chosen = 0) => {
+    const found = (await answer<{ rules: Array<{ ranges: string[]; rule: Rule }> }>('conditionalFormat.manageRules'))?.rules
+    if (!found) return
+    /** Changes the order or the list, and shows it again with the rule `next` chosen. */
+    const change = (params: (at: number) => Record<string, number>, next: (at: number) => number) => async (key: string) => {
+      if (await does('conditionalFormat.manageRules', params(Number(key)))) await rules(next(Number(key)))
+    }
+    openAnswer({
+      title: title('conditionalFormat.manageRules'),
+      testId: 'sheet-rules',
+      about: t('rulesAbout'),
+      rows: found.map(({ ranges, rule }, index) => ({ key: String(index), label: ruleText(rule, t), detail: t('rulesCells', { cells: ranges.join(t('listComma')) }) })),
+      chosen: found.length ? String(Math.min(chosen, found.length - 1)) : undefined,
+      none: t('rulesNone', { sheet: state.sheet }),
+      actions: found.length
+        ? [
+            { id: 'select', label: t('rulesSelect'), run: (key) => run('select.set', { range: found[Number(key)].ranges.join(',') }) },
+            { id: 'up', label: t('rulesUp'), stays: true, off: (key) => key === '0', run: change((at) => ({ moveUp: at }), (at) => at - 1) },
+            { id: 'down', label: t('rulesDown'), stays: true, off: (key) => Number(key) === found.length - 1, run: change((at) => ({ moveDown: at }), (at) => at + 1) },
+            { id: 'delete', label: t('nameDelete'), stays: true, run: change((at) => ({ delete: at }), (at) => at) },
+          ]
+        : [],
+    })
+  }
+
+  const errors = async () => {
+    type Found = { errors: Array<{ sheet: string; cell: string; error: string; formula: string | null }>; circular: string[]; unlisted?: number }
+    const found = await answer<Found>('formula.errorChecking')
+    if (!found) return
+    const here = placed(state.sheet, '')
+    const rows = [
+      ...found.errors.map((item) => ({ at: placed(item.sheet, item.cell), detail: item.formula ?? undefined, value: item.error })),
+      // These show 0, not an error.
+      ...found.circular.map((at) => ({ at, detail: t('errorsCircular'), value: undefined })),
+    ]
+    openAnswer({
+      title: title('formula.errorChecking'),
+      testId: 'sheet-errors',
+      about: found.unlisted ? t('errorsSome', { count: found.errors.length, all: found.errors.length + found.unlisted }) : t('errorsAbout'),
+      rows: rows.map(({ at, ...row }, index) => ({ key: String(index), label: at.startsWith(here) ? at.slice(here.length) : at, ...row })),
+      none: t('errorsNone'),
+      actions: rows.length ? [{ id: 'go', label: t('goToOk'), run: (key: string) => void goTo(rows[Number(key)].at) }] : [],
+    })
+  }
+
   return {
     'data.advancedFilter': advancedFilter,
     'data.consolidate': consolidate,
+    'data.scenarioManager': scenarios,
+    'conditionalFormat.manageRules': () => rules(),
+    'formula.errorChecking': errors,
   }
 }
