@@ -108,6 +108,7 @@
   cells without one.
 - Protect Sheet, Unprotect Sheet, Protect Workbook and Delete Comment say what they did, or that there was nothing to do. The
   Export window names its settings in the editor's language, and no longer asks for an id of a sheet.
+- A sheet with many large photographs no longer decodes them all again at every step of the zoom.
 
 ## 0.2.2027010117
 

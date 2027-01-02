@@ -6,16 +6,17 @@ use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
-use image::RgbaImage;
 use image::imageops::{crop_imm, thumbnail};
+use image::{DynamicImage, RgbaImage};
 use kition_office_core::stored::{Crop, NO_CROP};
 
 use crate::draw::{Canvas, Rect};
 
 /// The largest picture that is decoded (as printing decodes), in pixels.
 const MOST_PIXELS: u64 = 60_000_000;
-/// The longest side a decoded picture is kept with.
+/// The longest side a decoded picture is kept with, and the side it is kept with when there are more than fit.
 const KEPT_SIDE: u32 = 2048;
+const SMALL_SIDE: u32 = 1024;
 /// The largest size a picture is kept scaled to, in pixels: one drawn larger is scaled where it shows.
 const SCALED_PIXELS: f64 = 8_000_000.0;
 /// The bytes kept of the decoded pictures, and of those at the size they are drawn at.
@@ -94,9 +95,9 @@ impl Pictures {
             canvas.image(&image, w as usize, h as usize, card.x0, card.y0, area);
             return true;
         }
-        let Some(picture) = self.picture(id, data) else { return false };
-        let (pw, ph) = (f64::from(picture.width()), f64::from(picture.height()));
         let [left, top, right, bottom] = crop.map(|cut| cut.clamp(0.0, 1.0));
+        let Some(picture) = self.picture(id, data, w / (1.0 - left - right), h / (1.0 - top - bottom)) else { return false };
+        let (pw, ph) = (f64::from(picture.width()), f64::from(picture.height()));
         let part = Rect { x0: pw * left, y0: ph * top, x1: pw * (1.0 - right), y1: ph * (1.0 - bottom) };
         if part.is_empty() {
             return true;
@@ -132,9 +133,13 @@ impl Pictures {
         self.draw(canvas, data, NO_CROP, Rect { x0, y0, x1: x0 + w, y1: y0 + h }, cell)
     }
 
-    fn picture(&mut self, id: u64, data: &[u8]) -> Option<Arc<RgbaImage>> {
+    /// The picture `data`, decoded, with pixels enough to draw the whole of it `w` × `h` (or all it has).
+    fn picture(&mut self, id: u64, data: &[u8], w: f64, h: f64) -> Option<Arc<RgbaImage>> {
         if let Some(image) = self.decoded.get(id) {
-            return Some(image);
+            let side = image.width().max(image.height());
+            if side != SMALL_SIDE || size(data).is_none_or(|(pw, ph)| (w / pw).max(h / ph).min(1.0) * pw.max(ph) <= f64::from(side)) {
+                return Some(image);
+            }
         }
         if self.unknown.contains(&id) {
             return None;
@@ -143,17 +148,32 @@ impl Pictures {
             self.unknown.insert(id);
             return None;
         };
+        self.make_room(image.as_raw().len());
         Some(self.decoded.keep(id, image))
+    }
+
+    /// Makes the decoded pictures smaller, the one drawn longest ago first, until `bytes` more fit: on a sheet with many
+    /// photographs each is small on the screen, and a step of the zoom must not decode them all again.
+    fn make_room(&mut self, bytes: usize) {
+        let kept = &mut self.decoded;
+        while kept.bytes + bytes > kept.limit {
+            let large = kept.images.values_mut().filter(|(image, _)| image.width().max(image.height()) > SMALL_SIDE);
+            let Some((image, _)) = large.min_by_key(|(_, asked)| *asked) else { break };
+            let small = DynamicImage::ImageRgba8(RgbaImage::clone(image)).thumbnail(SMALL_SIDE, SMALL_SIDE).to_rgba8();
+            kept.bytes -= image.as_raw().len() - small.as_raw().len();
+            *image = Arc::new(small);
+        }
     }
 }
 
-/// Which picture `data` is: from its length and pieces all over it, as it is asked for at every drawing.
+/// Which picture `data` is: from its length, pieces all over it and its end, as it is asked for at every drawing.
 fn named(data: &[u8]) -> u64 {
     let mut hasher = DefaultHasher::new();
     data.len().hash(&mut hasher);
     for piece in data.chunks(64).step_by((data.len() / 64 / 256).max(1)) {
         piece.hash(&mut hasher);
     }
+    data[data.len().saturating_sub(64)..].hash(&mut hasher);
     hasher.finish()
 }
 
@@ -243,6 +263,45 @@ mod tests {
         for data in [&[][..], b"GIF89a and so on"] {
             assert!(!pictures.draw(&mut canvas, data, NO_CROP, clip, clip));
             assert!(!pictures.draw_in_cell(&mut canvas, data, clip, 1.0));
+        }
+    }
+    /// With more photographs than fit, each is kept smaller: none is decoded again at the next step of the zoom, and one
+    /// drawn larger has all its pixels. Case: `regressions/issue-many-photographs-zoom`.
+    #[test]
+    fn many_photographs_stay_decoded() {
+        let bytes: Vec<_> = (0..6u8).map(|n| png(&RgbaImage::from_pixel(2048, 32, image::Rgba([40 * n, 0, 0, 255])))).collect();
+        let mut pictures = Pictures { decoded: Kept::new(4 * 2048 * 32 * 4), ..Default::default() };
+        let mut canvas = Canvas::new(100, 100, [255; 4]);
+        let clip = Rect { x0: 0.0, y0: 0.0, x1: 100.0, y1: 100.0 };
+        let wide = |w: f64| Rect { x0: 0.0, y0: 0.0, x1: w, y1: w / 64.0 };
+        for data in &bytes {
+            assert!(pictures.draw(&mut canvas, data, NO_CROP, wide(640.0), clip));
+        }
+        let sides = |pictures: &Pictures| -> Vec<u32> {
+            bytes.iter().map(|data| pictures.decoded.images.get(&named(data)).map_or(0, |(image, _)| image.width())).collect()
+        };
+        assert_eq!(sides(&pictures), [1024, 1024, 1024, 2048, 2048, 2048]);
+        for data in &bytes {
+            assert!(pictures.draw(&mut canvas, data, NO_CROP, wide(960.0), clip));
+        }
+        assert_eq!(sides(&pictures), [1024, 1024, 1024, 2048, 2048, 2048]);
+        assert!(pictures.decoded.bytes <= pictures.decoded.limit);
+        assert!(pictures.draw(&mut canvas, &bytes[0], NO_CROP, wide(1600.0), clip));
+        assert_eq!(sides(&pictures)[0], 2048);
+        // Half of it in the same place needs twice the pixels.
+        assert!(pictures.draw(&mut canvas, &bytes[1], [0.5, 0.0, 0.0, 0.0], wide(800.0), clip));
+        assert_eq!(sides(&pictures)[1], 2048);
+    }
+
+    /// Two pictures of one length that differ at their end only are two pictures.
+    /// Case: `regressions/issue-many-photographs-zoom`.
+    #[test]
+    fn the_end_of_a_picture_tells_it_from_another() {
+        for len in [1usize, 63, 64, 100_001, 1_000_003] {
+            let one = vec![7u8; len];
+            let mut other = one.clone();
+            other[len - 1] = 8;
+            assert_ne!(named(&one), named(&other), "{len}");
         }
     }
 }

@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-many-photographs-zoom
+feature: sheet.insert.objects
+intent: >-
+  With more large photographs on a sheet than are kept decoded at their full size, each is kept smaller and none is
+  decoded again at the next step of the zoom; one drawn larger has all its pixels. All of them were decoded anew at
+  every step from the fifth photograph on. And two pictures of one length that differ only at their end are two.
+layer: gate
+dimension: performance
+source:
+  kind: probe
+  from: bindings/wasm/src/pictures.rs
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-kit, filter: many_photographs_stay_decoded }
+  - cargo-test: { package: kition-sheet-kit, filter: the_end_of_a_picture_tells_it_from_another }
+expected:
+  - { actual: out:exit, compare: exit, value: 0 }
+requires: []
+timeout_s: 300
+since: "2027-01-02"
