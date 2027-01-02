@@ -175,3 +175,18 @@ test('a refusal written for an agent tells a person what to do, without the name
     assert.equal(localizeError(zh.phrase, zh.t, message), chinese)
   }
 })
+
+test('what the Data and Draw tabs refuse says what to do next, without a command name', () => {
+  const [en, zh] = [strings('en-US'), strings('zh-CN')]
+  for (const [message, english, chinese] of [
+    ['invalid parameters for ``: rows 3:3 of sheet `Sheet1` are in no group: name lines of a group, or make one with data.group', /make one first with Data › Group/, '选定的行或列不在任何分组中。请选择分组中的行或列，或先用“数据 › 组合”创建分组。'],
+    ['invalid parameters for `ink.toShape`: no ink stroke to convert', /Draw a stroke first/, '此工作表中没有墨迹。请先画一笔。'],
+    ["The criteria label `region 2` doesn't match a column of the list.", /no column named “region 2”/, '列表中没有名为“region 2”的列。条件区域的第一行必须是列表的列标题。'],
+    ['invalid parameters for `data.advancedFilter`: the result does not fit on the sheet from XFD9', /from XFD9/, '从 XFD9 开始放不下结果。请选择更靠上或靠左的位置。'],
+    ['invalid parameters for `data.consolidate`: no sheet named `North 2`', /no sheet named “North 2”/, '此工作簿中没有名为“North 2”的工作表。'],
+    ["We looked at all the data next to your selection and didn't see a pattern for filling in values for you.", /didn't see a pattern/, '已查看选定区域旁的数据，没有找到可以用来填充的规律。'],
+  ]) {
+    assert.match(localizeError(en.phrase, en.t, message), english)
+    assert.equal(localizeError(zh.phrase, zh.t, message), chinese)
+  }
+})

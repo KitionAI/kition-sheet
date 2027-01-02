@@ -715,6 +715,25 @@ const list = [
     await button(e, 'Show All Notes').click()
     await e.until(async () => (await e.details()).notesShown !== true, 30)
   }],
+  ['nothing-to-act-on', async (e) => {
+    await sheet(e, 'Plain', [[1], [2], [3], [4]])
+    await showTab(e, 'data')
+    const off = async (name) => button(e, name).isDisabled()
+    await e.until(() => off('Hide Detail'), 30)
+    assert.deepEqual([await off('Show Detail'), await off('Hide Detail')], [true, true], 'the sheet has no group')
+    await e.agent([{ command: 'data.group', params: { rows: '2:3' } }])
+    await e.until(async () => !(await off('Hide Detail')), 30)
+    await e.click('A2')
+    await button(e, 'Hide Detail').click()
+    await e.until(async () => ((await e.layout()).sheet.hiddenRows ?? []).length === 2, 30)
+    assert.deepEqual((await e.layout()).sheet.hiddenRows.map(Number), [2, 3])
+    await e.click('A5')
+    await button(e, 'Show Detail').click()
+    await e.until(async () => (await e.kit.locator('.kui-toast').count()) > 0, 30)
+    assert.match(await e.kit.locator('.kui-toast').first().innerText(), /are in no group\. Select some of a group/)
+    await showTab(e, 'draw')
+    assert(await button(e, 'Ink to Shape').isDisabled(), 'the sheet has no ink')
+  }],
   ['link', async (e) => {
     await sheet(e, 'Linked', [['Prices', 12.5]])
     await e.click('B1')

@@ -3531,11 +3531,31 @@ impl KitTools for SheetDocument {
     }
 }
 
+/// The most rows and columns of their own (a height, a format, a group) a sheet is looked through for a group on every
+/// change: on one with more, Show Detail and Hide Detail stay offered and say why when there is none.
+const LINES_LOOKED_AT: usize = 20_000;
+
 impl SheetDocument {
-    /// Whether an editor shows `id` grey for what is selected: the sheet's protection refuses it there, or it arranges
-    /// objects and others, or too few, are selected. An agent's process greys nothing: a call names what it changes.
+    /// Whether an editor shows `id` grey for what is selected: the sheet's protection refuses it there, it arranges
+    /// objects and others, or too few, are selected, or the sheet has nothing it works on. An agent's process greys
+    /// nothing: a call names what it changes.
     fn greyed(&self, id: &str) -> bool {
-        !agent::agents_only() && (kition_sheet_engine::cmd::refused_by_protection(&self.session, id) || self.wants_objects(id))
+        !agent::agents_only()
+            && (kition_sheet_engine::cmd::refused_by_protection(&self.session, id) || self.wants_objects(id) || self.has_none_for(id))
+    }
+
+    /// Whether the active sheet has none of what `id` works on: no group to show or hide, no pen stroke to make a
+    /// shape of.
+    fn has_none_for(&self, id: &str) -> bool {
+        let Some((_, sheet)) = self.sheet() else { return false };
+        match id {
+            "data.showDetail" | "data.hideDetail" => {
+                let (rows, cols) = (&sheet.rows, &sheet.cols);
+                rows.len() + cols.len() <= LINES_LOOKED_AT && !rows.values().chain(cols.values()).any(|line| line.outline > 0)
+            }
+            "ink.toShape" => !sheet.shapes.iter().any(|shape| shape.kind == kition_sheet_engine::model::ShapeKind::Ink),
+            _ => false,
+        }
     }
 }
 

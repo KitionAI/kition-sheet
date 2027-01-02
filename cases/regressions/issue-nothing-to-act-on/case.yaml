@@ -1,0 +1,29 @@
+format: 1
+id: regressions/issue-nothing-to-act-on
+feature: sheet.editor.ribbon-answers
+intent: >-
+  Show Detail and Hide Detail are grey on a sheet without a group, and Ink to Shape on one without ink. An agent's
+  list keeps them. Lines that are in no group are refused with what to do next, and no command name.
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/tests/hand/ribbon-answers.mjs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      test: nothing_to_act_on
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/ribbon-answers.mjs, chromium, nothing-to-act-on]
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 300
+since: "2027-01-01"
